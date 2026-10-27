@@ -26,4 +26,4 @@ jobs:
          server: ${{ secrets.FTP_SERVER }}
          username: ${{ secrets.FTP_USERNAME }}
          password: ${{ secrets.FTP_PASSWORD }}
-         server-dir: /public_html/Controlling/BonoSalidaPruebas/ 
+         server-dir: /public_html/Daniel/BonoSalidaPruebas/
