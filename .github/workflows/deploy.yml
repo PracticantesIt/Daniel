@@ -1,0 +1,29 @@
+name: Deploy to Hostinger FTP
+ 
+on:
+ push:
+   branches:
+     - main # Rama que dispara el despliegue. Ajusta si usan otra.
+ 
+jobs:
+ deploy:
+   runs-on: ubuntu-latest
+   steps:
+     - name: Obtener el código
+       uses: actions/checkout@v4
+ 
+     - name: Crear archivo de credenciales de Base de Datos
+       run: |
+         echo "DB_HOST=${{ secrets.DB_HOST }}" >> .env
+         echo "DB_USER=${{ secrets.DB_USER }}" >> .env
+         echo "DB_PASS=${{ secrets.DB_PASS }}" >> .env
+         echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
+ 
+ 
+     - name: Desplegar vía FTP a Hostinger
+       uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+       with:
+         server: ${{ secrets.FTP_SERVER }}
+         username: ${{ secrets.FTP_USERNAME }}
+         password: ${{ secrets.FTP_PASSWORD }}
+         server-dir: /public_html/Controlling/BonoSalidaPruebas/ 
