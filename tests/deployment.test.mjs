@@ -17,6 +17,7 @@ test('FTPS conserva la IP autorizada y verifica la identidad TLS de Hostinger', 
   assert.equal(options.host, env.FTP_SERVER);
   assert.equal(options.secure, true);
   assert.deepEqual(options.secureOptions, { servername: 'srv1290.hstgr.io', rejectUnauthorized: true });
+  assert.deepEqual(ftpOptions(Object.fromEntries(Object.entries(env).map(([key, value]) => [key, '\r\n ' + value + '\r\n']))), options);
   assert.equal(ftpOptions({ ...env, FTP_SERVER: 'ftp.example' }).secureOptions.servername, 'ftp.example');
   assert.throws(() => ftpOptions({ ...env, FTP_SERVER: 'ftp.example\nserver=otro' }), /FTP_SERVER/);
   assert.throws(() => ftpOptions({ ...env, FTP_PASSWORD: '' }), /FTP_PASSWORD/);
