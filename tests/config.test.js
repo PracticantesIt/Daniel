@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readConfig } from '../server/config.js';
 const env = {
   NODE_ENV: 'production', APP_ORIGIN: 'https://inventario.example',
-  APP_BASE_PATH: '/Daniel/', SESSION_SECRET: 'a'.repeat(64),
+  APP_BASE_PATH: '/Daniel/inventarioIt/', SESSION_SECRET: 'a'.repeat(64),
   DB_HOST: '127.0.0.1', DB_USER: 'runtime', DB_PASS: 'solo-para-pruebas', DB_NAME: 'inventario_test',
 };
 test('configuracion rechaza produccion sin HTTPS o sin secreto', () => {

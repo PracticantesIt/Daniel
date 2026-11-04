@@ -8,7 +8,7 @@ export function readConfig(env = process.env) {
     throw new Error('APP_ORIGIN debe contener solo protocolo y dominio, sin ruta ni barra final.');
   }
   if (production && parsed.protocol !== 'https:') throw new Error('Produccion requiere HTTPS.');
-  const basePath = env.APP_BASE_PATH || '/Daniel/';
+  const basePath = env.APP_BASE_PATH || '/Daniel/inventarioIt/';
   if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(basePath)) throw new Error('APP_BASE_PATH debe empezar y terminar con /.');
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 48) {
     throw new Error('Configura SESSION_SECRET con al menos 48 caracteres aleatorios.');

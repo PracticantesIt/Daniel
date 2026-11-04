@@ -35,7 +35,7 @@ Para pruebas locales completas puedes usar una MariaDB local separada, importand
 Configuración local del sitio:
 
     APP_ORIGIN=http://localhost:5173
-    APP_BASE_PATH=/Daniel/
+    APP_BASE_PATH=/Daniel/inventarioIt/
     NODE_ENV=development
 
 APP_ORIGIN es el origen exacto sin barra final. Si abres 127.0.0.1 en vez de localhost, debes cambiarlo para coincidir. No uses comodines. APP_BASE_PATH debe comenzar y terminar con /.
@@ -58,9 +58,9 @@ La cuenta de base utilizada para este paso necesita INSERT en usuarios y usuario
 
 Abre:
 
-    http://localhost:5173/Daniel/
+    http://localhost:5173/Daniel/inventarioIt/
 
-Vite sirve React; las llamadas a /Daniel/api se envían a Node.js en el puerto 3001. La API solo arranca si la configuración y las tablas de autenticación están disponibles. Sin base configurada, el login no funciona; no existe un modo de acceso simulado.
+Vite sirve React; las llamadas a /Daniel/inventarioIt/api se envían a Node.js en el puerto 3001. La API solo arranca si la configuración y las tablas de autenticación están disponibles. Sin base configurada, el login no funciona; no existe un modo de acceso simulado.
 
 Usa la cuenta creada en el paso 4. Después del login aparece Mi cuenta, con cambio de contraseña y cierre de sesión.
 
@@ -82,19 +82,19 @@ En ese caso APP_ORIGIN debe coincidir con el origen que abres (por ejemplo http:
 
 Se usa el dominio existente **grammermx.com** y la carpeta indicada en el administrador de archivos de Hostinger:
 
-- Carpeta de destino: `/public_html/Daniel/`.
-- Dirección pública: `https://grammermx.com/Daniel/`.
-- Ruta base de React y del servidor: `/Daniel/`.
+- Carpeta de destino: `/public_html/Daniel/inventarioIt/`.
+- Dirección pública: `https://grammermx.com/Daniel/inventarioIt/`.
+- Ruta base de React y del servidor: `/Daniel/inventarioIt/`.
 
-Cada push a `main` ejecuta `.github/workflows/deploy.yml`: instala dependencias, ejecuta las pruebas, compila React y sube el contenido de `dist/` por FTPS a esa carpeta. Ya no necesita una variable adicional para habilitar la publicación. Al finalizar comprueba que la página pública contiene la compilación recién subida y que su JavaScript está disponible.
+Cada push a `main` ejecuta `.github/workflows/deploy.yml`: instala dependencias, ejecuta las pruebas, compila React y sube el contenido de `dist/` por FTPS a esa carpeta. No necesita una variable adicional para habilitar la publicación ni configurar el dominio en el workflow: utiliza el servidor FTP de los secretos existentes.
 
 El workflow utiliza los secretos existentes `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. El servidor debe admitir FTPS con un certificado válido. El destino es relativo a la raíz visible de esa cuenta FTP; si está restringida a otra carpeta, habrá que ajustar `server-dir` según la ruta que reporte el servidor.
 
-Vite incluye `.htaccess`, que permite las rutas de React dentro de `/Daniel/`, da prioridad a `index.html` y evita devolver el HTML para peticiones a la API. El despliegue no borra archivos remotos ajenos a su propio registro de sincronización.
+Vite incluye `.htaccess`, que permite las rutas de React dentro de `/Daniel/inventarioIt/`, da prioridad a `index.html` y evita devolver el HTML para peticiones a la API. El despliegue no borra archivos remotos ajenos a su propio registro de sincronización.
 
 Los secretos `DB_HOST`, `DB_USER`, `DB_PASS` y `DB_NAME` se conservan en GitHub. No se incorporan al JavaScript del navegador ni se escribe un `.env` público. Subir por FTP publica la interfaz; **el login necesita que el backend Node.js esté ejecutándose y conectado a MariaDB**. Esto sigue pendiente de configurar y verificar en el hosting existente.
 
-La API debe estar disponible bajo `https://grammermx.com/Daniel/api`. Su configuración de producción será `APP_ORIGIN=https://grammermx.com`, `APP_BASE_PATH=/Daniel/`, `NODE_ENV=production`, las variables privadas de base de datos y `SESSION_SECRET`. El proceso se inicia con `npm start`; `PORT` y los proxies de confianza dependen del entorno que lo ejecute. El FTP no inicia ese proceso.
+La API debe estar disponible bajo `https://grammermx.com/Daniel/inventarioIt/api`. Su configuración de producción será `APP_ORIGIN=https://grammermx.com`, `APP_BASE_PATH=/Daniel/inventarioIt/`, `NODE_ENV=production`, las variables privadas de base de datos y `SESSION_SECRET`. El proceso se inicia con `npm start`; `PORT` y los proxies de confianza dependen del entorno que lo ejecute. El FTP no inicia ese proceso.
 
 ## Seguridad aplicada
 

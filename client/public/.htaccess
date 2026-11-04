@@ -7,7 +7,7 @@ DirectoryIndex index.html
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteBase /Daniel/
+    RewriteBase /Daniel/inventarioIt/
     # La API debe atenderla el backend, nunca el HTML de React.
     RewriteRule ^api(?:/|$) - [L]
     RewriteCond %{REQUEST_FILENAME} -f [OR]

@@ -5,7 +5,7 @@ import { createApp } from '../server/app.js';
 import { hashPassword, tokenHash, verifyPassword, validPassword } from '../server/security.js';
 
 const origin = 'https://inventario.example';
-const prefix = '/Daniel/api';
+const prefix = '/Daniel/inventarioIt/api';
 const password = 'Una frase de prueba 2026!';
 let fixtureHash;
 before(async () => { fixtureHash = await hashPassword(password); });
@@ -44,7 +44,7 @@ function memoryRepository() {
 }
 async function fixture(production = false) {
   const repository = memoryRepository();
-  const config = { origin, basePath: '/Daniel/', sessionSecret: 'x'.repeat(64),
+  const config = { origin, basePath: '/Daniel/inventarioIt/', sessionSecret: 'x'.repeat(64),
     production, cookieName: production ? '__Secure-grammer_session' : 'grammer_session',
     sessionHours: 8, idleMinutes: 30, trustProxy: false };
   const app = await createApp({ config, repository, logger: { error() {} } });
@@ -70,7 +70,7 @@ test('login valida, protege cookie, devuelve perfil sin hash y recupera sesion',
   assert.equal(JSON.stringify(response.body).includes('password_hash'), false);
   assert.match(response.headers['set-cookie'][0], /HttpOnly/);
   assert.match(response.headers['set-cookie'][0], /SameSite=Strict/);
-  assert.match(response.headers['set-cookie'][0], /Path=\/Daniel\//);
+  assert.match(response.headers['set-cookie'][0], /Path=\/Daniel\/inventarioIt\//);
   const rawToken = cookie(response).split('=')[1];
   assert(repository.sessions.has(tokenHash(rawToken).toString('hex')));
   assert(!repository.sessions.has(rawToken));

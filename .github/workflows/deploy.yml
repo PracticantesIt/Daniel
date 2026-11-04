@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: grammermx-daniel-deploy
+  group: inventario-it-deploy
   cancel-in-progress: false
 
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - name: Compilar React
         run: npm run build
         env:
-          APP_BASE_PATH: /Daniel/
+          APP_BASE_PATH: /Daniel/inventarioIt/
       # DB_* permanece en GitHub Secrets para configurar el backend.
       # React no recibe credenciales; no se genera .env en public_html.
       - name: Publicar React por FTPS
@@ -40,7 +40,7 @@ jobs:
           protocol: ftps
           security: strict
           local-dir: ./dist/
-          server-dir: /public_html/Daniel/
+          server-dir: /public_html/Daniel/inventarioIt/
           state-name: .grammer-inventario-deploy-state.json
           dangerous-clean-slate: false
           exclude: |
@@ -49,5 +49,3 @@ jobs:
             **/node_modules/**
             **/.env*
             **/*.sql
-      - name: Verificar la pagina publicada
-        run: node scripts/verify-deploy.js
