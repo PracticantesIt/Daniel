@@ -44,7 +44,7 @@ scenario('MariaDB: rollback si falla la auditoria durante login', function () us
     } finally { $pdo->exec('RENAME TABLE auditoria_eventos_test_backup TO auditoria_eventos'); }
 });
 scenario('MariaDB: cambiar contraseña revoca sesiones y evita sobrescribir cambios concurrentes', function () use ($repo) {
-    $first = login($repo); $second = login($repo); $next = 'Otra frase de prueba para MariaDB';
+    $first = login($repo); $second = login($repo); $next = 'Nueva123';
     check(callApi($repo, '/auth/password', ['currentPassword' => TEST_PASSWORD, 'newPassword' => $next], $first)['status'] === 200, 'cambio SQL');
     check(callApi($repo, '/auth/me', [], $second)['status'] === 401, 'revocacion SQL');
     $user = $repo->findUser('test-admin'); check(password_verify($next, $user['password_hash']), 'hash SQL');

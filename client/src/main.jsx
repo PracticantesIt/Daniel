@@ -203,8 +203,8 @@ function Account({ session, onEnd }) {
           <div className="section-title"><div className="login-heading-icon"><KeyRound size={23} /></div><div><h2 id="security-title">Seguridad de la cuenta</h2><p>Actualiza tu contraseña cuando lo necesites.</p></div></div>
           <form onSubmit={changePassword}>
             <PasswordField id="current-password" label="Contraseña actual" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="current-password" />
-            <PasswordField id="new-password" label="Nueva contraseña" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" minLength={15} hint="Entre 15 y 128 caracteres. Puedes usar una frase que recuerdes." />
-            <PasswordField id="confirm-password" label="Confirmar nueva contraseña" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" minLength={15} />
+            <PasswordField id="new-password" label="Nueva contraseña" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} hint="Mínimo 8 caracteres." />
+            <PasswordField id="confirm-password" label="Confirmar nueva contraseña" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" minLength={8} />
             {error && <div className="message error" role="alert">{error}</div>}
             <p className="field-hint">Al cambiarla, se cerrarán todas tus sesiones abiertas.</p>
             <button className="primary-button" disabled={busy || logoutBusy}><span>{busy ? 'Actualizando…' : 'Actualizar contraseña'}</span>{busy ? <span className="spinner" /> : <ArrowRight size={18} />}</button>

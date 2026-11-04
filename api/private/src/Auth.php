@@ -13,7 +13,7 @@ function validPassword(mixed $value): bool
 {
     if (!is_string($value) || strlen($value) > 512) { return false; }
     $length = preg_match_all('/./us', $value);
-    return $length !== false && $length >= 15 && $length <= 128;
+    return $length !== false && $length >= 8 && $length <= 128;
 }
 function createPassword(string $password): string
 {
@@ -110,7 +110,7 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 $status = 204; $payload = null;
             } else {
                 limit($repo, $config, 'password', (string) $user['id'], 5);
-                if (!fields($body, ['currentPassword', 'newPassword']) || !passwordInput($body['currentPassword']) || !validPassword($body['newPassword'])) { throw new HttpFailure(400, 'La nueva contraseña debe tener entre 15 y 128 caracteres.'); }
+                if (!fields($body, ['currentPassword', 'newPassword']) || !passwordInput($body['currentPassword']) || !validPassword($body['newPassword'])) { throw new HttpFailure(400, 'La nueva contraseña debe tener entre 8 y 128 caracteres.'); }
                 if ($body['currentPassword'] === $body['newPassword']) { throw new HttpFailure(400, 'Elige una contraseña diferente a la actual.'); }
                 $current = $repo->findUser($user['nombre_usuario']);
                 if (!$current || !password_verify($body['currentPassword'], $current['password_hash'])) { throw new HttpFailure(400, 'La contraseña actual no es correcta.'); }
