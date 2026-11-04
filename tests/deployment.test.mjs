@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync, spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { phpConfig } from '../scripts/php-config.mjs';
+
+const fixture = { DB_HOST: 'localhost', DB_USER: 'fixture', DB_PASS: "Ficticia'\\\n<?php echo 123; ?>", DB_NAME: 'inventario_test' };
+test('la configuracion PHP conserva caracteres especiales sin ejecutar codigo ni divulgar claves', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'inventory-config-test-'));
+  try {
+    const config = path.join(directory, 'config.php');
+    writeFileSync(config, phpConfig(fixture));
+    writeFileSync(path.join(directory, 'check.php'), `<?php define('INVENTARIO_BOOTSTRAPPED', true); $c = require __DIR__.'/config.php'; if ($c['db']['password'] !== base64_decode('${Buffer.from(fixture.DB_PASS).toString('base64')}') || strlen($c['session_secret']) < 48 || $c['origin'] !== null) { exit(1); } echo 'OK';`);
+    const result = spawnSync(process.env.PHP_BINARY || 'php', [path.join(directory, 'check.php')], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout, 'OK');
+    const direct = spawnSync(process.env.PHP_BINARY || 'php', [config], { encoding: 'utf8' });
+    assert.equal(direct.status, 0); assert.equal(direct.stdout, '');
+  } finally {
+    assert.equal(path.dirname(path.resolve(directory)), path.resolve(tmpdir()));
+    assert(path.basename(directory).startsWith('inventory-config-test-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+test('faltan secretos o hay parametros invalidos: aborta antes del despliegue', () => {
+  for (const key of ['DB_HOST', 'DB_USER', 'DB_PASS', 'DB_NAME']) assert.throws(() => phpConfig({ ...fixture, [key]: '' }), new RegExp(key));
+  assert.throws(() => phpConfig({ ...fixture, APP_BASE_PATH: '/../' }), /APP_BASE_PATH/);
+  assert.throws(() => phpConfig({ ...fixture, DB_HOST: 'localhost;dbname=other' }), /DB_HOST/);
+  assert.throws(() => phpConfig({ ...fixture, APP_ORIGIN: 'http://example.com' }), /APP_ORIGIN/);
+});
+
+test('el controlador PHP responde por HTTP en la subcarpeta y protege errores y rutas privadas', async () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'inventory-http-test-'));
+  const portReservation = createServer();
+  await new Promise(resolve => portReservation.listen(0, '127.0.0.1', resolve));
+  const port = portReservation.address().port;
+  await new Promise(resolve => portReservation.close(resolve));
+  const site = `http://127.0.0.1:${port}`;
+  cpSync('api', path.join(directory, 'api'), { recursive: true, filter: file => path.basename(file) !== 'config.php' });
+  mkdirSync(path.join(directory, 'scripts'));
+  cpSync('scripts/dev-router.php', path.join(directory, 'scripts/dev-router.php'));
+  writeFileSync(path.join(directory, 'api/private/config.php'), phpConfig({ ...fixture, DB_HOST: '127.0.0.1', DB_PORT: '65534', NODE_ENV: 'development', APP_ORIGIN: site }));
+  const child = spawn(process.env.PHP_BINARY || 'php', ['-S', `127.0.0.1:${port}`, '-t', 'api', 'scripts/dev-router.php'], { cwd: directory, stdio: 'ignore' });
+  let spawnError;
+  child.on('error', error => { spawnError = error; });
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  try {
+    let response;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (spawnError) throw spawnError;
+      try { response = await fetch(site + '/Daniel/inventarioIt/api/auth/me', { signal: AbortSignal.timeout(1000) }); break; }
+      catch { await delay(100); }
+    }
+    assert(response, 'PHP no inicio');
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.match(response.headers.get('content-type'), /application\/json/);
+    await response.json();
+    const denied = await fetch(site + '/Daniel/inventarioIt/api/auth/login', { method: 'POST', headers: { Origin: 'https://otro.example', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(denied.status, 403); await denied.json();
+    const unavailable = await fetch(site + '/Daniel/inventarioIt/api/health');
+    assert.equal(unavailable.status, 503);
+    const error = await unavailable.text();
+    assert(!error.includes(fixture.DB_PASS) && !error.includes('SQLSTATE'));
+    const privateFile = await fetch(site + '/Daniel/inventarioIt/api/private/config.php');
+    assert.equal(privateFile.status, 404);
+    assert(!(await privateFile.text()).includes('base64_decode'));
+  } finally {
+    child.kill();
+    if (!spawnError) await exited;
+    assert.equal(path.dirname(path.resolve(directory)), path.resolve(tmpdir()));
+    assert(path.basename(directory).startsWith('inventory-http-test-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

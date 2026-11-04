@@ -1,128 +1,90 @@
 # GRAMMER · Inventario IT
 
-Proyecto React + Node.js + MariaDB. Fase 2: inicio de sesión, sesión persistente revocable, cierre de sesión y cambio de contraseña. La interfaz usa el logo original, azul y blanco. El CRUD de equipos corresponde a la fase 3.
+React + PHP + MariaDB para el hosting y el deploy FTP existentes. Fase 2: login, sesiones revocables, cierre de sesión y cambio de contraseña. El CRUD de equipos será la fase 3.
 
-## 1. Abrir el proyecto
+## Publicación
 
-La carpeta reutilizada es:
+Cada push a `main` ejecuta `.github/workflows/deploy.yml`:
 
-    C:\Users\extern.daniel.zamora\OneDrive - GRAMMER AG\Desktop\Daniel
+1. Instala dependencias y prueba la API PHP con una MariaDB temporal de CI.
+2. Compila React e incluye la API PHP en `dist/api`.
+3. Genera `dist/api/private/config.php` con los secretos existentes `DB_HOST`, `DB_USER`, `DB_PASS` y `DB_NAME`.
+4. Sube `dist/` por FTPS a `/public_html/Daniel/inventarioIt/`, con `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`.
 
-Abre esa carpeta en VS Code y usa su terminal. Se conserva el repositorio Git y su remoto original. El código PHP anterior fue retirado del repositorio de trabajo y respaldado fuera de él.
+El dominio no se configura en el workflow. La ruta de la aplicación es `/Daniel/inventarioIt/`; las solicitudes de React van a esa misma ruta y a su subcarpeta `api`.
 
-Necesitas Node.js 22.13 o posterior, con npm. Comprueba:
+El hosting debe ejecutar PHP 8.3 o posterior con PDO MySQL y Argon2id. Apache/LiteSpeed debe aplicar los archivos `.htaccess`. No se necesita ejecutar Node.js en el hosting: Node se usa para compilar React y para las herramientas de desarrollo.
 
-    node --version
-    npm --version
+`api/private` tiene acceso HTTP denegado. Además, `config.php` se niega a entregar contenido si se solicita directamente. La configuración se genera después de compilar React, no se incluye en JavaScript, no se guarda en Git y no se genera un `.env` público. La codificación base64 dentro de ese PHP solo evita problemas de comillas; no es cifrado. Su protección depende de PHP y de la denegación HTTP de la carpeta privada.
 
-Si no está instalado, utiliza una versión LTS compatible desde https://nodejs.org/en/download/.
+La clave interna de CSRF y límites se genera aleatoriamente durante cada despliegue. Después de un despliegue, recarga la página para renovar el token CSRF. El token de sesión sigue validándose contra MariaDB.
 
-## 2. Base de datos
+La sincronización conserva archivos remotos ajenos a su propio registro. No se ha habilitado borrado completo del destino.
 
-Las migraciones 001 y 002 ya se importaron en `u909553968_inventarioIt`, MariaDB 11.8.9. **No las vuelvas a importar.** La segunda añadió sesiones_usuario y auth_limites: hay 23 tablas y la vista original. No crea contraseñas predeterminadas.
+## Base y usuario existentes
 
-## 3. Configurar el entorno local
+La base `u909553968_inventarioIt` ya tiene las migraciones 001 y 002: 23 tablas y una vista. **No volver a importarlas.** El usuario `Grammer` ya fue confirmado activo y con rol `ADMIN`. La nueva API usa su hash Argon2id existente; no lo cambia ni lo vuelve a crear.
 
-    npm ci
-    node scripts/setup-env.js
+La API incluye:
 
-El segundo comando crea .env si no existe, con una clave de sesión aleatoria. Si ya existe, lo conserva. Abre .env en VS Code y completa DB_HOST, DB_PORT, DB_USER, DB_PASS y DB_NAME con tus datos privados. No los pegues en el chat, no los subas a Git y no publiques .env.
+- `GET api/health`: verifica conexión y tablas, devuelve solo estado.
+- `POST api/auth/login`: inicio de sesión.
+- `GET api/auth/me`: perfil y token CSRF.
+- `POST api/auth/logout`: revocación de sesión.
+- `POST api/auth/password`: cambio de contraseña y revocación de todas las sesiones.
 
-Para conectarte desde tu PC a la base de Hostinger necesitas el host remoto indicado por Hostinger, autorizar tu IP y disponer de TLS con un certificado válido (DB_SSL=true). Si necesitas una CA específica, usa DB_SSL_CA con la ruta al certificado. No desactives la validación de certificados. Otra opción es un túnel privado autorizado y conexión local. 127.0.0.1 desde tu PC apunta a tu PC, no a Hostinger.
+## Desarrollo en VS Code
 
-Para pruebas locales completas puedes usar una MariaDB local separada, importando allí 001 y 002; no mezclarla con la base de Hostinger. El proyecto no instala ni inicia un motor de base de datos.
+Requisitos: Node.js 22.13+ con npm y PHP 8.3+ con PDO MySQL y Argon2id.
 
-Configuración local del sitio:
+```powershell
+npm ci
+node scripts/setup-env.js
+```
 
-    APP_ORIGIN=http://localhost:5173
-    APP_BASE_PATH=/Daniel/inventarioIt/
-    NODE_ENV=development
+Para pruebas locales completas, completa el `.env` privado con una base de desarrollo. Si PHP no está en PATH, establece `PHP_BINARY` con la ruta de `php.exe`. Los secretos de GitHub no se descargan a tu PC. Desde tu PC, `127.0.0.1` apunta a tu equipo; una base remota necesita acceso autorizado y TLS verificado (`DB_SSL=true` y `DB_SSL_CA`) o un túnel privado.
 
-APP_ORIGIN es el origen exacto sin barra final. Si abres 127.0.0.1 en vez de localhost, debes cambiarlo para coincidir. No uses comodines. APP_BASE_PATH debe comenzar y terminar con /.
+```powershell
+npm run dev
+```
 
-Comprueba la conexión y las tablas:
+React se sirve en `http://localhost:5173/Daniel/inventarioIt/` y Vite envía las llamadas API a PHP en `127.0.0.1:3001`. `npm run dev:web` permite revisar solo la interfaz sin conexión local a la base.
 
-    npm run db:check
+```powershell
+npm test
+npm run build
+```
 
-## 4. Crear el primer administrador
+La compilación local incluye el código PHP pero no credenciales. `npm run deploy:config` genera la configuración privada a partir de variables de entorno; el workflow se encarga de ese paso con GitHub Secrets.
 
-    npm run admin:create
+## Verificación
 
-El comando pide usuario, correo opcional y contraseña oculta con confirmación. Exige 15–128 caracteres, genera Argon2id y crea cuenta, rol ADMIN y evento de auditoría dentro de una transacción. No sobrescribe usuarios existentes ni imprime la contraseña o su hash.
+Las pruebas cubren interoperabilidad Argon2id con Node, cookies, CSRF, origen, revocación, cambios de contraseña, límites, errores y configuración privada. CI también ejecuta los escenarios sobre MariaDB real, incluyendo expiración, inactividad, auditoría, transacciones y consultas parametrizadas. La base de CI es efímera y debe llamarse `inventario_test`; no se utiliza la base de Hostinger para esos tests.
 
-La cuenta de base utilizada para este paso necesita INSERT en usuarios y usuario_roles, SELECT en roles e INSERT en auditoria_eventos. Después configura una cuenta de ejecución con permisos mínimos para la API; no otorgar permisos de migración a esa cuenta si el plan permite separarlos. La API no contiene un endpoint público de registro.
+Después del deploy se comprueba el login real con la cuenta existente y se verifica que la carpeta privada no sea accesible por HTTP. Un resultado local correcto no demuestra por sí solo que el deploy o la conexión de Hostinger hayan terminado.
 
-## 5. Ejecutar desde VS Code
+## Seguridad
 
-    npm run dev
+- Argon2id: 64 MiB, tres iteraciones y paralelismo uno. No hay contraseñas predeterminadas en el código.
+- Cookie HttpOnly, SameSite=Strict y Secure en producción, limitada a `/Daniel/inventarioIt/`.
+- Tokens aleatorios de 256 bits; MariaDB conserva únicamente su hash SHA-256.
+- Vencimiento absoluto de ocho horas y por inactividad de treinta minutos.
+- CSRF ligado a la sesión; origen exacto para cambios, sin CORS abierto ni dependencia de cabeceras de proxy no confiables.
+- PDO con consultas preparadas nativas; operaciones de autenticación y auditoría dentro de transacciones.
+- Contadores persistentes por usuario e IP; no se guardan esos identificadores en claro en los contadores.
+- Respuestas genéricas de credenciales y errores sin SQL, contraseñas ni tokens.
+- La creación inicial ya se realizó por administración de base; no existe registro público.
 
-Abre:
+La limpieza de sesiones antiguas y contadores puede ejecutarse desde CLI con `php scripts/maintenance.php` usando una configuración privada local. En el hosting se puede programar esa limpieza con una tarea PHP protegida o una tarea CLI; todavía no se ha creado un cron. La caducidad de sesiones se aplica aunque no se haya ejecutado la limpieza.
 
-    http://localhost:5173/Daniel/inventarioIt/
+## Archivos
 
-Vite sirve React; las llamadas a /Daniel/inventarioIt/api se envían a Node.js en el puerto 3001. La API solo arranca si la configuración y las tablas de autenticación están disponibles. Sin base configurada, el login no funciona; no existe un modo de acceso simulado.
+- `client/`: React, estilos y logo original.
+- `api/index.php`: entrada HTTP de la API.
+- `api/private/src/`: autenticación y acceso a datos.
+- `api/private/config.php`: configuración local privada, ignorada por Git.
+- `scripts/`: compilación, configuración, desarrollo y mantenimiento.
+- `tests/`: pruebas PHP y Node, más integración con MariaDB.
+- `database/migrations/`: esquema ya importado; no contiene la cuenta ni su contraseña.
 
-Usa la cuenta creada en el paso 4. Después del login aparece Mi cuenta, con cambio de contraseña y cierre de sesión.
-
-## 6. Verificaciones
-
-    npm test
-    npm run build
-
-Las pruebas HTTP usan un repositorio de prueba en memoria y el algoritmo Argon2id real. Comprueban acceso, cookies, CSRF, origen, revocación, cambio de contraseña, límites y manejo de errores. No prueban por sí solas la ejecución del SQL en MariaDB: la conexión y el flujo completo contra tu base se verifican con db:check y un inicio de sesión real.
-
-Para servir también React desde Node.js:
-
-    npm run build
-    npm start
-
-En ese caso APP_ORIGIN debe coincidir con el origen que abres (por ejemplo http://localhost:3001 en local). APP_BASE_PATH debe coincidir en la compilación y el servidor.
-
-## 7. Despliegue en Hostinger
-
-Se usa el dominio existente **grammermx.com** y la carpeta indicada en el administrador de archivos de Hostinger:
-
-- Carpeta de destino: `/public_html/Daniel/inventarioIt/`.
-- Dirección pública: `https://grammermx.com/Daniel/inventarioIt/`.
-- Ruta base de React y del servidor: `/Daniel/inventarioIt/`.
-
-Cada push a `main` ejecuta `.github/workflows/deploy.yml`: instala dependencias, ejecuta las pruebas, compila React y sube el contenido de `dist/` por FTPS a esa carpeta. No necesita una variable adicional para habilitar la publicación ni configurar el dominio en el workflow: utiliza el servidor FTP de los secretos existentes.
-
-El workflow utiliza los secretos existentes `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. El servidor debe admitir FTPS con un certificado válido. El destino es relativo a la raíz visible de esa cuenta FTP; si está restringida a otra carpeta, habrá que ajustar `server-dir` según la ruta que reporte el servidor.
-
-Vite incluye `.htaccess`, que permite las rutas de React dentro de `/Daniel/inventarioIt/`, da prioridad a `index.html` y evita devolver el HTML para peticiones a la API. El despliegue no borra archivos remotos ajenos a su propio registro de sincronización.
-
-Los secretos `DB_HOST`, `DB_USER`, `DB_PASS` y `DB_NAME` se conservan en GitHub. No se incorporan al JavaScript del navegador ni se escribe un `.env` público. Subir por FTP publica la interfaz; **el login necesita que el backend Node.js esté ejecutándose y conectado a MariaDB**. Esto sigue pendiente de configurar y verificar en el hosting existente.
-
-La API debe estar disponible bajo `https://grammermx.com/Daniel/inventarioIt/api`. Su configuración de producción será `APP_ORIGIN=https://grammermx.com`, `APP_BASE_PATH=/Daniel/inventarioIt/`, `NODE_ENV=production`, las variables privadas de base de datos y `SESSION_SECRET`. El proceso se inicia con `npm start`; `PORT` y los proxies de confianza dependen del entorno que lo ejecute. El FTP no inicia ese proceso.
-
-## Seguridad aplicada
-
-- Argon2id, memoria 64 MiB, tres iteraciones y paralelismo 1. La biblioteca genera la sal.
-- Contraseñas nunca en logs, SQL de migración o respuestas.
-- Cookies HttpOnly, SameSite=Strict y Secure en producción; sin token en localStorage.
-- Tokens aleatorios de 256 bits: en base se conserva únicamente SHA-256 del token.
-- Sesiones con vencimiento absoluto de 8 horas y 30 minutos de inactividad. Revocación en logout y de todas las sesiones al cambiar la contraseña.
-- CSRF ligado a la sesión para cambios autenticados; Origin exacto y JSON también protegen el login.
-- Consultas parametrizadas, validación en servidor y transacciones para cambios de autenticación con auditoría.
-- Rate limiting persistente: 10 solicitudes por usuario y 30 por IP cada ventana fija de 15 minutos; cambio de contraseña, 5 por cuenta. Considerar los límites de una IP corporativa compartida al ajustar estos valores.
-- Errores de credenciales genéricos y hash ficticio para usuarios inexistentes.
-- Helmet, CSP, sin caché de API y sin exposición de SQL en errores.
-- Eventos de auditoría: login correcto/fallido, logout, cambio de contraseña y creación administrativa. Nunca contienen el hash de contraseña ni tokens.
-- Limpieza de sesiones antiguas y contadores cada hora mientras la API corre; también disponible con npm run sessions:clean.
-- Un solo origen para frontend y API, sin CORS abierto.
-
-Los roles se devuelven desde la base. El CRUD todavía no tiene endpoints: las autorizaciones específicas ADMIN/TECNICO/LECTOR se aplicarán en cada operación de la fase 3. Recuperación de contraseña por correo y MFA no están implementados; la pantalla remite al administrador de IT.
-
-## Estructura
-
-    client/                 Interfaz React y logo
-    server/                 API, configuración, seguridad y repositorio SQL
-    scripts/                Configuración local, administrador y comprobación
-    database/migrations/    001 existente y 002 nueva
-    tests/                  Pruebas HTTP de autenticación
-    .github/workflows/       Pruebas y publicación automática por FTPS
-    .env.example            Plantilla sin credenciales
-    .env                    Datos privados locales, ignorados por Git
-
-Fuentes de referencia: [Argon2id / OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [CSRF / OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html), [Node.js en Hostinger](https://www.hostinger.com/support/how-to-deploy-a-nodejs-website-in-hostinger/), [FTP Deploy Action](https://github.com/SamKirkland/FTP-Deploy-Action).
+Referencias: [PHP password_hash](https://www.php.net/manual/en/function.password-hash.php), [PHP password_verify](https://www.php.net/manual/en/function.password-verify.php), [PDO](https://www.php.net/manual/en/class.pdo.php), [FTP Deploy Action](https://github.com/SamKirkland/FTP-Deploy-Action).

@@ -8,3 +8,4 @@ coverage/
 .DS_Store
 *.sql.gz
 *.zip
+api/private/config.php

@@ -47,7 +47,7 @@ CREATE TABLE responsables (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 2. Cuentas de acceso: independientes de quienes reciben los equipos.
--- password_hash: cadena PHC de Argon2id generada en Node.js; nunca texto plano.
+-- password_hash: cadena PHC de Argon2id generada por la aplicacion; nunca texto plano.
 CREATE TABLE usuarios (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   responsable_id BIGINT UNSIGNED NULL,

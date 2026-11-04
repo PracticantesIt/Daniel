@@ -1,0 +1,5 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule ^private(?:/|$) - [F,L]
+RewriteRule ^index\.php$ - [L]
+RewriteRule ^ index.php [QSA,L]

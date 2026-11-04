@@ -1,0 +1,132 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+
+final class HttpFailure extends \RuntimeException
+{
+    public function __construct(public int $status, string $message, public array $headers = []) { parent::__construct($message); }
+}
+function base64url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
+function publicUser(array $user): array { return ['id' => (string) $user['id'], 'nombre_usuario' => $user['nombre_usuario'], 'roles' => $user['roles'] ?? []]; }
+function validPassword(mixed $value): bool
+{
+    if (!is_string($value) || strlen($value) > 512) { return false; }
+    $length = preg_match_all('/./us', $value);
+    return $length !== false && $length >= 15 && $length <= 128;
+}
+function createPassword(string $password): string
+{
+    return password_hash($password, PASSWORD_ARGON2ID, ['memory_cost' => 65536, 'time_cost' => 3, 'threads' => 1]);
+}
+function csrf(array $config, string $token): string { return base64url(hash_hmac('sha256', $token, $config['session_secret'], true)); }
+function cookieName(array $config): string { return $config['production'] ? '__Secure-grammer_session' : 'grammer_session'; }
+function cookieHeader(array $config, string $token, bool $clear = false): string
+{
+    return cookieName($config) . '=' . $token . '; Path=' . $config['base_path'] . '; Max-Age=' . ($clear ? '0' : '28800')
+        . ($clear ? '; Expires=Thu, 01 Jan 1970 00:00:00 GMT' : '')
+        . ($config['production'] ? '; Secure' : '') . '; HttpOnly; SameSite=Strict';
+}
+function origin(array $config, array $request): string
+{
+    if (!empty($config['origin'])) { return $config['origin']; }
+    $host = $request['host'] ?? '';
+    if (!is_string($host) || !preg_match('/^(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]{1,5})?$/D', $host)) {
+        throw new HttpFailure(400, 'Solicitud invalida.');
+    }
+    return ($config['production'] ? 'https://' : 'http://') . $host;
+}
+function limit(AuthRepository $repo, array $config, string $scope, string $value, int $maximum): void
+{
+    $key = hash_hmac('sha256', 'rate:' . $scope . ':' . $value, $config['session_secret'], true);
+    if (!$repo->consumeLimit($key, (int) floor(time() / 900), $maximum)) {
+        throw new HttpFailure(429, 'Demasiados intentos. Espera unos minutos antes de volver a intentar.', ['Retry-After' => (string) (900 - time() % 900)]);
+    }
+}
+function fields(array $body, array $keys): bool
+{
+    if (count($body) !== count($keys)) { return false; }
+    foreach ($keys as $key) { if (!isset($body[$key]) || !is_string($body[$key])) { return false; } }
+    return true;
+}
+function passwordInput(mixed $value): bool { return is_string($value) && strlen($value) > 0 && strlen($value) <= 512; }
+
+function handle(array $request, AuthRepository $repo, array $config, ?callable $logger = null): array
+{
+    $requestId = bin2hex(random_bytes(16));
+    $headers = ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store',
+        'X-Request-Id' => $requestId, 'X-Content-Type-Options' => 'nosniff', 'X-Frame-Options' => 'DENY',
+        'Content-Security-Policy' => "default-src 'none'; frame-ancestors 'none'", 'Referrer-Policy' => 'same-origin'];
+    $status = 200;
+    try {
+        $method = $request['method'];
+        $path = $request['path'];
+        $body = [];
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
+            if (strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0])) !== 'application/json') { throw new HttpFailure(415, 'Se requiere contenido JSON.'); }
+            if (strlen($request['body']) > 16384) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
+            try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
+            catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+            if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+            $body = get_object_vars($json);
+        }
+        if (!defined('PASSWORD_ARGON2ID')) { throw new \RuntimeException('ARGON2_UNAVAILABLE'); }
+        $token = $request['cookies'][cookieName($config)] ?? null;
+        if (!is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $token)) { $token = null; }
+
+        if ($method === 'GET' && $path === '/health') {
+            $repo->ping();
+            $payload = ['status' => 'ok'];
+        } elseif ($method === 'POST' && $path === '/auth/login') {
+            limit($repo, $config, 'login-ip', $request['ip'] ?? 'unknown', 30);
+            if (!fields($body, ['username', 'password']) || !passwordInput($body['password'])) { throw new HttpFailure(400, 'Revisa el usuario y la contraseña.'); }
+            $username = strtolower(trim($body['username']));
+            if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $username)) { throw new HttpFailure(400, 'Revisa el usuario y la contraseña.'); }
+            limit($repo, $config, 'login-user', $username, 10);
+            $user = $repo->findUser($username);
+            $valid = password_verify($body['password'], $user['password_hash'] ?? $config['dummy_hash']);
+            if (!$user || !$valid || !$user['activo'] || $user['bloqueado']) {
+                $repo->loginFailure($username, $requestId);
+                throw new HttpFailure(401, 'Usuario o contraseña incorrectos.');
+            }
+            $nextToken = base64url(random_bytes(32));
+            $current = $repo->startSession($user, hash('sha256', $nextToken, true), $token === null ? null : hash('sha256', $token, true), $requestId);
+            if ($current === null) { throw new HttpFailure(401, 'Usuario o contraseña incorrectos.'); }
+            $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
+            $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
+        } elseif (($method === 'GET' && $path === '/auth/me') || ($method === 'POST' && in_array($path, ['/auth/logout', '/auth/password'], true))) {
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            if ($user === null) {
+                $headers['Set-Cookie'] = cookieHeader($config, '', true);
+                throw new HttpFailure(401, 'Inicia sesión para continuar.');
+            }
+            if ($method === 'POST' && !hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+            if ($path === '/auth/me') {
+                $payload = ['user' => publicUser($user), 'csrfToken' => csrf($config, $token)];
+            } elseif ($path === '/auth/logout') {
+                $repo->endSession(hash('sha256', $token, true), $user, $requestId);
+                $headers['Set-Cookie'] = cookieHeader($config, '', true);
+                $status = 204; $payload = null;
+            } else {
+                limit($repo, $config, 'password', (string) $user['id'], 5);
+                if (!fields($body, ['currentPassword', 'newPassword']) || !passwordInput($body['currentPassword']) || !validPassword($body['newPassword'])) { throw new HttpFailure(400, 'La nueva contraseña debe tener entre 15 y 128 caracteres.'); }
+                if ($body['currentPassword'] === $body['newPassword']) { throw new HttpFailure(400, 'Elige una contraseña diferente a la actual.'); }
+                $current = $repo->findUser($user['nombre_usuario']);
+                if (!$current || !password_verify($body['currentPassword'], $current['password_hash'])) { throw new HttpFailure(400, 'La contraseña actual no es correcta.'); }
+                if (!$repo->changePassword((string) $user['id'], $current['password_hash'], createPassword($body['newPassword']), $requestId)) { throw new HttpFailure(409, 'La cuenta cambió durante la operación. Vuelve a iniciar sesión.'); }
+                $headers['Set-Cookie'] = cookieHeader($config, '', true);
+                $payload = ['message' => 'Contraseña actualizada. Inicia sesión nuevamente.'];
+            }
+        } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
+    } catch (HttpFailure $error) {
+        $status = $error->status;
+        $headers = array_merge($headers, $error->headers);
+        $payload = ['message' => $error->getMessage()];
+    } catch (\Throwable $error) {
+        if ($logger !== null) { $logger(['requestId' => $requestId, 'code' => (string) $error->getCode(), 'type' => get_class($error)]); }
+        $status = 503;
+        $payload = ['message' => 'El servicio no está disponible temporalmente. Intenta nuevamente.', 'requestId' => $requestId];
+    }
+    return ['status' => $status, 'headers' => $headers, 'body' => $payload];
+}

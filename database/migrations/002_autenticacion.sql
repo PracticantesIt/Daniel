@@ -16,7 +16,7 @@ CREATE TABLE sesiones_usuario (
   CONSTRAINT ck_sesiones_expiracion CHECK (expira_en > creada_en)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Contadores persistentes, compartidos por todos los procesos Node.js.
+-- Contadores persistentes, compartidos por todos los procesos PHP.
 -- Solo hashes HMAC de IP/usuario; no se guardan esos valores en claro.
 CREATE TABLE auth_limites (
   clave_hash BINARY(32) NOT NULL,

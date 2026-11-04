@@ -15,6 +15,19 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: prueba-local-ci
+          MARIADB_DATABASE: inventario_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
     steps:
       - name: Obtener el codigo
         uses: actions/checkout@v4
@@ -23,15 +36,33 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Preparar PHP para las pruebas
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql
+          coverage: none
       - run: npm ci
-      - run: npm test
+      - name: Probar API con MariaDB de prueba
+        run: npm test
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_USER: root
+          TEST_DB_PASS: prueba-local-ci
+          TEST_DB_NAME: inventario_test
       - name: Compilar React
         run: npm run build
         env:
           APP_BASE_PATH: /Daniel/inventarioIt/
-      # DB_* permanece en GitHub Secrets para configurar el backend.
-      # React no recibe credenciales; no se genera .env en public_html.
-      - name: Publicar React por FTPS
+      - name: Generar configuracion privada del servidor PHP
+        run: npm run deploy:config
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          APP_BASE_PATH: /Daniel/inventarioIt/
+      - name: Publicar React y API PHP por FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
         with:
           server: ${{ secrets.FTP_SERVER }}
