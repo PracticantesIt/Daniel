@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { phpConfig } from '../scripts/php-config.mjs';
 import { deployRoot, legacyFiles, removeLegacyFiles } from '../scripts/legacy-files.mjs';
 import { ftpOptions } from '../scripts/ftp-connection.mjs';
+import { enterDeployDirectory } from '../scripts/deploy-directory.mjs';
 
 const fixture = { DB_HOST: 'localhost', DB_USER: 'fixture', DB_PASS: "Ficticia'\\\n<?php echo 123; ?>", DB_NAME: 'inventario_test' };
 test('FTPS conserva la IP autorizada y verifica la identidad TLS de Hostinger', () => {
@@ -79,6 +80,20 @@ function ftpFixture() {
   return { entries, removed: [], async pwd() { return deployRoot; }, async size() { return 10; },
     async list(directory = '.') { return entries[directory]; }, async remove(file) { this.removed.push(file); } };
 }
+test('el destino admite el alias public_html de Hostinger y rechaza desviar la subcarpeta', async () => {
+  const canonical = '/domains/fixture.example/public_html';
+  const client = ftpFixture();
+  let directory;
+  client.cd = async target => { directory = target.replace(/^\/public_html/, canonical); };
+  client.ensureDir = client.cd;
+  client.pwd = async () => directory;
+  const root = await enterDeployDirectory(client, true);
+  assert.equal(root, canonical + '/Daniel/inventarioIt');
+  await removeLegacyFiles(client, { 'index.html': 10 }, () => {}, root);
+  assert.deepEqual(client.removed, legacyFiles.map(file => root + '/' + file));
+  client.ensureDir = async () => { directory = canonical + '/otro'; };
+  await assert.rejects(enterDeployDirectory(client, true), /carpeta autorizada/);
+});
 test('limpieza elimina solo archivos antiguos y verifica destino y publicacion antes de actuar', async () => {
   const client = ftpFixture();
   await removeLegacyFiles(client, { 'index.html': 10, 'api/index.php': 10 }, () => {});

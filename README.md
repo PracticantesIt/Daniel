@@ -24,7 +24,7 @@ El hosting debe ejecutar PHP 8.3 o posterior con PDO MySQL y Argon2id. Apache/Li
 
 La clave interna de CSRF y límites se genera aleatoriamente durante cada despliegue. Después de un despliegue, recarga la página para renovar el token CSRF. El token de sesión sigue validándose contra MariaDB.
 
-La subida sobrescribe los archivos compilados y conserva los demás archivos remotos, salvo la lista explícita del proyecto anterior. La limpieza comprueba que el destino sea exactamente `/public_html/Daniel/inventarioIt`, rechaza enlaces simbólicos y elimina únicamente los archivos identificados. No se ha habilitado borrado completo del destino.
+La subida sobrescribe los archivos compilados y conserva los demás archivos remotos, salvo la lista explícita del proyecto anterior. Se resuelve el alias `/public_html` de Hostinger y se comprueba que el destino sea exactamente su subcarpeta `Daniel/inventarioIt`. La limpieza rechaza enlaces simbólicos y elimina únicamente los archivos identificados. No se ha habilitado borrado completo del destino.
 
 ## Base y usuario existentes
 
