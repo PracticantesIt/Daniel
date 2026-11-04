@@ -1,0 +1,18 @@
+Options -Indexes
+DirectoryIndex index.html
+
+<FilesMatch "(^\.|\.(sql|log)$|^package(-lock)?\.json$)">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /Daniel/
+    # La API debe atenderla el backend, nunca el HTML de React.
+    RewriteRule ^api(?:/|$) - [L]
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+    RewriteRule ^assets/ - [L]
+    RewriteRule ^ index.html [L]
+</IfModule>

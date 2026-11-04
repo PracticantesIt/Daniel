@@ -1,29 +1,53 @@
 name: Deploy to Hostinger FTP
- 
+
 on:
- push:
-   branches:
-     - main # Rama que dispara el despliegue. Ajusta si usan otra.
- 
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grammermx-daniel-deploy
+  cancel-in-progress: false
+
 jobs:
- deploy:
-   runs-on: ubuntu-latest
-   steps:
-     - name: Obtener el código
-       uses: actions/checkout@v4
- 
-     - name: Crear archivo de credenciales de Base de Datos
-       run: |
-         echo "DB_HOST=${{ secrets.DB_HOST }}" >> .env
-         echo "DB_USER=${{ secrets.DB_USER }}" >> .env
-         echo "DB_PASS=${{ secrets.DB_PASS }}" >> .env
-         echo "DB_NAME=${{ secrets.DB_NAME }}" >> .env
- 
- 
-     - name: Desplegar vía FTP a Hostinger
-       uses: SamKirkland/FTP-Deploy-Action@v4.3.4
-       with:
-         server: ${{ secrets.FTP_SERVER }}
-         username: ${{ secrets.FTP_USERNAME }}
-         password: ${{ secrets.FTP_PASSWORD }}
-         server-dir: /public_html/Daniel/BonoSalidaPruebas/
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v4
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Compilar React
+        run: npm run build
+        env:
+          APP_BASE_PATH: /Daniel/
+      # DB_* permanece en GitHub Secrets para configurar el backend.
+      # React no recibe credenciales; no se genera .env en public_html.
+      - name: Publicar React por FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: strict
+          local-dir: ./dist/
+          server-dir: /public_html/Daniel/
+          state-name: .grammer-inventario-deploy-state.json
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            **/.env*
+            **/*.sql
+      - name: Verificar la pagina publicada
+        run: node scripts/verify-deploy.js
