@@ -55,7 +55,8 @@ jobs:
         env:
           APP_BASE_PATH: /Daniel/inventarioIt/
       - name: Generar configuracion privada del servidor PHP
-        run: npm run deploy:config
+        id: php_config
+        run: npm run deploy:config -- --allow-unconfigured
         env:
           DB_HOST: ${{ secrets.DB_HOST }}
           DB_USER: ${{ secrets.DB_USER }}
@@ -80,3 +81,10 @@ jobs:
             **/node_modules/**
             **/.env*
             **/*.sql
+            ${{ steps.php_config.outputs.database_configured != 'true' && 'api/private/config.php' || '' }}
+      - name: Retirar archivos del proyecto anterior
+        run: node scripts/remove-legacy.mjs
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}

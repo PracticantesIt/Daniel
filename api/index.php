@@ -6,6 +6,7 @@ define('INVENTARIO_BOOTSTRAPPED', true);
 try {
     require __DIR__ . '/private/src/Repository.php';
     require __DIR__ . '/private/src/Auth.php';
+    if (!is_file(__DIR__ . '/private/config.php')) { throw new RuntimeException('CONFIG_NOT_PRESENT'); }
     $config = require __DIR__ . '/private/config.php';
     if (!is_array($config) || strlen($config['session_secret'] ?? '') < 48 ||
         !preg_match('#^/(?:[a-zA-Z0-9_-]+/)*$#D', $config['base_path'] ?? '')) { throw new RuntimeException('CONFIG'); }

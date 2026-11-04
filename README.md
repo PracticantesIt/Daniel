@@ -10,6 +10,9 @@ Cada push a `main` ejecuta `.github/workflows/deploy.yml`:
 2. Compila React e incluye la API PHP en `dist/api`.
 3. Genera `dist/api/private/config.php` con los secretos existentes `DB_HOST`, `DB_USER`, `DB_PASS` y `DB_NAME`.
 4. Sube `dist/` por FTPS a `/public_html/Daniel/inventarioIt/`, con `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`.
+5. Comprueba la carpeta remota y los archivos nuevos antes de retirar los archivos PHP y el README del proyecto anterior, identificados en el commit `4d205bb`.
+
+El workflow permite publicar la interfaz mientras se completa la configuración MySQL. Si falta algún secreto `DB_*`, lo indica en el resumen de Actions y conserva cualquier `api/private/config.php` existente en el servidor. Si tampoco existe esa configuración remota, la API devuelve 503 y el login queda pendiente; nunca se simula un acceso correcto. Cuando estén los cuatro secretos, el siguiente deploy generará la configuración privada.
 
 El dominio no se configura en el workflow. La ruta de la aplicación es `/Daniel/inventarioIt/`; las solicitudes de React van a esa misma ruta y a su subcarpeta `api`.
 
@@ -19,7 +22,7 @@ El hosting debe ejecutar PHP 8.3 o posterior con PDO MySQL y Argon2id. Apache/Li
 
 La clave interna de CSRF y límites se genera aleatoriamente durante cada despliegue. Después de un despliegue, recarga la página para renovar el token CSRF. El token de sesión sigue validándose contra MariaDB.
 
-La sincronización conserva archivos remotos ajenos a su propio registro. No se ha habilitado borrado completo del destino.
+La sincronización conserva archivos remotos ajenos a su propio registro, salvo la lista explícita del proyecto anterior. La limpieza comprueba que el destino sea exactamente `/public_html/Daniel/inventarioIt`, rechaza enlaces simbólicos y elimina únicamente los archivos identificados. No se ha habilitado borrado completo del destino.
 
 ## Base y usuario existentes
 

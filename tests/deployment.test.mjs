@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, cpSync, mkdirSync, existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { phpConfig } from '../scripts/php-config.mjs';
+import { deployRoot, legacyFiles, removeLegacyFiles } from '../scripts/legacy-files.mjs';
 
 const fixture = { DB_HOST: 'localhost', DB_USER: 'fixture', DB_PASS: "Ficticia'\\\n<?php echo 123; ?>", DB_NAME: 'inventario_test' };
 test('la configuracion PHP conserva caracteres especiales sin ejecutar codigo ni divulgar claves', () => {
@@ -30,6 +31,55 @@ test('faltan secretos o hay parametros invalidos: aborta antes del despliegue', 
   assert.throws(() => phpConfig({ ...fixture, APP_BASE_PATH: '/../' }), /APP_BASE_PATH/);
   assert.throws(() => phpConfig({ ...fixture, DB_HOST: 'localhost;dbname=other' }), /DB_HOST/);
   assert.throws(() => phpConfig({ ...fixture, APP_ORIGIN: 'http://example.com' }), /APP_ORIGIN/);
+});
+
+test('publicacion sin secretos requiere opcion explicita y conserva la configuracion existente', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'inventory-publish-test-'));
+  try {
+    const privatePath = path.join(directory, 'dist/api/private');
+    mkdirSync(privatePath, { recursive: true });
+    writeFileSync(path.join(privatePath, '.htaccess'), 'Require all denied');
+    const output = path.join(directory, 'output.txt');
+    const env = { ...process.env, DB_HOST: '', DB_USER: '', DB_PASS: '', DB_NAME: '', GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: path.join(directory, 'summary.md') };
+    const script = path.resolve('scripts/deploy-config.mjs');
+    const strict = spawnSync(process.execPath, [script], { cwd: directory, env, encoding: 'utf8' });
+    assert.notEqual(strict.status, 0);
+    const allowed = spawnSync(process.execPath, [script, '--allow-unconfigured'], { cwd: directory, env, encoding: 'utf8' });
+    assert.equal(allowed.status, 0, allowed.stderr);
+    assert(!existsSync(path.join(privatePath, 'config.php')));
+    assert.match(readFileSync(output, 'utf8'), /database_configured=false/);
+    writeFileSync(path.join(privatePath, 'config.php'), 'configuracion anterior');
+    const preserve = spawnSync(process.execPath, [script, '--allow-unconfigured'], { cwd: directory, env, encoding: 'utf8' });
+    assert.equal(preserve.status, 0);
+    assert.equal(readFileSync(path.join(privatePath, 'config.php'), 'utf8'), 'configuracion anterior');
+  } finally {
+    assert.equal(path.dirname(path.resolve(directory)), path.resolve(tmpdir()));
+    assert(path.basename(directory).startsWith('inventory-publish-test-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+function ftpFixture() {
+  const file = name => ({ name, isFile: true, isSymbolicLink: false });
+  const entries = { '.': [{ name: 'db', isDirectory: true }, { name: 'lib', isDirectory: true }, file('README.md'), file('index.html')],
+    db: ['autenticacion.php', 'db_daniel.php', 'insertarUsuario.php', 'loginUsuario.php', 'otro.txt'].map(file),
+    lib: ['VistaUsuario.php', 'loginUsuario.php'].map(file) };
+  return { entries, removed: [], async pwd() { return deployRoot; }, async size() { return 10; },
+    async list(directory = '.') { return entries[directory]; }, async remove(file) { this.removed.push(file); } };
+}
+test('limpieza elimina solo archivos antiguos y verifica destino y publicacion antes de actuar', async () => {
+  const client = ftpFixture();
+  await removeLegacyFiles(client, { 'index.html': 10, 'api/index.php': 10 }, () => {});
+  assert.deepEqual(client.removed, legacyFiles.map(file => deployRoot + '/' + file));
+  const wrong = ftpFixture(); wrong.pwd = async () => '/public_html';
+  await assert.rejects(removeLegacyFiles(wrong, {}, () => {}), /destino autorizado/);
+  assert.equal(wrong.removed.length, 0);
+  const incomplete = ftpFixture();
+  await assert.rejects(removeLegacyFiles(incomplete, { 'index.html': 99 }, () => {}), /publicacion nueva/);
+  assert.equal(incomplete.removed.length, 0);
+  const symlink = ftpFixture(); symlink.entries['.'][1].isSymbolicLink = true;
+  await assert.rejects(removeLegacyFiles(symlink, { 'index.html': 10 }, () => {}), /directorio normal/);
+  assert.equal(symlink.removed.length, 0);
 });
 
 test('el controlador PHP responde por HTTP en la subcarpeta y protege errores y rutas privadas', async () => {
@@ -68,6 +118,10 @@ test('el controlador PHP responde por HTTP en la subcarpeta y protege errores y 
     const privateFile = await fetch(site + '/Daniel/inventarioIt/api/private/config.php');
     assert.equal(privateFile.status, 404);
     assert(!(await privateFile.text()).includes('base64_decode'));
+    unlinkSync(path.join(directory, 'api/private/config.php'));
+    const missingConfig = await fetch(site + '/Daniel/inventarioIt/api/auth/login', { method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'test-admin', password: 'incorrecta' }) });
+    assert.equal(missingConfig.status, 503);
+    assert(!JSON.stringify(await missingConfig.json()).includes('config.php'));
   } finally {
     child.kill();
     if (!spawnError) await exited;
