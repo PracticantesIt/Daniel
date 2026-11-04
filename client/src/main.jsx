@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound, ShieldCheck, Laptop, Monitor,
-  Smartphone, Boxes, LogOut, KeyRound, CircleCheck, ArrowUpRight } from 'lucide-react';
+  Smartphone, Boxes, LogOut, CircleCheck, ArrowUpRight } from 'lucide-react';
 import './styles.css';
 
 const base = import.meta.env.BASE_URL;
@@ -35,22 +35,20 @@ function Brand({ compact = false }) {
     <div className="brand-caption"><strong>Inventario IT</strong><span>Gestión de tecnología</span></div>
   </div>;
 }
-function PasswordField({ id, label, value, onChange, autoComplete, hint, minLength }) {
+function PasswordField({ id, label, value, onChange, autoComplete }) {
   const [visible, setVisible] = useState(false);
   return <div className="field">
     <label htmlFor={id}>{label}</label>
     <div className="input-shell">
       <LockKeyhole size={18} aria-hidden="true" />
       <input id={id} type={visible ? 'text' : 'password'} required value={value}
-        onChange={onChange} autoComplete={autoComplete} minLength={minLength} maxLength={128}
-        placeholder={autoComplete === 'new-password' ? 'Crea una contraseña segura' : 'Ingresa tu contraseña'}
-        aria-describedby={hint ? id + '-hint' : undefined} />
+        onChange={onChange} autoComplete={autoComplete} maxLength={128}
+        placeholder="Ingresa tu contraseña" />
       <button className="visibility" type="button" onClick={() => setVisible(!visible)}
         aria-label={(visible ? 'Ocultar ' : 'Mostrar ') + label.toLowerCase()} aria-pressed={visible}>
         {visible ? <EyeOff size={18} /> : <Eye size={18} />}
       </button>
     </div>
-    {hint && <p id={id + '-hint'} className="field-hint">{hint}</p>}
   </div>;
 }
 function DeviceIllustration() {
@@ -157,11 +155,7 @@ function Login({ onLogin, notice }) {
     <footer className="footer"><span>© {new Date().getFullYear()} GRAMMER · Inventario IT</span><span>Organización. Trazabilidad. Control.</span></footer>
   </div>;
 }
-function Account({ session, onEnd }) {
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
-  const [busy, setBusy] = useState(false);
+function InventoryHome({ session, onEnd }) {
   const [error, setError] = useState('');
   const [logoutBusy, setLogoutBusy] = useState(false);
   const roles = { ADMIN: 'Administrador', TECNICO: 'Técnico de inventario', LECTOR: 'Solo lectura' };
@@ -171,46 +165,25 @@ function Account({ session, onEnd }) {
     catch (failure) { if (failure.status === 401) onEnd('Tu sesión terminó.'); else setError(failure.message); }
     finally { setLogoutBusy(false); }
   }
-  async function changePassword(event) {
-    event.preventDefault(); setError('');
-    if (newPassword !== confirmation) { setError('Las contraseñas nuevas no coinciden.'); return; }
-    setBusy(true);
-    try {
-      const result = await api('/auth/password', { method: 'POST', csrf: session.csrfToken, body: { currentPassword, newPassword } });
-      onEnd(result.message);
-    } catch (failure) {
-      if (failure.status === 401) onEnd('Tu sesión terminó. Inicia sesión nuevamente.');
-      else setError(failure.message);
-    } finally { setBusy(false); }
-  }
   return <div className="page">
     <header className="topbar"><div className="topbar-inner"><Brand compact />
-      <button className="secondary-button" onClick={logout} disabled={logoutBusy || busy}><LogOut size={17} />{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</button>
+      <button className="secondary-button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión"><LogOut size={17} />{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</button>
     </div></header>
-    <main className="account-layout">
-      <div className="account-title"><p className="eyebrow">MI CUENTA</p><h1>Hola, {session.user.nombre_usuario}.</h1><p>Administra tu acceso al inventario IT.</p></div>
-      <div className="account-grid">
-        <section className="profile-card">
-          <div className="avatar"><UserRound size={32} /></div>
-          <h2>{session.user.nombre_usuario}</h2>
-          <div className="role-tags">{session.user.roles.map(role => <span key={role}>{roles[role] || role}</span>)}</div>
-          <div className="profile-divider" />
-          <div className="profile-status"><CircleCheck size={19} /><span>Sesión activa</span></div>
-          <p className="muted">Tu sesión se cierra después de 30 minutos sin actividad o al cumplir 8 horas.</p>
-          <div className="security-tip"><ShieldCheck size={24} /><h3>Tu acceso es personal</h3><p>Usa una contraseña única y cierra tu sesión al terminar en un equipo compartido.</p></div>
-        </section>
-        <section className="password-card" aria-labelledby="security-title">
-          <div className="section-title"><div className="login-heading-icon"><KeyRound size={23} /></div><div><h2 id="security-title">Seguridad de la cuenta</h2><p>Actualiza tu contraseña cuando lo necesites.</p></div></div>
-          <form onSubmit={changePassword}>
-            <PasswordField id="current-password" label="Contraseña actual" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} autoComplete="current-password" />
-            <PasswordField id="new-password" label="Nueva contraseña" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoComplete="new-password" minLength={8} hint="Mínimo 8 caracteres." />
-            <PasswordField id="confirm-password" label="Confirmar nueva contraseña" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password" minLength={8} />
-            {error && <div className="message error" role="alert">{error}</div>}
-            <p className="field-hint">Al cambiarla, se cerrarán todas tus sesiones abiertas.</p>
-            <button className="primary-button" disabled={busy || logoutBusy}><span>{busy ? 'Actualizando…' : 'Actualizar contraseña'}</span>{busy ? <span className="spinner" /> : <ArrowRight size={18} />}</button>
-          </form>
-        </section>
+    <main className="inventory-home">
+      <div className="inventory-title">
+        <div><p className="eyebrow">INVENTARIO IT</p><h1>Bienvenido, {session.user.nombre_usuario}.</h1><p>Tu espacio de trabajo para el inventario de tecnología.</p></div>
+        <span className="session-status"><CircleCheck size={17} />Sesión activa</span>
       </div>
+      {error && <div className="message error" role="alert">{error}</div>}
+      <section className="inventory-overview" aria-labelledby="inventory-title">
+        <div className="inventory-section-heading"><h2 id="inventory-title">Inventario de equipos</h2><span className="availability-label">Próximamente</span></div>
+        <p className="inventory-description">Los módulos de gestión de equipos estarán disponibles en este espacio.</p>
+        <div className="inventory-categories">
+          {[['Laptops', Laptop], ['PC', Monitor], ['Teléfonos', Smartphone], ['Otros dispositivos', Boxes]].map(([label, Icon]) =>
+            <div className="inventory-category" key={label}><div className="category-icon"><Icon size={26} strokeWidth={1.6} /></div><h3>{label}</h3></div>)}
+        </div>
+        <div className="signed-in-user"><UserRound size={18} /><span>{session.user.nombre_usuario}</span><div className="role-tags">{session.user.roles.map(role => <span key={role}>{roles[role] || role}</span>)}</div></div>
+      </section>
     </main>
     <footer className="footer"><span>© {new Date().getFullYear()} GRAMMER · Inventario IT</span><span>Tu tecnología, bajo control.</span></footer>
   </div>;
@@ -226,7 +199,7 @@ function App() {
     return () => { active = false; };
   }, []);
   if (booting) return <div className="boot" role="status"><img src={base + 'grammer-logo.png'} alt="GRAMMER" /><span>Preparando tu espacio…</span></div>;
-  return session ? <Account session={session} onEnd={message => { setSession(null); setNotice(message); }} />
+  return session ? <InventoryHome session={session} onEnd={message => { setSession(null); setNotice(message); }} />
     : <Login notice={notice} onLogin={result => { setSession(result); setNotice(''); }} />;
 }
 createRoot(document.getElementById('root')).render(<App />);
