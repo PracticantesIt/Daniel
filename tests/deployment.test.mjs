@@ -8,8 +8,19 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { phpConfig } from '../scripts/php-config.mjs';
 import { deployRoot, legacyFiles, removeLegacyFiles } from '../scripts/legacy-files.mjs';
+import { ftpOptions } from '../scripts/ftp-connection.mjs';
 
 const fixture = { DB_HOST: 'localhost', DB_USER: 'fixture', DB_PASS: "Ficticia'\\\n<?php echo 123; ?>", DB_NAME: 'inventario_test' };
+test('FTPS conserva la IP autorizada y verifica la identidad TLS de Hostinger', () => {
+  const env = { FTP_SERVER: '192.0.2.7', FTP_USERNAME: 'fixture', FTP_PASSWORD: 'ficticia' };
+  const options = ftpOptions(env);
+  assert.equal(options.host, env.FTP_SERVER);
+  assert.equal(options.secure, true);
+  assert.deepEqual(options.secureOptions, { servername: 'srv1290.hstgr.io', rejectUnauthorized: true });
+  assert.equal(ftpOptions({ ...env, FTP_SERVER: 'ftp.example' }).secureOptions.servername, 'ftp.example');
+  assert.throws(() => ftpOptions({ ...env, FTP_SERVER: 'ftp.example\nserver=otro' }), /FTP_SERVER/);
+  assert.throws(() => ftpOptions({ ...env, FTP_PASSWORD: '' }), /FTP_PASSWORD/);
+});
 test('la configuracion PHP conserva caracteres especiales sin ejecutar codigo ni divulgar claves', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'inventory-config-test-'));
   try {

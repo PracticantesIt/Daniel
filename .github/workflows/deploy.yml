@@ -64,24 +64,11 @@ jobs:
           DB_NAME: ${{ secrets.DB_NAME }}
           APP_BASE_PATH: /Daniel/inventarioIt/
       - name: Publicar React y API PHP por FTPS
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.4
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: strict
-          local-dir: ./dist/
-          server-dir: /public_html/Daniel/inventarioIt/
-          state-name: .grammer-inventario-deploy-state.json
-          dangerous-clean-slate: false
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            **/.env*
-            **/*.sql
-            ${{ steps.php_config.outputs.database_configured != 'true' && 'api/private/config.php' || '' }}
+        run: node scripts/deploy-ftp.mjs
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
       - name: Retirar archivos del proyecto anterior
         run: node scripts/remove-legacy.mjs
         env:
