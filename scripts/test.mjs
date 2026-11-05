@@ -18,4 +18,5 @@ console.log(`Sintaxis PHP correcta: ${files.length} archivos.`);
 run(process.execPath, ['--test', 'tests/deployment.test.mjs']);
 run(php, ['tests/auth.php']);
 run(php, ['tests/admins.php']);
+run(php, ['tests/catalogs.php']);
 run(php, ['tests/database.php']);

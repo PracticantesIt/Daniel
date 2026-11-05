@@ -145,4 +145,52 @@ scenario('MariaDB Admins: conserva BIGINT por encima del entero seguro de JavaSc
     check($page->items[0]->id->value === $large && str_contains(json_encode($page), '"id":"9007199254740993"'), 'id exacto SQL y JSON');
 });
 
-echo "12 escenarios con MariaDB real aprobados.\n";
+
+require dirname(__DIR__) . '/api/private/src/LegacyImport.php';
+$legacyFixture = ['version' => 'bd-inv-fixture-v1', 'sourceSha256' => str_repeat('d', 64),
+    'catalogs' => json_decode(file_get_contents(dirname(__DIR__) . '/database/seeds/legacy_catalogs.json'), true, 512, JSON_THROW_ON_ERROR),
+    'users' => [['username' => 'test-admin', 'role' => 'LECTOR', 'hash' => NODE_HASH], ['username' => 'legacy-admin-fixture', 'role' => 'ADMIN', 'hash' => NODE_HASH]]];
+$importer = new Inventory\LegacyImport($pdo);
+scenario('MariaDB migracion: importa catalogos y cuentas preservando las cuentas existentes', function () use ($repo, $pdo, $legacyFixture, $importer) {
+    $before = $repo->findUser('test-admin');
+    $result = $importer->apply($legacyFixture);
+    check($result['alreadyApplied'] === false && count($result['usersCreated']) === 1 && in_array('test-admin', $result['usersPreserved'], true), 'altas y conservacion');
+    check($result['existingAccountsPreserved'] && $result['inventoryPreserved'], 'protecciones');
+    check($result['catalogsInserted'] === ['areas' => 28, 'locations' => 20, 'brands' => 5, 'models' => 67], 'catalogos completos');
+    $after = $repo->findUser('test-admin'); check($before['password_hash'] === $after['password_hash'], 'hash existente intacto');
+    $roles = $pdo->query("SELECT r.codigo FROM roles r JOIN usuario_roles ur ON ur.rol_id=r.id JOIN usuarios u ON u.id=ur.usuario_id WHERE u.nombre_usuario='test-admin'")->fetchAll(PDO::FETCH_COLUMN);
+    check($roles === ['ADMIN'], 'rol existente no rebajado');
+    $logged = callApi($repo, '/auth/login', ['username' => 'legacy-admin-fixture', 'password' => TEST_PASSWORD]);
+    check($logged['status'] === 200 && $logged['body']['user']['roles'] === ['ADMIN'], 'login migrado');
+    $read = callApi($repo, '/catalogs', [], $logged, ['method' => 'GET']);
+    $catalogs = json_decode(json_encode($read['body'], JSON_THROW_ON_ERROR), true);
+    check($read['status'] === 200 && count($catalogs['models']) === 67, 'catalogos API');
+    $tablet = array_values(array_filter($catalogs['models'], static fn(array $row): bool => $row['name'] === 'LENOVO TAB M10'));
+    check(count($tablet) === 1 && $tablet[0]['type'] === 'OTRO', 'tablet en otros');
+});
+scenario('MariaDB migracion: reintento idempotente y exportacion SQL compatible', function () use ($pdo, $legacyFixture, $importer) {
+    $count = (int) $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn();
+    $again = $importer->apply($legacyFixture); check($again['alreadyApplied'] === true, 'reintento');
+    check((int) $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn() === $count, 'sin cuentas duplicadas');
+    $statement = $pdo->query(file_get_contents(dirname(__DIR__) . '/database/seeds/legacy_catalogs.sql'));
+    while ($statement->nextRowset()) {} $statement->closeCursor();
+    check((int) $pdo->query('SELECT COUNT(*) FROM modelos')->fetchColumn() === 67, 'SQL no duplica modelos');
+    check((int) $pdo->query('SELECT COUNT(*) FROM areas')->fetchColumn() === 28, 'SQL no duplica areas');
+    $changed = $legacyFixture; $changed['sourceSha256'] = str_repeat('e', 64);
+    try { $importer->apply($changed); check(false, 'misma version con fuente distinta'); } catch (RuntimeException $error) { check($error->getMessage() === 'IMPORT_VERSION_SOURCE_MISMATCH', 'fuente protegida'); }
+});
+scenario('MariaDB migracion: fallo al auditar revierte todas las nuevas filas', function () use ($pdo, $legacyFixture, $importer) {
+    $changed = $legacyFixture; $changed['version'] = 'bd-inv-rollback-fixture';
+    $changed['catalogs']['areas'][] = ['code' => 'BDINV_A_9999', 'name' => 'Area de rollback'];
+    $changed['users'][] = ['username' => 'legacy-rollback-fixture', 'role' => 'ADMIN', 'hash' => NODE_HASH];
+    $users = (int) $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn();
+    $areas = (int) $pdo->query('SELECT COUNT(*) FROM areas')->fetchColumn();
+    $pdo->exec("CREATE TRIGGER test_legacy_audit_failure BEFORE INSERT ON auditoria_eventos FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture rollback'");
+    try {
+        try { $importer->apply($changed); check(false, 'debe fallar auditoria'); } catch (PDOException $error) { check($error->getCode() === '45000', 'fallo esperado'); }
+        check((int) $pdo->query('SELECT COUNT(*) FROM usuarios')->fetchColumn() === $users, 'usuarios revertidos');
+        check((int) $pdo->query('SELECT COUNT(*) FROM areas')->fetchColumn() === $areas, 'areas revertidas');
+    } finally { $pdo->exec('DROP TRIGGER test_legacy_audit_failure'); }
+});
+
+echo "15 escenarios con MariaDB real aprobados.\n";

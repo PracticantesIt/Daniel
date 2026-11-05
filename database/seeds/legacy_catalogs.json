@@ -1,0 +1,544 @@
+{
+  "version": "bd-inv-catalogos-v1",
+  "sourceSha256": "5eb16ae42ea68b9c724e4590c9d5dd64591fc4c29091577ac445220218a4e85a",
+  "areas": [
+    {
+      "code": "BDINV_A_1741114942761",
+      "name": "Almacén"
+    },
+    {
+      "code": "BDINV_A_17",
+      "name": "Almacén Embarques"
+    },
+    {
+      "code": "BDINV_A_18",
+      "name": "Almacén Nave 12"
+    },
+    {
+      "code": "BDINV_A_16",
+      "name": "Almacén Recibo"
+    },
+    {
+      "code": "BDINV_A_6",
+      "name": "Calidad"
+    },
+    {
+      "code": "BDINV_A_11",
+      "name": "Compras"
+    },
+    {
+      "code": "BDINV_A_5",
+      "name": "Contraloría"
+    },
+    {
+      "code": "BDINV_A_15",
+      "name": "DOJO"
+    },
+    {
+      "code": "BDINV_A_14",
+      "name": "EDC"
+    },
+    {
+      "code": "BDINV_A_9",
+      "name": "EHS"
+    },
+    {
+      "code": "BDINV_A_19",
+      "name": "Finanzas"
+    },
+    {
+      "code": "BDINV_A_20",
+      "name": "Gerencia"
+    },
+    {
+      "code": "BDINV_A_12",
+      "name": "GPS"
+    },
+    {
+      "code": "BDINV_A_1",
+      "name": "Ingeniería"
+    },
+    {
+      "code": "BDINV_A_4",
+      "name": "IT"
+    },
+    {
+      "code": "BDINV_A_3",
+      "name": "Logística"
+    },
+    {
+      "code": "BDINV_A_21",
+      "name": "Mantenimiento"
+    },
+    {
+      "code": "BDINV_A_7",
+      "name": "Metrología"
+    },
+    {
+      "code": "BDINV_A_1726739300302",
+      "name": "Moldes"
+    },
+    {
+      "code": "BDINV_A_13",
+      "name": "Producción"
+    },
+    {
+      "code": "BDINV_A_22",
+      "name": "Regional"
+    },
+    {
+      "code": "BDINV_A_8",
+      "name": "RH"
+    },
+    {
+      "code": "BDINV_A_1754098347753",
+      "name": "Sala Azteca"
+    },
+    {
+      "code": "BDINV_A_1754098355406",
+      "name": "Sala Maya"
+    },
+    {
+      "code": "BDINV_A_1721909767864",
+      "name": "SAP"
+    },
+    {
+      "code": "BDINV_A_10",
+      "name": "Servicio Médico"
+    },
+    {
+      "code": "BDINV_A_23",
+      "name": "TOOL CRIB"
+    },
+    {
+      "code": "BDINV_A_24",
+      "name": "Tráfico"
+    }
+  ],
+  "locations": [
+    {
+      "code": "BDINV_U_7",
+      "name": "Nave 1 GPQ"
+    },
+    {
+      "code": "BDINV_U_1",
+      "name": "Nave 1 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_8",
+      "name": "Nave 1 Producción"
+    },
+    {
+      "code": "BDINV_U_1741114989859",
+      "name": "Nave 12"
+    },
+    {
+      "code": "BDINV_U_3",
+      "name": "Nave 2 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_2",
+      "name": "Nave 2 Planta Baja"
+    },
+    {
+      "code": "BDINV_U_15",
+      "name": "Nave 3 GPQ"
+    },
+    {
+      "code": "BDINV_U_4",
+      "name": "Nave 3 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_5",
+      "name": "Nave 3 Planta Baja"
+    },
+    {
+      "code": "BDINV_U_6",
+      "name": "Nave 4 GPQ"
+    },
+    {
+      "code": "BDINV_U_9",
+      "name": "Nave 4 Producción"
+    },
+    {
+      "code": "BDINV_U_10",
+      "name": "Nave 5 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_13",
+      "name": "Nave 5 Planta Baja"
+    },
+    {
+      "code": "BDINV_U_1711627901832",
+      "name": "Nave 5 Producción"
+    },
+    {
+      "code": "BDINV_U_14",
+      "name": "Nave 6 GPQ"
+    },
+    {
+      "code": "BDINV_U_1743638276904",
+      "name": "Nave 6 Producción"
+    },
+    {
+      "code": "BDINV_U_11",
+      "name": "Nave 7 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_1775693158515",
+      "name": "Nave 7 Producción"
+    },
+    {
+      "code": "BDINV_U_1710253950909",
+      "name": "Nave 8 Planta Alta"
+    },
+    {
+      "code": "BDINV_U_12",
+      "name": "Nave 8 Planta Baja"
+    }
+  ],
+  "brands": [
+    "Apple",
+    "HP",
+    "Lenovo",
+    "Samsung",
+    "Sin identificar"
+  ],
+  "models": [
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 2560P"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 6 G1I 14 IN"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 630 G11"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 640 G11"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 6560B"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 660 G11"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 6710P"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G1"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G2"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G3"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G4"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G5"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G6"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G7"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 840 G8"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 8460P"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 850 G1"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 850 G3"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 850 G5"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ELITEBOOK 850 G8"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP NOTEBOOK 6710B"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP PRO X2 612 G2 TABLET"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK FIREFLY G8"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK FURY 15 G7"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK FURY 16 G11"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK G3"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK G5"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK G6"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK G7"
+    },
+    {
+      "type": "LAPTOP",
+      "brand": "HP",
+      "name": "HP ZBOOK G8"
+    },
+    {
+      "type": "OTRO",
+      "brand": "HP",
+      "name": "HP USB-C DOCK G5"
+    },
+    {
+      "type": "OTRO",
+      "brand": "Lenovo",
+      "name": "LENOVO TAB M10"
+    },
+    {
+      "type": "OTRO",
+      "brand": "Sin identificar",
+      "name": "ALTAVOZ INALÁMBRICO"
+    },
+    {
+      "type": "OTRO",
+      "brand": "Sin identificar",
+      "name": "CARGADOR"
+    },
+    {
+      "type": "OTRO",
+      "brand": "Sin identificar",
+      "name": "DOCKING STATION"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP COMPAQ 6000 PRO SFF PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP COMPAQ 6200 PRO SFF PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP COMPAQ PRO 6300 SFF"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP ELITE MINI 600 G6 DESKTOP PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP ELITE MINI 600 G9 DESKTOP PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRO MINI 400 G9 DESKTOP PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 4 MINI G1! DESKTOP AI PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G1 SFF"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G2 SFF"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G3 SFF"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G4 DM"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G4 MT"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G4 SFF"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G5 DESKTOP MINI"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 600 G6 DESKTOP MINI PC"
+    },
+    {
+      "type": "PC",
+      "brand": "HP",
+      "name": "HP PRODESK 6200 PRO SFF PC"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 10"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 11"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 12"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 13 PRO MAX"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 14"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 15 PLUS"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 16 128GB"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Apple",
+      "name": "IPHONE 17 PRO"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY A32"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY A52"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY A54"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY A56"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY A9"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY J6"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY S21 ULTRA"
+    },
+    {
+      "type": "TELEFONO",
+      "brand": "Samsung",
+      "name": "SAMSUNG GALAXY S24 ULTRA"
+    }
+  ]
+}

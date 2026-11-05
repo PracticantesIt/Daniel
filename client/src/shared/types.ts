@@ -43,3 +43,22 @@ export function parseAdminPage(value: unknown): AdminPage {
   return { items: data.items.map(parseAdmin), total: integer(data.total), page, pageSize };
 }
 export function errorMessage(error: unknown): string { return error instanceof Error ? error.message : 'No se pudo completar la solicitud.'; }
+
+export type DeviceType = 'LAPTOP' | 'PC' | 'TELEFONO' | 'OTRO';
+export interface CatalogOption { id: EntityId; name: string; code: string | null; active: boolean }
+export interface CatalogModel { id: EntityId; name: string; brandId: EntityId; brand: string; type: DeviceType; active: boolean }
+export interface Catalogs { models: CatalogModel[]; brands: CatalogOption[]; areas: CatalogOption[]; locations: CatalogOption[] }
+export function parseCatalogs(value: unknown): Catalogs {
+  const data = object(value);
+  function options(value: unknown): CatalogOption[] {
+    if (!Array.isArray(value)) return invalid();
+    return value.map(item => { const row = object(item); if (typeof row.active !== 'boolean') return invalid(); return { id: entityId(row.id), name: text(row.name), code: nullableText(row.code), active: row.active }; });
+  }
+  if (!Array.isArray(data.models)) return invalid();
+  const models = data.models.map((value: unknown): CatalogModel => {
+    const row = object(value);
+    if (typeof row.active !== 'boolean' || (row.type !== 'LAPTOP' && row.type !== 'PC' && row.type !== 'TELEFONO' && row.type !== 'OTRO')) return invalid();
+    return { id: entityId(row.id), name: text(row.name), brandId: entityId(row.brandId), brand: text(row.brand), type: row.type, active: row.active };
+  });
+  return { models, brands: options(data.brands), areas: options(data.areas), locations: options(data.locations) };
+}

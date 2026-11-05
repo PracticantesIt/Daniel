@@ -10,7 +10,7 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'telefonos', label: 'Teléfonos', icon: Smartphone, group: 'Equipos', ready: false },
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: false },
   { key: 'historico', label: 'Histórico', icon: History, group: 'Gestión', ready: false },
-  { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: false },
+  { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
   { key: 'conocimiento', label: 'Bases de conocimiento', icon: BookOpen, group: 'Gestión', ready: false },
   { key: 'admins', label: 'Admins', icon: ShieldCheck, group: 'Administración', ready: true },
 ];

@@ -95,6 +95,11 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if ($current === null) { throw new HttpFailure(401, 'Usuario o contraseña incorrectos.'); }
             $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
             $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
+        } elseif ($method === 'GET' && $path === '/catalogs') {
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            if (!$repo instanceof CatalogRepository) { throw new \RuntimeException('CATALOG_REPOSITORY'); }
+            $payload = $repo->catalogs();
         } elseif ($path === '/admins' || str_starts_with($path, '/admins/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
