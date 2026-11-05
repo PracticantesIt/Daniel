@@ -3,19 +3,16 @@ import {
   Download,
   Eye,
   History,
-  Laptop,
-  Monitor,
   Plus,
   Printer,
+  FileText,
   RefreshCw,
   Search,
-  Smartphone,
-  Boxes,
   Pencil,
   Archive,
 } from 'lucide-react';
 import { api } from '../../shared/api';
-import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
   downloadCsv,
@@ -28,7 +25,8 @@ import type { EquipmentRecord } from '../../shared/records';
 import type { CatalogModel, DeviceType, Session } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
-const icons = { LAPTOP: Laptop, PC: Monitor, TELEFONO: Smartphone, OTRO: Boxes };
+import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
+import { CustodyDialog } from './CustodyDialog';
 export function EquipmentPage({
   type,
   session,
@@ -45,6 +43,7 @@ export function EquipmentPage({
   const [editor, setEditor] = useState<{ record: EquipmentRecord | null } | null>(null);
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
+  const [custody, setCustody] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
   const list = useResource(
     '/equipment?' + new URLSearchParams({ type, q: query, stateId, page: String(page) }),
@@ -53,7 +52,6 @@ export function EquipmentPage({
   );
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
-  const Icon = icons[type];
   useEffect(() => {
     if (list.data && !list.loading && page > Math.max(1, Math.ceil(list.data.total / list.data.pageSize)))
       setPage(Math.max(1, Math.ceil(list.data.total / list.data.pageSize)));
@@ -73,33 +71,10 @@ export function EquipmentPage({
   }
   function exportPage() {
     if (!list.data) return;
+    const columns = equipmentColumns(type);
     downloadCsv(
-      [
-        'Código',
-        'Serial',
-        'Modelo',
-        'Marca',
-        'IMEI',
-        'Línea',
-        'Responsable',
-        'Área',
-        'Ubicación',
-        'Estado',
-        'Observaciones',
-      ],
-      list.data.items.map((r) => [
-        r.code,
-        r.serial,
-        r.model,
-        r.brand,
-        r.imeis.map((i) => i.value).join(' / '),
-        r.line,
-        r.responsible,
-        r.area,
-        r.location,
-        r.stateName,
-        r.notes,
-      ]),
+      columns.map((c) => c.label),
+      list.data.items.map((record) => columns.map((c) => c.value(record))),
       type.toLowerCase() + '-pagina-' + page + '.csv',
     );
   }
@@ -205,115 +180,60 @@ export function EquipmentPage({
             {list.error}
           </div>
         )}
-        <div className="table-scroll" aria-busy={list.loading}>
-          <table className="data-table equipment-table">
-            <caption className="sr-only">{typeLabels[type]}</caption>
-            <thead>
-              <tr>
-                <th>Equipo / modelo</th>
-                <th>{type === 'TELEFONO' ? 'IMEI / serial' : 'Serial / IMEI'}</th>
-                <th>Responsable</th>
-                <th>Área / ubicación</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.loading || !list.data?.items.length ? (
-                <tr>
-                  <td colSpan={6}>
-                    <EmptyState
-                      loading={list.loading}
-                      hint={query ? 'Prueba otra búsqueda.' : 'Agrega el primer equipo de esta sección.'}
-                    />
-                  </td>
-                </tr>
-              ) : (
-                list.data.items.map((record) => (
-                  <tr key={record.id}>
-                    <td>
-                      <div className="table-user">
-                        <span className="user-icon">
-                          <Icon size={17} />
-                        </span>
-                        <div>
-                          <strong>{record.code}</strong>
-                          <span className="cell-secondary">{record.model}</span>
-                          {record.hostname && <span className="cell-secondary">{record.hostname}</span>}
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <span className="cell-identifier">
-                        {type === 'TELEFONO'
-                          ? (record.imeis[0]?.value ?? record.serial ?? '—')
-                          : (record.serial ?? record.imeis[0]?.value ?? '—')}
-                      </span>
-                      {record.line && <span className="cell-secondary">{record.line}</span>}
-                    </td>
-                    <td>{record.responsible ?? <span className="muted-value">Sin responsable</span>}</td>
-                    <td>
-                      {record.area ?? '—'}
-                      <span className="cell-secondary">{record.location ?? 'Sin destino'}</span>
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          'status-pill ' +
-                          (record.stateCode === 'BAJA'
-                            ? 'inactive'
-                            : record.stateCode.startsWith('LEGADO_')
-                              ? 'legacy'
-                              : 'active')
-                        }
-                      >
-                        {record.stateName}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          className="icon-button"
-                          aria-label={'Ver ' + record.code}
-                          title="Ver ficha"
-                          onClick={() => setView(record)}
-                        >
-                          <Eye size={16} />
-                        </button>
-                        {writer && (
-                          <>
-                            <button
-                              className="icon-button"
-                              aria-label={'Editar ' + record.code}
-                              title="Editar equipo"
-                              disabled={!options.data}
-                              onClick={() => {
-                                setNotice('');
-                                setEditor({ record });
-                              }}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            {record.stateCode !== 'BAJA' && (
-                              <button
-                                className="icon-button"
-                                aria-label={'Dar de baja ' + record.code}
-                                title="Dar de baja"
-                                onClick={() => setRetiring(record)}
-                              >
-                                <Archive size={16} />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+        <EquipmentGrid
+          type={type}
+          records={list.data?.items ?? []}
+          loading={list.loading}
+          hint={query ? 'Prueba otra búsqueda.' : 'Agrega el primer equipo de esta sección.'}
+          actions={(record) => (
+            <div className="row-actions">
+              <button
+                className="icon-button"
+                aria-label={'Ver ' + record.code}
+                title="Ver ficha"
+                onClick={() => setView(record)}
+              >
+                <Eye size={15} />
+              </button>
+              {writer && (
+                <>
+                  {type === 'TELEFONO' && (
+                    <button
+                      className="icon-button"
+                      aria-label={'Generar resguardo de ' + record.code}
+                      title="Hoja de resguardo"
+                      onClick={() => setCustody(record)}
+                    >
+                      <FileText size={15} />
+                    </button>
+                  )}
+                  <button
+                    className="icon-button"
+                    aria-label={'Editar ' + record.code}
+                    title="Editar equipo"
+                    disabled={!options.data}
+                    onClick={() => {
+                      setNotice('');
+                      setEditor({ record });
+                    }}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  {record.stateCode !== 'BAJA' && (
+                    <button
+                      className="icon-button"
+                      aria-label={'Dar de baja ' + record.code}
+                      title="Dar de baja"
+                      onClick={() => setRetiring(record)}
+                    >
+                      <Archive size={15} />
+                    </button>
+                  )}
+                </>
               )}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          )}
+        />
         <PageFooter
           total={list.data?.total ?? 0}
           page={page}
@@ -407,6 +327,18 @@ export function EquipmentPage({
                 <Printer size={16} />
                 Imprimir ficha
               </button>
+              {writer && type === 'TELEFONO' && (
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    setCustody(view);
+                    setView(null);
+                  }}
+                >
+                  <FileText size={16} />
+                  Hoja de resguardo
+                </button>
+              )}
               {writer && (
                 <button
                   className="primary-button compact-button"
@@ -422,6 +354,15 @@ export function EquipmentPage({
             </div>
           </div>
         </RecordDialog>
+      )}
+      {custody && options.data && (
+        <CustodyDialog
+          record={custody}
+          models={options.data.catalogs.models}
+          session={session}
+          onExpired={onExpired}
+          onClose={() => setCustody(null)}
+        />
       )}
       {retiring && (
         <Confirmation

@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+
+final class Money
+{
+    public readonly string $value;
+    public readonly int $cents;
+    public function __construct(mixed $value)
+    {
+        if (!is_string($value) || !preg_match('/^(0|[1-9][0-9]{0,9})(?:\.([0-9]{1,2}))?$/D', $value, $match)) {
+            throw new HttpFailure(400, 'Introduce un precio en MXN, sin comas y con un máximo de dos decimales.');
+        }
+        $fraction = str_pad($match[2] ?? '', 2, '0');
+        $this->value = $match[1] . '.' . $fraction;
+        $this->cents = (int)$match[1] * 100 + (int)$fraction;
+    }
+    public function documentText(): string
+    {
+        [$whole, $fraction] = explode('.', $this->value);
+        $grouped = preg_replace('/\B(?=(?:[0-9]{3})+(?![0-9]))/', ',', $whole);
+        return $grouped . ($fraction === '00' ? '' : '.' . $fraction);
+    }
+}
+final class CustodyFields
+{
+    public function __construct(public readonly string $date, public readonly Money $amount, public readonly string $model) {}
+    public static function parse(array $body): self
+    {
+        $date = $body['date'] ?? null;
+        if (!is_string($date) || !preg_match('/^(20[0-9]{2})-([0-9]{2})-([0-9]{2})$/D', $date, $m) || !checkdate((int)$m[2], (int)$m[3], (int)$m[1])) {
+            throw new HttpFailure(400, 'Selecciona una fecha válida entre 2000 y 2099.');
+        }
+        return new self($date, new Money($body['amount'] ?? null), dataText($body['model'] ?? null, 150));
+    }
+}
+final class DocumentDownload
+{
+    public function __construct(public readonly string $bytes, public readonly string $filename) {}
+}
+final class CustodyTemplate
+{
+    public function __construct(private ?string $source = null, private ?string $manifestPath = null) {}
+    public function sourceHash(): string { return $this->manifest()['sourceSha256']; }
+    private function manifest(): array
+    {
+        $path = $this->manifestPath ?? dirname(__DIR__) . '/templates/resguardo-celular.json';
+        $manifest = json_decode((string)file_get_contents($path), true, 32, JSON_THROW_ON_ERROR);
+        if (!is_array($manifest) || ($manifest['version'] ?? '') !== 'resguardo-celular-v1') { throw new \RuntimeException('CUSTODY_MANIFEST'); }
+        return $manifest;
+    }
+    public function render(CustodyFields $fields): string
+    {
+        if (!class_exists(\ZipArchive::class)) { throw new \RuntimeException('ZIP_UNAVAILABLE'); }
+        $manifest = $this->manifest();
+        $source = $this->source ?? dirname(__DIR__) . '/templates/resguardo-celular.docx';
+        $bytes = file_get_contents($source);
+        if (!is_string($bytes) || !hash_equals($manifest['sourceSha256'], hash('sha256', $bytes))) { throw new \RuntimeException('CUSTODY_TEMPLATE_INTEGRITY'); }
+        $temporary = tempnam(sys_get_temp_dir(), 'inv-doc-');
+        if ($temporary === false) { throw new \RuntimeException('CUSTODY_TEMP'); }
+        $zip = new \ZipArchive();
+        $opened = false;
+        try {
+            chmod($temporary, 0600);
+            if (file_put_contents($temporary, $bytes) !== strlen($bytes) || $zip->open($temporary) !== true) { throw new \RuntimeException('CUSTODY_ZIP'); }
+            $opened = true;
+            $xml = $zip->getFromName($manifest['part']);
+            if (!is_string($xml) || !hash_equals($manifest['documentXmlSha256'], hash('sha256', $xml))) { throw new \RuntimeException('CUSTODY_XML_INTEGRITY'); }
+            preg_match_all('/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/s', $xml, $matches, PREG_OFFSET_CAPTURE);
+            if (count($matches[1]) !== $manifest['textNodeCount']) { throw new \RuntimeException('CUSTODY_NODES'); }
+            $months = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+            [$year, $month, $day] = explode('-', $fields->date);
+            $amount = $fields->amount->documentText();
+            $modelSlots = $manifest['slots']['model'];
+            $models = $fields->model === $manifest['defaults']['model'] ? array_column($modelSlots, 'expected') : array_merge([$fields->model], array_fill(0, count($modelSlots)-1, ''));
+            // The original uses spaces to position the date. Longer months need fewer
+            // of those spaces to keep the full date on its original single line.
+            $values = ['datePadding'=>[str_repeat(' ', $manifest['monthPadding'][(int)$month-1])], 'day'=>[$day], 'month'=>[$months[(int)$month-1]], 'yearPrefix'=>[' DEL '.substr($year,0,3)], 'yearTail'=>[substr($year,3)],
+                'amountLead'=>[substr($amount,0,1)], 'amountTail'=>[substr($amount,1)], 'amountObservation'=>[$amount],
+                'amountSuffix'=>[str_ends_with($fields->amount->value,'.00') ? '.-' : ''], 'model'=>$models];
+            $edits = [];
+            foreach ($manifest['slots'] as $key=>$slots) {
+                foreach ($slots as $position=>$slot) {
+                    [$text,$offset] = $matches[1][$slot['index']];
+                    if (html_entity_decode($text, ENT_XML1|ENT_QUOTES, 'UTF-8') !== $slot['expected']) { throw new \RuntimeException('CUSTODY_SLOT'); }
+                    $replacement = htmlspecialchars($values[$key][$position], ENT_XML1|ENT_QUOTES, 'UTF-8');
+                    if ($replacement !== $text) { $edits[$offset] = [strlen($text),$replacement]; }
+                }
+            }
+            if ($edits === []) { return $bytes; }
+            krsort($edits, SORT_NUMERIC);
+            foreach ($edits as $offset=>[$length,$replacement]) { $xml = substr_replace($xml,$replacement,$offset,$length); }
+            if (!$zip->addFromString($manifest['part'],$xml) || !$zip->close()) { throw new \RuntimeException('CUSTODY_SAVE'); }
+            $opened = false;
+            $result = file_get_contents($temporary);
+            if (!is_string($result)) { throw new \RuntimeException('CUSTODY_READ'); }
+            return $result;
+        } finally {
+            if ($opened) { $zip->close(); }
+            if (is_file($temporary)) { unlink($temporary); }
+        }
+    }
+}

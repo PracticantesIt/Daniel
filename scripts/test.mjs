@@ -26,5 +26,7 @@ run(php, ['tests/auth.php']);
 run(php, ['tests/admins.php']);
 run(php, ['tests/catalogs.php']);
 run(php, ['tests/inventory.php']);
+run(php, ['tests/custody.php']);
 run(php, ['tests/database.php']);
 run(php, ['tests/inventory-database.php']);
+run(php, ['tests/custody-database.php']);

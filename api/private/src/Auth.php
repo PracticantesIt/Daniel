@@ -96,6 +96,22 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if ($current === null) { throw new HttpFailure(401, 'Usuario o contraseña incorrectos.'); }
             $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
             $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
+        } elseif ($path === '/prices' || str_starts_with($path, '/prices/') || $path === '/custody' || str_starts_with($path, '/custody/') || preg_match('#^/equipment/[1-9][0-9]{0,19}/custody$#D', $path)) {
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            $editor = array_intersect(['ADMIN','TECNICO'], $user['roles']) !== [];
+            if (!$editor && ($method !== 'GET' || !($path === '/prices' || str_starts_with($path, '/prices/')))) { throw new HttpFailure(403, 'Tu cuenta solo tiene permiso de consulta.'); }
+            if ($method !== 'GET') {
+                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                limit($repo, $config, 'custody-write', (string)$user['id'], 60);
+            }
+            if (!$repo instanceof CustodyRepository) { throw new \RuntimeException('CUSTODY_REPOSITORY'); }
+            [$status,$payload] = handleCustody($method,$path,$request['query'] ?? [],$body,$repo,new UserId((string)$user['id']),$requestId);
+            if ($payload instanceof DocumentDownload) {
+                $headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+                $headers['Content-Disposition'] = 'attachment; filename="'.$payload->filename.'"';
+                $headers['Content-Length'] = (string)strlen($payload->bytes);
+            }
         } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }

@@ -27,7 +27,7 @@ trait ReadsHistory
 {
     private function historyVisibility(bool $admin): string
     {
-        return $admin?'1=1':"a.entidad IN ('equipos','asignaciones','modelos','marcas','areas','ubicaciones','articulos_conocimiento','categorias_conocimiento','bitacora_legacy')";
+        return $admin?'1=1':"a.entidad IN ('equipos','asignaciones','modelos','marcas','areas','ubicaciones','articulos_conocimiento','categorias_conocimiento','bitacora_legacy','precios_modelo','resguardos')";
     }
     private function historySelect(): string
     {

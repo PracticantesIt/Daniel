@@ -1,0 +1,241 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { Download, FileText } from 'lucide-react';
+import { ApiError, downloadDocx } from '../../shared/api';
+import { RecordDialog, useResource } from '../../shared/RecordsUI';
+import { mexicoToday, parseCustodyList, parsePrices, peso } from '../../shared/custody';
+import { errorMessage } from '../../shared/types';
+import type { CatalogModel, Session } from '../../shared/types';
+import type { EquipmentRecord } from '../../shared/records';
+
+export function CustodyDialog({
+  record,
+  models,
+  session,
+  onClose,
+  onExpired,
+}: {
+  record: EquipmentRecord;
+  models: CatalogModel[];
+  session: Session;
+  onClose: () => void;
+  onExpired: () => void;
+}) {
+  const prices = useResource('/prices?modelId=' + record.modelId, parsePrices, onExpired);
+  const previous = useResource('/equipment/' + record.id + '/custody', parseCustodyList, onExpired);
+  const [date, setDate] = useState(mexicoToday);
+  const [model, setModel] = useState(record.model);
+  const [priceId, setPriceId] = useState('manual');
+  const [manual, setManual] = useState('');
+  const [savePrice, setSavePrice] = useState(false);
+  const [label, setLabel] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const selected = prices.data?.find((p) => p.id === priceId);
+  const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
+  async function download(endpoint: string, body?: object) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
+      setNotice('Resguardo descargado en Word. Puedes abrirlo e imprimirlo con el formato original.');
+      if (body) {
+        previous.reload();
+        prices.reload();
+      }
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void download('/equipment/' + record.id + '/custody', {
+      date,
+      model: model.trim(),
+      amount,
+      priceId: priceId === 'manual' ? null : priceId,
+      savePrice: priceId === 'manual' && savePrice,
+      priceLabel: priceId === 'manual' && savePrice ? label.trim() : null,
+      version: record.version,
+    });
+  }
+  return (
+    <RecordDialog
+      title="Hoja de resguardo"
+      subtitle={record.code + ' · ' + record.model}
+      busy={busy}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit}>
+        <div className="custody-template-note">
+          <FileText size={20} />
+          <p>
+            Se conserva el Word proporcionado, incluidos el destinatario, IMEI, línea y firmantes originales.
+            Solo cambian la fecha, el precio y el modelo. Revisa estos datos fijos antes de utilizar el
+            documento.
+          </p>
+        </div>
+        <fieldset disabled={busy} className="form-grid">
+          <div className="field">
+            <label htmlFor="custody-date">Fecha</label>
+            <input
+              className="form-input"
+              id="custody-date"
+              type="date"
+              min="2000-01-01"
+              max="2099-12-31"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="custody-price">Precio guardado</label>
+            <select
+              className="form-input"
+              id="custody-price"
+              value={priceId}
+              onChange={(e) => setPriceId(e.target.value)}
+              disabled={prices.loading}
+            >
+              <option value="manual">Introducir precio manual</option>
+              {prices.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label + ' · ' + peso(p.amount)}
+                </option>
+              ))}
+            </select>
+            <p className="field-hint">Precios asociados al modelo de este equipo.</p>
+          </div>
+          <div className="field form-span">
+            <label htmlFor="custody-model">Modelo en el documento</label>
+            <input
+              className="form-input"
+              id="custody-model"
+              list="custody-models"
+              maxLength={150}
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              required
+            />
+            <datalist id="custody-models">
+              {models
+                .filter((m) => m.type === 'TELEFONO' && m.active)
+                .map((m) => (
+                  <option key={m.id} value={m.name} />
+                ))}
+            </datalist>
+            <p className="field-hint">
+              Puedes completar color y capacidad. Este texto no modifica el equipo del inventario.
+            </p>
+          </div>
+          <div className="field">
+            <label htmlFor="custody-amount">Precio (MXN)</label>
+            <input
+              className="form-input"
+              id="custody-amount"
+              type="number"
+              min="0"
+              max="9999999999.99"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setManual(e.target.value)}
+              readOnly={priceId !== 'manual'}
+              required
+            />
+            <p className="field-hint">El mismo importe se aplica en las dos partes del resguardo.</p>
+          </div>
+          {priceId === 'manual' && (
+            <div className="field custody-save-price">
+              <label className="checkbox-field">
+                <input type="checkbox" checked={savePrice} onChange={(e) => setSavePrice(e.target.checked)} />
+                Guardar este precio para próximos resguardos
+              </label>
+              {savePrice && (
+                <>
+                  <label htmlFor="custody-label">Etiqueta del precio</label>
+                  <input
+                    className="form-input"
+                    id="custody-label"
+                    placeholder="Ej. Precio de reposición 2026"
+                    value={label}
+                    maxLength={100}
+                    onChange={(e) => setLabel(e.target.value)}
+                    required
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </fieldset>
+        {prices.error && (
+          <div className="message error" role="alert">
+            {prices.error}{' '}
+            <button type="button" className="text-button" onClick={prices.reload}>
+              Recargar precios
+            </button>
+          </div>
+        )}
+        {error && (
+          <div className="message error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="message success" role="status">
+            {notice}
+          </div>
+        )}
+        <div className="dialog-actions">
+          <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>
+            Cerrar
+          </button>
+          <button className="primary-button" disabled={busy || (priceId !== 'manual' && !selected)}>
+            <Download size={16} />
+            {busy ? 'Preparando…' : 'Generar y descargar Word'}
+          </button>
+        </div>
+      </form>
+      <section className="custody-previous">
+        <h3>Resguardos generados</h3>
+        <p>Las últimas 30 copias conservan los datos y precios de su fecha de generación.</p>
+        {previous.error ? (
+          <p className="message error" role="alert">
+            {previous.error}
+          </p>
+        ) : previous.loading ? (
+          <p role="status">Cargando documentos…</p>
+        ) : !previous.data?.length ? (
+          <p>Aún no se ha generado un resguardo para este equipo.</p>
+        ) : (
+          <ul>
+            {previous.data.map((item) => (
+              <li key={item.id}>
+                <span>
+                  <strong>{item.date + ' · ' + peso(item.amount)}</strong>
+                  <small>{item.model}</small>
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void download('/custody/' + item.id)}
+                  disabled={busy}
+                >
+                  <Download size={15} />
+                  Descargar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </RecordDialog>
+  );
+}

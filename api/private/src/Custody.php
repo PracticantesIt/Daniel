@@ -1,0 +1,133 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__.'/CustodyTemplate.php';
+
+interface CustodyRepository
+{
+    public function prices(?EntityId $model, bool $inactive): array;
+    public function savePrice(UserId $actor, ?EntityId $id, array $body, string $requestId): array;
+    public function generateCustody(UserId $actor, EntityId $equipment, array $body, CustodyTemplate $template, string $requestId): DocumentDownload;
+    public function custodyList(EntityId $equipment): array;
+    public function custodyDownload(EntityId $id): DocumentDownload;
+}
+trait ManagesCustody
+{
+    private function priceRecord(array $row): array
+    {
+        return ['id'=>(string)$row['id'],'modelId'=>(string)$row['modelo_id'],'model'=>$row['modelo'],'brand'=>$row['marca'],'type'=>$row['tipo'],
+            'label'=>$row['etiqueta'],'amount'=>(string)$row['monto'],'currency'=>'MXN','active'=>(bool)$row['activo'],'version'=>$row['actualizado_en']];
+    }
+    private function priceRow(EntityId $id, bool $lock = false): array
+    {
+        $row = $this->query('SELECT p.*,m.nombre AS modelo,ma.nombre AS marca,t.codigo AS tipo FROM precios_modelo p JOIN modelos m ON m.id=p.modelo_id JOIN marcas ma ON ma.id=m.marca_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE p.id=?'.($lock?' FOR UPDATE':''),[$id->value])->fetch();
+        if (!$row) { throw new HttpFailure(404,'Precio no encontrado.'); }
+        return $row;
+    }
+    public function prices(?EntityId $model, bool $inactive): array
+    {
+        $where = $inactive ? '1=1' : 'p.activo=1 AND m.activo=1';
+        $args = [];
+        if ($model !== null) { $where.=' AND p.modelo_id=?'; $args[]=$model->value; }
+        return array_map(fn(array $r):array=>$this->priceRecord($r),$this->query('SELECT p.*,m.nombre AS modelo,ma.nombre AS marca,t.codigo AS tipo FROM precios_modelo p JOIN modelos m ON m.id=p.modelo_id JOIN marcas ma ON ma.id=m.marca_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE '.$where.' ORDER BY m.nombre,p.etiqueta,p.monto,p.id',$args)->fetchAll());
+    }
+    public function savePrice(UserId $actor, ?EntityId $id, array $body, string $requestId): array
+    {
+        exactFields($body,$id===null?['modelId','label','amount']:['label','amount','active','version']);
+        $label=dataText($body['label'],100);$amount=new Money($body['amount']);
+        $model=$id===null?EntityId::parse($body['modelId']):null;
+        $version=$id===null?null:dataVersion($body['version']);
+        if ($id!==null && !is_bool($body['active'])) { throw new HttpFailure(400,'Estado inválido.'); }
+        try {
+            return $this->transaction(function()use($actor,$id,$body,$requestId,$label,$amount,$model,$version):array{
+                $this->lockEditor($actor);
+                $this->lockInventory();
+                if ($id===null) {
+                    $m=$this->query('SELECT activo FROM modelos WHERE id=? FOR UPDATE',[$model->value])->fetch();
+                    if (!$m || !$m['activo']) { throw new HttpFailure(400,'Selecciona un modelo activo.'); }
+                    $this->query('INSERT INTO precios_modelo(modelo_id,etiqueta,monto,creado_por)VALUES(?,?,?,?)',[$model->value,$label,$amount->value,$actor->value]);
+                    $id=new EntityId((string)$this->connection()->lastInsertId());$before=null;
+                } else {
+                    $before=$this->priceRecord($this->priceRow($id,true));
+                    if ($before['version']!==$version) { throw new HttpFailure(409,'El precio cambió. Recarga antes de editar.'); }
+                    $this->query('UPDATE precios_modelo SET etiqueta=?,monto=?,activo=?,actualizado_en=GREATEST(UTC_TIMESTAMP(6),DATE_ADD(actualizado_en,INTERVAL 1 MICROSECOND)) WHERE id=?',[$label,$amount->value,(int)$body['active'],$id->value]);
+                }
+                $after=$this->priceRecord($this->priceRow($id));
+                $this->changeAudit($before===null?'PRECIO_CREADO':'PRECIO_ACTUALIZADO','precios_modelo',$id->value,$actor,$before,$after,$requestId);
+                return $after;
+            });
+        } catch (\PDOException $error) {
+            if (($error->errorInfo[1]??0)===1062) { throw new HttpFailure(409,'Ya existe ese precio con la misma etiqueta para el modelo.'); }
+            throw $error;
+        }
+    }
+    public function generateCustody(UserId $actor, EntityId $equipment, array $body, CustodyTemplate $template, string $requestId): DocumentDownload
+    {
+        exactFields($body,['date','amount','model','priceId','savePrice','priceLabel','version']);
+        $fields=CustodyFields::parse($body);$version=dataVersion($body['version']);$priceId=EntityId::optional($body['priceId']);
+        if (!is_bool($body['savePrice']) || $priceId!==null && $body['savePrice']) { throw new HttpFailure(400,'Selección de precio inválida.'); }
+        $label=$body['savePrice']?dataText($body['priceLabel'],100):null;
+        if (!$body['savePrice'] && $body['priceLabel']!==null) { throw new HttpFailure(400,'Etiqueta de precio inválida.'); }
+        // Render before acquiring database locks. No Word process or public template is required.
+        $bytes=$template->render($fields);
+        return $this->transaction(function()use($actor,$equipment,$body,$fields,$version,$priceId,$label,$bytes,$template,$requestId):DocumentDownload{
+            $this->lockEditor($actor);
+            $this->lockInventory();
+            $unit=$this->query('SELECT e.modelo_id,e.actualizado_en,t.codigo AS tipo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE e.id=? FOR UPDATE',[$equipment->value])->fetch();
+            if (!$unit) { throw new HttpFailure(404,'Equipo no encontrado.'); }
+            if ($unit['tipo']!=='TELEFONO') { throw new HttpFailure(400,'Esta plantilla corresponde a teléfonos.'); }
+            if ($unit['actualizado_en']!==$version) { throw new HttpFailure(409,'El equipo cambió. Vuelve a abrir su ficha antes de generar el resguardo.'); }
+            if ($priceId!==null) {
+                $price=$this->priceRow($priceId,true);
+                if (!$price['activo'] || (string)$price['modelo_id']!==(string)$unit['modelo_id'] || (string)$price['monto']!==$fields->amount->value) { throw new HttpFailure(409,'El precio seleccionado cambió o no corresponde al modelo. Recarga los precios.'); }
+            } elseif ($body['savePrice']) {
+                $savedPrice=$this->query('INSERT INTO precios_modelo(modelo_id,etiqueta,monto,creado_por)VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)',[(string)$unit['modelo_id'],$label,$fields->amount->value,$actor->value]);
+                $createdPrice=$savedPrice->rowCount()===1;
+                $priceId=new EntityId((string)$this->connection()->lastInsertId());
+                $p=$this->priceRow($priceId,true);
+                if (!$p['activo']) { throw new HttpFailure(409,'Ese precio está desactivado. Reactívalo en Configuraciones o utiliza otra etiqueta.'); }
+                if ($createdPrice) { $this->changeAudit('PRECIO_CREADO','precios_modelo',$priceId->value,$actor,null,$this->priceRecord($p),$requestId); }
+            }
+            $this->query('INSERT INTO resguardos(equipo_id,modelo_id,modelo_texto,fecha,precio_id,precio_mxn,plantilla_sha256,archivo_sha256,archivo,generado_por)VALUES(?,?,?,?,?,?,?,?,?,?)',
+                [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$fields->amount->value,$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
+            $id=(string)$this->connection()->lastInsertId();
+            $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>'MXN','priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
+            return new DocumentDownload($bytes,'resguardo-'.$id.'.docx');
+        });
+    }
+    public function custodyList(EntityId $equipment): array
+    {
+        return array_map(static fn(array $r):array=>['id'=>(string)$r['id'],'date'=>$r['fecha'],'model'=>$r['modelo_texto'],'amount'=>(string)$r['precio_mxn'],'createdAt'=>$r['creado_en']],
+            $this->query('SELECT id,fecha,modelo_texto,precio_mxn,creado_en FROM resguardos WHERE equipo_id=? ORDER BY id DESC LIMIT 30',[$equipment->value])->fetchAll());
+    }
+    public function custodyDownload(EntityId $id): DocumentDownload
+    {
+        $row=$this->query('SELECT archivo,archivo_sha256 FROM resguardos WHERE id=?',[$id->value])->fetch();
+        if (!$row) { throw new HttpFailure(404,'Resguardo no encontrado.'); }
+        if (!hash_equals($row['archivo_sha256'],hash('sha256',$row['archivo']))) { throw new \RuntimeException('CUSTODY_ARCHIVE_INTEGRITY'); }
+        return new DocumentDownload($row['archivo'],'resguardo-'.$id->value.'.docx');
+    }
+}
+function handleCustody(string $method,string $path,array $query,array $body,CustodyRepository $repo,UserId $actor,string $requestId): array
+{
+    if ($path==='/prices') {
+        if ($method==='GET') {
+            queryFields($query,['modelId','inactive']);$inactive=queryText($query,'inactive',1,'0');
+            if (!in_array($inactive,['0','1'],true)) { throw new HttpFailure(400,'Filtro de precio inválido.'); }
+            return [200,$repo->prices(isset($query['modelId'])?EntityId::parse($query['modelId']):null,$inactive==='1')];
+        }
+        if ($method==='POST') { return [201,$repo->savePrice($actor,null,$body,$requestId)]; }
+    } elseif (preg_match('#^/prices/([1-9][0-9]{0,19})$#D',$path,$m)) {
+        if ($method==='PATCH') { return [200,$repo->savePrice($actor,new EntityId($m[1]),$body,$requestId)]; }
+    } elseif ($path==='/custody/preview') {
+        if ($method==='POST') { exactFields($body,['date','amount','model']);return [200,new DocumentDownload((new CustodyTemplate())->render(CustodyFields::parse($body)),'vista-previa-resguardo.docx')]; }
+    } elseif (preg_match('#^/equipment/([1-9][0-9]{0,19})/custody$#D',$path,$m)) {
+        $equipment=new EntityId($m[1]);
+        if ($method==='GET') { return [200,$repo->custodyList($equipment)]; }
+        if ($method==='POST') { return [201,$repo->generateCustody($actor,$equipment,$body,new CustodyTemplate(),$requestId)]; }
+    } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})$#D',$path,$m)) {
+        if ($method==='GET') { return [200,$repo->custodyDownload(new EntityId($m[1]))]; }
+    } else { throw new HttpFailure(404,'Recurso no encontrado.'); }
+    throw new HttpFailure(405,'Método no permitido.');
+}

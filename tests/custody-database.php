@@ -1,0 +1,58 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/support.php';require __DIR__.'/custody-fixture.php';
+if(!getenv('TEST_DB_HOST')){echo "Integración de resguardos pendiente de MariaDB de pruebas.\n";exit;}
+if(getenv('TEST_DB_NAME')!=='inventario_test'){throw new RuntimeException('Solo se permite inventario_test.');}
+$port=(int)(getenv('TEST_DB_PORT')?:3306);
+$pdo=new PDO('mysql:host='.getenv('TEST_DB_HOST').';port='.$port.';dbname=inventario_test;charset=utf8mb4',getenv('TEST_DB_USER'),getenv('TEST_DB_PASS'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$repo=new Inventory\DatabaseRepository(['host'=>getenv('TEST_DB_HOST'),'port'=>$port,'user'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASS'),'database'=>'inventario_test']);
+$session=callApi($repo,'/auth/login',['username'=>'modules-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.99']);check($session['status']===200,'sesión');
+$actor=new Inventory\UserId($session['body']['user']['id']);
+$fixture=custodyFixture();$price=null;$document=null;
+$phone=$pdo->query("SELECT e.id,e.modelo_id,e.actualizado_en FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='TELEFONO' ORDER BY e.id LIMIT 1")->fetch();
+$equipment=new Inventory\EntityId((string)$phone['id']);
+$body=['date'=>'2026-11-05','amount'=>'6999.50','model'=>'Modelo de prueba','priceId'=>null,'savePrice'=>false,'priceLabel'=>null,'version'=>$phone['actualizado_en']];
+function custodyApi(string$method,string$path,array$body=[],array$query=[]):array{global$repo,$session;return callApi($repo,$path,$body,$session,['method'=>$method,'query'=>$query]);}
+function custodyJson(array$r,int$status=200):array{check($r['status']===$status,'HTTP esperado '.$status.', llegó '.$r['status']);return json_decode(json_encode($r['body'],JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);}
+try{
+    scenario('MariaDB precios: alta, duplicados, filtros y edición concurrente',function()use(&$price,$phone){
+        $input=['modelId'=>(string)$phone['modelo_id'],'label'=>'Reposición de prueba','amount'=>'6999.50'];
+        $price=custodyJson(custodyApi('POST','/prices',$input),201);check($price['amount']==='6999.50','decimal exacto');
+        check(custodyApi('POST','/prices',$input)['status']===409,'duplicado controlado');
+        $filtered=custodyJson(custodyApi('GET','/prices',[],['modelId'=>(string)$phone['modelo_id']]));check(count(array_filter($filtered,fn($p)=>$p['id']===$price['id']))===1,'filtro');
+        $edit=['label'=>$price['label'],'amount'=>'7100.00','active'=>true,'version'=>$price['version']];
+        $price=custodyJson(custodyApi('PATCH','/prices/'.$price['id'],$edit));check(custodyApi('PATCH','/prices/'.$price['id'],$edit)['status']===409,'versión obsoleta');
+        foreach([['amount'=>10],['amount'=>'-1'],['amount'=>'1.001'],['modelId'=>'999999999']]as$change){check(custodyApi('POST','/prices',array_replace($input,$change))['status']===400,'validación');}
+    });
+    scenario('MariaDB resguardos: instantánea inmutable y descarga privada idéntica',function()use(&$document,$repo,$actor,$equipment,$body,$fixture,$price){
+        $request=array_replace($body,['priceId'=>$price['id'],'amount'=>$price['amount']]);
+        $generated=$repo->generateCustody($actor,$equipment,$request,$fixture['template'],'custody-fixture');
+        $list=$repo->custodyList($equipment);$document=$list[0];check($document['amount']==='7100.00','precio capturado');
+        $download=custodyApi('GET','/custody/'.$document['id']);check($download['status']===200&&$download['body'] instanceof Inventory\DocumentDownload,'respuesta binaria');
+        check($download['body']->bytes===$generated->bytes&&$download['headers']['Content-Length']===(string)strlen($generated->bytes),'bytes íntegros');
+        check(str_contains($download['headers']['Content-Disposition'],'.docx'),'descarga Word');
+        custodyJson(custodyApi('PATCH','/prices/'.$price['id'],['label'=>$price['label'],'amount'=>'999.00','active'=>false,'version'=>$price['version']]));
+        check($repo->custodyDownload(new Inventory\EntityId($document['id']))->bytes===$generated->bytes,'catálogo editado no cambia documento');
+    });
+    scenario('MariaDB resguardos: rechaza precio desactivado, precio alterado, versión y modelo ajeno',function()use($repo,$actor,$equipment,$body,$fixture,$price,$pdo){
+        $count=(int)$pdo->query('SELECT COUNT(*) FROM resguardos')->fetchColumn();
+        foreach([['priceId'=>$price['id'],'amount'=>'7100'],['version'=>'2000-01-01 00:00:00.000000']]as$change){try{$repo->generateCustody($actor,$equipment,array_replace($body,$change),$fixture['template'],'fixture');throw new RuntimeException('aceptado');}catch(Inventory\HttpFailure $e){check($e->status===409,'conflicto');}}
+        check((int)$pdo->query('SELECT COUNT(*) FROM resguardos')->fetchColumn()===$count,'sin documentos parciales');
+        $active=custodyJson(custodyApi('POST','/prices',['modelId'=>(string)$pdo->query('SELECT modelo_id FROM equipos WHERE id='.(int)$equipment->value)->fetchColumn(),'label'=>'Precio activo para validación','amount'=>'100.00']),201);
+        try{$repo->generateCustody($actor,$equipment,array_replace($body,['priceId'=>$active['id'],'amount'=>'0.01']),$fixture['template'],'fixture');throw new RuntimeException('precio alterado aceptado');}catch(Inventory\HttpFailure $e){check($e->status===409,'importe alterado');}
+        $other=$pdo->query("SELECT e.id,e.actualizado_en FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='LAPTOP' LIMIT 1")->fetch();
+        $otherPrice=custodyJson(custodyApi('POST','/prices',['modelId'=>(string)$pdo->query('SELECT modelo_id FROM equipos WHERE id='.(int)$other['id'])->fetchColumn(),'label'=>'Precio de modelo ajeno','amount'=>'6999.50']),201);
+        try{$repo->generateCustody($actor,$equipment,array_replace($body,['priceId'=>$otherPrice['id']]),$fixture['template'],'fixture');throw new RuntimeException('modelo ajeno aceptado');}catch(Inventory\HttpFailure $e){check($e->status===409,'modelo ajeno');}
+        try{$repo->generateCustody($actor,new Inventory\EntityId((string)$other['id']),array_replace($body,['version'=>$other['actualizado_en']]),$fixture['template'],'fixture');throw new RuntimeException('tipo aceptado');}catch(Inventory\HttpFailure $e){check($e->status===400,'plantilla exclusiva de teléfonos');}
+    });
+    scenario('MariaDB resguardos: precio manual reutilizable y rollback de precio/documento si falla auditoría',function()use($repo,$actor,$equipment,$body,$fixture,$pdo){
+        $request=array_replace($body,['amount'=>'1234.56','savePrice'=>true,'priceLabel'=>'Manual de prueba']);
+        $repo->generateCustody($actor,$equipment,$request,$fixture['template'],'fixture');$repo->generateCustody($actor,$equipment,$request,$fixture['template'],'fixture');
+        check((int)$pdo->query("SELECT COUNT(*) FROM precios_modelo WHERE etiqueta='Manual de prueba'")->fetchColumn()===1,'precio manual único');
+        $counts=[];foreach(['precios_modelo','resguardos','auditoria_eventos']as$t)$counts[$t]=(int)$pdo->query('SELECT COUNT(*) FROM '.$t)->fetchColumn();
+        $pdo->exec("CREATE TRIGGER custody_audit_failure BEFORE INSERT ON auditoria_eventos FOR EACH ROW BEGIN IF NEW.accion='RESGUARDO_GENERADO' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rollback'; END IF; END");
+        try{try{$repo->generateCustody($actor,$equipment,array_replace($request,['priceLabel'=>'Rollback de prueba']),$fixture['template'],'fixture');throw new RuntimeException('sin rollback');}catch(PDOException){foreach($counts as$t=>$n)check((int)$pdo->query('SELECT COUNT(*) FROM '.$t)->fetchColumn()===$n,'rollback '.$t);}}
+        finally{$pdo->exec('DROP TRIGGER custody_audit_failure');}
+    });
+}finally{removeCustodyFixture($fixture);}
+echo "4 escenarios de precios y resguardos con MariaDB aprobados.\n";

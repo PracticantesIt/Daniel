@@ -1,0 +1,87 @@
+{
+  "version": "resguardo-celular-v1",
+  "sourceSha256": "7c3a7c57484dabb5ee45ed1d6b7930a2325111afc6c900218b36b3e1e090ea78",
+  "documentXmlSha256": "35172b1af459ca4b0e80042f683991acf8efc932e3e6c191b3681b8dbfeaca7e",
+  "part": "word/document.xml",
+  "textNodeCount": 115,
+  "slots": {
+    "datePadding": [
+      {
+        "index": 1,
+        "expected": "                      "
+      }
+    ],
+    "day": [
+      {
+        "index": 2,
+        "expected": "03"
+      }
+    ],
+    "month": [
+      {
+        "index": 4,
+        "expected": "AGOSTO"
+      }
+    ],
+    "yearPrefix": [
+      {
+        "index": 6,
+        "expected": " DEL 202"
+      }
+    ],
+    "yearTail": [
+      {
+        "index": 7,
+        "expected": "6"
+      }
+    ],
+    "amountLead": [
+      {
+        "index": 21,
+        "expected": "6"
+      }
+    ],
+    "amountTail": [
+      {
+        "index": 22,
+        "expected": ",999"
+      }
+    ],
+    "amountObservation": [
+      {
+        "index": 74,
+        "expected": "6,999"
+      }
+    ],
+    "amountSuffix": [
+      {
+        "index": 75,
+        "expected": ".-"
+      }
+    ],
+    "model": [
+      {
+        "index": 54,
+        "expected": "IPHONE 11"
+      },
+      {
+        "index": 55,
+        "expected": ", Black, "
+      },
+      {
+        "index": 56,
+        "expected": "64GB"
+      },
+      {
+        "index": 57,
+        "expected": " A22221"
+      }
+    ]
+  },
+  "monthPadding": [22, 19, 22, 22, 22, 22, 22, 22, 14, 19, 15, 17],
+  "defaults": {
+    "date": "2026-08-03",
+    "amount": "6999.00",
+    "model": "IPHONE 11, Black, 64GB A22221"
+  }
+}

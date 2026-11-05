@@ -23,7 +23,8 @@ try {
         static fn(array $event) => error_log('Inventario API ' . json_encode($event)));
     http_response_code($response['status']);
     foreach ($response['headers'] as $name => $value) { header($name . ': ' . $value); }
-    if ($response['body'] !== null) { echo json_encode($response['body'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); }
+    if ($response['body'] instanceof Inventory\DocumentDownload) { echo $response['body']->bytes; }
+    elseif ($response['body'] !== null) { echo json_encode($response['body'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); }
 } catch (Throwable $error) {
     error_log('Inventario bootstrap ' . get_class($error) . ' ' . $error->getCode());
     http_response_code(503);

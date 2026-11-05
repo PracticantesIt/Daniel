@@ -9,3 +9,4 @@ coverage/
 *.sql.gz
 *.zip
 api/private/config.php
+api/private/templates/*.docx

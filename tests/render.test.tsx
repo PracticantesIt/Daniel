@@ -6,6 +6,9 @@ import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor
 import { entityId } from '../client/src/shared/types';
 import type { DeviceType, Session } from '../client/src/shared/types';
 import type { EquipmentOptions } from '../client/src/shared/records';
+import type { EquipmentRecord } from '../client/src/shared/records';
+import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
+import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
 
 test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni cargar imágenes remotas', () => {
   const html = renderToStaticMarkup(
@@ -18,6 +21,92 @@ test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni 
   assert(html.includes('<h2>Guía</h2>') && html.includes('<table>'));
   assert(html.includes('rel="noopener noreferrer"'));
   assert(!html.includes('<script') && !html.includes('<img') && !html.includes('href="javascript:'));
+});
+
+const sampleId = entityId('9007199254740993');
+const sampleRecord: EquipmentRecord = {
+  id: sampleId,
+  code: 'LAP1',
+  serial: '000ABC123',
+  type: 'LAPTOP',
+  modelId: sampleId,
+  model: 'HP EliteBook',
+  brand: 'HP',
+  stateId: entityId('1'),
+  stateCode: 'OPERATIVO',
+  stateName: 'Operativo',
+  hostname: 'GRAMMER-01',
+  description: null,
+  notes: 'Texto <script>alert(1)</script>',
+  responsibleId: sampleId,
+  responsible: 'Usuario de prueba',
+  areaId: sampleId,
+  area: 'Ingeniería',
+  locationId: sampleId,
+  location: 'Nave 1',
+  imeis: [{ value: '000000000000001', slot: 1 }],
+  line: '+524421111111',
+  parentId: null,
+  parentCode: null,
+  components: [],
+  createdAt: '2026-11-05 00:00:00.000000',
+  version: '2026-11-05 00:00:00.000000',
+};
+test('Inventarios: columnas separadas en el orden solicitado, datos escapados y columnas adicionales de teléfono', () => {
+  const expected = [
+    'Id',
+    'Usuario',
+    'Área',
+    'Lugar',
+    'Nombre del equipo',
+    'No. de serie',
+    'Modelo',
+    'Marca',
+    'Equipos',
+    'Observaciones',
+    'Estado',
+  ];
+  for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
+    const columns = equipmentColumns(type);
+    assert.deepEqual(
+      columns.filter((c) => c.key !== 'imeis' && c.key !== 'line').map((c) => c.label),
+      expected,
+    );
+    const html = renderToStaticMarkup(
+      <EquipmentGrid
+        type={type}
+        records={[{ ...sampleRecord, type }]}
+        loading={false}
+        hint=""
+        actions={() => <button>Ver ficha</button>}
+      />,
+    );
+    assert(html.includes('000ABC123') && html.includes('Usuario de prueba') && html.includes('GRAMMER-01'));
+    assert(!html.includes('<script>') && html.includes('&lt;script&gt;'));
+    assert.equal(html.includes('000000000000001'), type === 'TELEFONO');
+    assert.equal(html.includes('+524421111111'), type === 'TELEFONO');
+    assert(html.includes('scope="col"'));
+  }
+});
+test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala los campos fijos', () => {
+  const session: Session = {
+    user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
+  const html = renderToStaticMarkup(
+    <CustodyDialog
+      record={{ ...sampleRecord, type: 'TELEFONO' }}
+      models={[]}
+      session={session}
+      onClose={() => {}}
+      onExpired={() => {}}
+    />,
+  );
+  for (const field of ['custody-date', 'custody-model', 'custody-price', 'custody-amount'])
+    assert(html.includes('id="' + field + '"'));
+  assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
+  assert(html.includes('destinatario, IMEI, línea y firmantes originales'));
+  assert(!html.includes('id="custody-imei"') && !html.includes('id="custody-responsible"'));
 });
 test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los IDs grandes', () => {
   const id = entityId('9007199254740993');
