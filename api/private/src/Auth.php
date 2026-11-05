@@ -95,6 +95,16 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if ($current === null) { throw new HttpFailure(401, 'Usuario o contraseña incorrectos.'); }
             $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
             $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
+        } elseif ($path === '/admins' || str_starts_with($path, '/admins/')) {
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            if (!in_array('ADMIN', $user['roles'], true)) { throw new HttpFailure(403, 'Solo los administradores pueden acceder a este módulo.'); }
+            if ($method !== 'GET') {
+                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                limit($repo, $config, 'admins-write', (string) $user['id'], 30);
+            }
+            if (!$repo instanceof AdminRepository) { throw new \RuntimeException('ADMIN_REPOSITORY'); }
+            [$status, $payload] = handleAdmins($method, $path, $request['query'] ?? [], $body, $repo, new UserId((string) $user['id']), $requestId);
         } elseif (($method === 'GET' && $path === '/auth/me') || ($method === 'POST' && in_array($path, ['/auth/logout', '/auth/password'], true))) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) {

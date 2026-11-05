@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/Admins.php';
 
 interface AuthRepository
 {
@@ -15,8 +16,9 @@ interface AuthRepository
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
 
-final class DatabaseRepository implements AuthRepository
+final class DatabaseRepository implements AuthRepository, AdminRepository
 {
+    use ManagesAdmins;
     private ?\PDO $pdo = null;
     public function __construct(private array $config) {}
 

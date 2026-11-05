@@ -1,6 +1,6 @@
 # GRAMMER · Inventario IT
 
-React + PHP + MariaDB para el hosting y el deploy FTP existentes. Fase 2: login con la cuenta existente, sesiones revocables y cierre de sesión. El acceso abre directamente el inicio del inventario, sin formularios de cambio de contraseña ni alta de usuarios. El CRUD de equipos y la administración de usuarios en Configuraciones serán la fase 3; los módulos todavía se muestran como próximos.
+React + PHP + MariaDB para el hosting y el deploy FTP existentes. Login, sesiones revocables y modulo independiente de Admins para altas, edicion y activacion de administradores. React usa TypeScript estricto. La navegacion reserva las siete secciones del inventario; sus CRUD se desarrollaran en entregas posteriores. Consulta [la guia de Admins](docs/admins.md).
 
 ## Publicación
 
