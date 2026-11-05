@@ -4,7 +4,9 @@ require __DIR__ . '/support.php';
 if (!getenv('TEST_DB_HOST')) { echo "Integracion MariaDB pendiente del servicio de pruebas en CI.\n"; exit; }
 $database = getenv('TEST_DB_NAME');
 if ($database !== 'inventario_test') { throw new RuntimeException('Solo se permite la base efimera inventario_test.'); }
-$pdo = new PDO('mysql:host=' . getenv('TEST_DB_HOST') . ';port=3306;dbname=' . $database . ';charset=utf8mb4', getenv('TEST_DB_USER'), getenv('TEST_DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$testPort = (int) (getenv('TEST_DB_PORT') ?: 3306);
+check($testPort >= 1 && $testPort <= 65535, 'Puerto de prueba valido.');
+$pdo = new PDO('mysql:host=' . getenv('TEST_DB_HOST') . ';port=' . $testPort . ';dbname=' . $database . ';charset=utf8mb4', getenv('TEST_DB_USER'), getenv('TEST_DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 check($pdo->query('SHOW TABLES')->fetchAll() === [], 'La base de prueba debe estar vacia.');
 foreach (['001_inventario.sql', '002_autenticacion.sql'] as $file) {
     $statement = $pdo->query(file_get_contents(dirname(__DIR__) . '/database/migrations/' . $file));
@@ -14,7 +16,7 @@ foreach (['001_inventario.sql', '002_autenticacion.sql'] as $file) {
 $pdo->prepare('INSERT INTO usuarios (nombre_usuario, password_hash) VALUES (?, ?)')->execute(['test-admin', NODE_HASH]);
 $id = (string) $pdo->lastInsertId();
 $pdo->prepare("INSERT INTO usuario_roles SELECT ?, id FROM roles WHERE codigo = 'ADMIN'")->execute([$id]);
-$repo = new Inventory\DatabaseRepository(['host' => getenv('TEST_DB_HOST'), 'user' => getenv('TEST_DB_USER'), 'password' => getenv('TEST_DB_PASS'), 'database' => $database]);
+$repo = new Inventory\DatabaseRepository(['host' => getenv('TEST_DB_HOST'), 'port' => $testPort, 'user' => getenv('TEST_DB_USER'), 'password' => getenv('TEST_DB_PASS'), 'database' => $database]);
 
 scenario('MariaDB: login, rol, hash binario, perfil y auditoria', function () use ($repo, $pdo) {
     $response = login($repo); check($response['status'] === 200, 'login SQL');
@@ -193,4 +195,26 @@ scenario('MariaDB migracion: fallo al auditar revierte todas las nuevas filas', 
     } finally { $pdo->exec('DROP TRIGGER test_legacy_audit_failure'); }
 });
 
-echo "15 escenarios con MariaDB real aprobados.\n";
+scenario('MariaDB modelos: marca nueva, Unicode, duplicados y auditoria', function () use ($repo, $pdo, $adminSession) {
+    $body = ['name' => "Equipo libre / edición 'azul'", 'brand' => 'Marca de prueba nueva', 'type' => 'OTRO'];
+    $first = callApi($repo, '/catalogs/models', $body, $adminSession);
+    check($first['status'] === 201 && $first['body']->created, 'alta');
+    $again = callApi($repo, '/catalogs/models', array_replace($body, ['brand' => 'marca de prueba nueva']), $adminSession);
+    check($again['status'] === 200 && !$again['body']->created && $again['body']->model->id === $first['body']->model->id, 'duplicado idempotente');
+    check((int) $pdo->query("SELECT COUNT(*) FROM marcas WHERE nombre = 'Marca de prueba nueva'")->fetchColumn() === 1, 'marca unica');
+    check((int) $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion = 'MODELO_CREADO'")->fetchColumn() === 1, 'una auditoria');
+});
+scenario('MariaDB modelos: falla de auditoria revierte modelo y marca; permiso revalidado', function () use ($repo, $pdo, $id) {
+    $input = Inventory\ModelInput::parse(['name' => 'Modelo rollback', 'brand' => 'Marca rollback', 'type' => 'PC']);
+    $pdo->exec("CREATE TRIGGER test_model_audit_failure BEFORE INSERT ON auditoria_eventos FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture rollback'");
+    try {
+        try { $repo->createModel(new Inventory\UserId($id), $input, str_repeat('f', 32)); check(false, 'debe fallar'); } catch (PDOException $error) { check($error->getCode() === '45000', 'fallo esperado'); }
+        check((int) $pdo->query("SELECT COUNT(*) FROM marcas WHERE nombre = 'Marca rollback'")->fetchColumn() === 0, 'marca revertida');
+        check((int) $pdo->query("SELECT COUNT(*) FROM modelos WHERE nombre = 'Modelo rollback'")->fetchColumn() === 0, 'modelo revertido');
+    } finally { $pdo->exec('DROP TRIGGER test_model_audit_failure'); }
+    $pdo->prepare('DELETE FROM usuario_roles WHERE usuario_id = ?')->execute([$id]);
+    try {
+        try { $repo->createModel(new Inventory\UserId($id), $input, str_repeat('f', 32)); check(false, 'debe rechazar'); } catch (Inventory\HttpFailure $error) { check($error->status === 403, 'rol revalidado'); }
+    } finally { $pdo->prepare("INSERT INTO usuario_roles SELECT ?, id FROM roles WHERE codigo = 'ADMIN'")->execute([$id]); }
+});
+echo "17 escenarios con MariaDB real aprobados.\n";

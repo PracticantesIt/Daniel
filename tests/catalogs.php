@@ -3,8 +3,14 @@ declare(strict_types=1);
 require __DIR__ . '/support.php';
 require dirname(__DIR__) . '/api/private/src/LegacyImport.php';
 
-final class CatalogMemoryRepository extends MemoryRepository implements Inventory\CatalogRepository
+final class CatalogMemoryRepository extends MemoryRepository implements Inventory\CatalogWriter
 {
+    public int $writes = 0;
+    public function createModel(Inventory\UserId $actor, Inventory\ModelInput $input, string $requestId): Inventory\ModelCreated
+    {
+        $this->writes++;
+        return new Inventory\ModelCreated(new Inventory\CatalogModel('2', $input->name, $input->brand, '1', $input->type, true), true);
+    }
     public function catalogs(): Inventory\CatalogCollection
     {
         return new Inventory\CatalogCollection([new Inventory\CatalogModel('9007199254740993', 'LENOVO TAB M10', 'Lenovo', '1', Inventory\EquipmentType::Other, true)],
@@ -39,4 +45,20 @@ scenario('Importador: rechaza roles ajenos, referencias rotas y contrasenas en t
         try { Inventory\LegacyImport::validate($invalid); check(false, 'debe rechazar'); } catch (InvalidArgumentException $error) { check(true, 'rechazado'); }
     }
 });
-echo "2 escenarios de catalogos e importacion aprobados.\n";
+scenario('Modelos: alta libre con Unicode y marca nueva; permisos, CSRF y campos estrictos', function () {
+    $repo = new CatalogMemoryRepository(); $session = login($repo);
+    $body = ['name' => '  Modelo libre / versión 2  ', 'brand' => 'Nueva marca', 'type' => 'OTRO'];
+    check(callApi($repo, '/catalogs/models', $body)['status'] === 401, 'anonimo');
+    $repo->user['roles'] = ['LECTOR'];
+    check(callApi($repo, '/catalogs/models', $body, $session)['status'] === 403, 'lector');
+    foreach (['ADMIN', 'TECNICO'] as $role) {
+        $repo->user['roles'] = [$role];
+        check(callApi($repo, '/catalogs/models', $body, $session, ['headers' => ['x-csrf-token' => 'incorrecto']])['status'] === 403, 'CSRF');
+        $response = callApi($repo, '/catalogs/models', $body, $session);
+        check($response['status'] === 201 && $response['body']->model->name === 'Modelo libre / versión 2', 'texto libre');
+    }
+    $changes = [['name' => '   '], ['brand' => str_repeat('á', 101)], ['name' => str_repeat('á', 151)], ['type' => 'ROOT'], ['brand' => "Marca\ncontrol"], ['name' => []], ['actor' => '7']];
+    foreach ($changes as $change) { check(callApi($repo, '/catalogs/models', array_replace($body, $change), $session)['status'] === 400, 'validacion'); }
+    check($repo->writes === 2, 'solo altas autorizadas');
+});
+echo "3 escenarios de catalogos e importacion aprobados.\n";

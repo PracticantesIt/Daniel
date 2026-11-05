@@ -95,11 +95,19 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if ($current === null) { throw new HttpFailure(401, 'Usuario o contraseña incorrectos.'); }
             $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
             $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
-        } elseif ($method === 'GET' && $path === '/catalogs') {
+        } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
             if (!$repo instanceof CatalogRepository) { throw new \RuntimeException('CATALOG_REPOSITORY'); }
-            $payload = $repo->catalogs();
+            if ($method === 'GET' && $path === '/catalogs') { $payload = $repo->catalogs(); }
+            elseif ($method === 'POST' && $path === '/catalogs/models') {
+                if (array_intersect(['ADMIN', 'TECNICO'], $user['roles']) === []) { throw new HttpFailure(403, 'Tu cuenta no tiene permiso para agregar modelos.'); }
+                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                limit($repo, $config, 'catalogs-write', (string) $user['id'], 60);
+                if (!$repo instanceof CatalogWriter) { throw new \RuntimeException('CATALOG_WRITER'); }
+                $payload = $repo->createModel(new UserId((string) $user['id']), ModelInput::parse($body), $requestId);
+                $status = $payload->created ? 201 : 200;
+            } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
         } elseif ($path === '/admins' || str_starts_with($path, '/admins/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }

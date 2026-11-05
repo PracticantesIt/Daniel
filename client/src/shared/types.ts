@@ -48,6 +48,15 @@ export type DeviceType = 'LAPTOP' | 'PC' | 'TELEFONO' | 'OTRO';
 export interface CatalogOption { id: EntityId; name: string; code: string | null; active: boolean }
 export interface CatalogModel { id: EntityId; name: string; brandId: EntityId; brand: string; type: DeviceType; active: boolean }
 export interface Catalogs { models: CatalogModel[]; brands: CatalogOption[]; areas: CatalogOption[]; locations: CatalogOption[] }
+function parseCatalogModel(value: unknown): CatalogModel {
+  const row = object(value);
+  if (typeof row.active !== 'boolean' || (row.type !== 'LAPTOP' && row.type !== 'PC' && row.type !== 'TELEFONO' && row.type !== 'OTRO')) return invalid();
+  return { id: entityId(row.id), name: text(row.name), brandId: entityId(row.brandId), brand: text(row.brand), type: row.type, active: row.active };
+}
+export function parseModelCreated(value: unknown): { model: CatalogModel; created: boolean } {
+  const data = object(value); if (typeof data.created !== 'boolean') return invalid();
+  return { model: parseCatalogModel(data.model), created: data.created };
+}
 export function parseCatalogs(value: unknown): Catalogs {
   const data = object(value);
   function options(value: unknown): CatalogOption[] {
@@ -55,10 +64,6 @@ export function parseCatalogs(value: unknown): Catalogs {
     return value.map(item => { const row = object(item); if (typeof row.active !== 'boolean') return invalid(); return { id: entityId(row.id), name: text(row.name), code: nullableText(row.code), active: row.active }; });
   }
   if (!Array.isArray(data.models)) return invalid();
-  const models = data.models.map((value: unknown): CatalogModel => {
-    const row = object(value);
-    if (typeof row.active !== 'boolean' || (row.type !== 'LAPTOP' && row.type !== 'PC' && row.type !== 'TELEFONO' && row.type !== 'OTRO')) return invalid();
-    return { id: entityId(row.id), name: text(row.name), brandId: entityId(row.brandId), brand: text(row.brand), type: row.type, active: row.active };
-  });
+  const models = data.models.map(parseCatalogModel);
   return { models, brands: options(data.brands), areas: options(data.areas), locations: options(data.locations) };
 }

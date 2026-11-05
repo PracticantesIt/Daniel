@@ -17,7 +17,7 @@ interface AuthRepository
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
 
-final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogRepository
+final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogWriter
 {
     use ManagesAdmins;
     use ReadsCatalogs;

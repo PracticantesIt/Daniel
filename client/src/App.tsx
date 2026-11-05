@@ -40,7 +40,7 @@ export function App() {
       <div className="nav-footer"><span className="small-dot" />GRAMMER · Inventario IT</div></nav>
       <main className="workspace-main">{error && <div className="message error" role="alert">{error}</div>}
         <Suspense fallback={<div className="table-empty" role="status">Cargando módulo…</div>}>{moduleKey === 'admins' ? administrator ? <AdminsPage session={session} onExpired={expired} onAccountUpdated={accountUpdated} /> : <section className="data-panel pending-module"><h1>Acceso restringido</h1><p>Este módulo es exclusivo para administradores.</p><a href="#home">Volver al inicio</a></section>
-          : moduleKey === 'configuraciones' ? <CatalogsPage onExpired={expired} /> : selected && moduleKey !== 'home' ? <PendingModule module={selected} /> : <InventoryHome session={session} />}</Suspense>
+          : moduleKey === 'configuraciones' ? <CatalogsPage session={session} onExpired={expired} /> : selected && moduleKey !== 'home' ? <PendingModule module={selected} /> : <InventoryHome session={session} />}</Suspense>
       </main></div>
   </div>;
 }
