@@ -27,12 +27,13 @@ try{
     scenario('MariaDB resguardos: instantánea inmutable y descarga privada idéntica',function()use(&$document,$repo,$actor,$equipment,$body,$fixture,$price){
         $request=array_replace($body,['priceId'=>$price['id'],'amount'=>$price['amount']]);
         $generated=$repo->generateCustody($actor,$equipment,$request,$fixture['template'],'custody-fixture');
-        $list=$repo->custodyList($equipment);$document=$list[0];check($document['amount']==='7100.00','precio capturado');
+        $list=$repo->custodyList($equipment);$document=$list[0];check($document['amount']==='7100.00','precio capturado');check($generated->documentId===$document['id'],'Id del documento para PDF');
         $download=custodyApi('GET','/custody/'.$document['id']);check($download['status']===200&&$download['body'] instanceof Inventory\DocumentDownload,'respuesta binaria');
         check($download['body']->bytes===$generated->bytes&&$download['headers']['Content-Length']===(string)strlen($generated->bytes),'bytes íntegros');
         check(str_contains($download['headers']['Content-Disposition'],'.docx'),'descarga Word');
         custodyJson(custodyApi('PATCH','/prices/'.$price['id'],['label'=>$price['label'],'amount'=>'999.00','active'=>false,'version'=>$price['version']]));
         check($repo->custodyDownload(new Inventory\EntityId($document['id']))->bytes===$generated->bytes,'catálogo editado no cambia documento');
+        $snapshot=custodyJson(custodyApi('GET','/custody/'.$document['id'].'/pdf-data'));check($snapshot['amount']==='7100.00'&&$snapshot['model']==='Modelo de prueba'&&$snapshot['templateHash']===$fixture['data']['sourceSha256'],'PDF usa la instantánea inmutable');
     });
     scenario('MariaDB resguardos: rechaza precio desactivado, precio alterado, versión y modelo ajeno',function()use($repo,$actor,$equipment,$body,$fixture,$price,$pdo){
         $count=(int)$pdo->query('SELECT COUNT(*) FROM resguardos')->fetchColumn();

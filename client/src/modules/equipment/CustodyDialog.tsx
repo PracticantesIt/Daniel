@@ -34,36 +34,47 @@ export function CustodyDialog({
   const [notice, setNotice] = useState('');
   const selected = prices.data?.find((p) => p.id === priceId);
   const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
-  async function download(endpoint: string, body?: object) {
+  async function download(endpoint: string, body?: object, format: 'pdf' | 'word' = 'pdf') {
     if (busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
-      setNotice('Resguardo descargado en Word. Puedes abrirlo e imprimirlo con el formato original.');
-      if (body) {
-        previous.reload();
-        prices.reload();
+      if (format === 'word')
+        await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
+      else {
+        const { downloadCustodyPdf } = await import('../../shared/pdf');
+        await downloadCustodyPdf(body ? endpoint : endpoint + '/pdf-data', session.csrfToken, body);
       }
+      setNotice(format === 'pdf' ? 'Resguardo descargado en PDF.' : 'Resguardo descargado en Word.');
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
     } finally {
+      if (body) {
+        previous.reload();
+        prices.reload();
+      }
       setBusy(false);
     }
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    void download('/equipment/' + record.id + '/custody', {
-      date,
-      model: model.trim(),
-      amount,
-      priceId: priceId === 'manual' ? null : priceId,
-      savePrice: priceId === 'manual' && savePrice,
-      priceLabel: priceId === 'manual' && savePrice ? label.trim() : null,
-      version: record.version,
-    });
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const format = submitter instanceof HTMLButtonElement && submitter.value === 'word' ? 'word' : 'pdf';
+    void download(
+      '/equipment/' + record.id + '/custody',
+      {
+        date,
+        model: model.trim(),
+        amount,
+        priceId: priceId === 'manual' ? null : priceId,
+        savePrice: priceId === 'manual' && savePrice,
+        priceLabel: priceId === 'manual' && savePrice ? label.trim() : null,
+        version: record.version,
+      },
+      format,
+    );
   }
   return (
     <RecordDialog
@@ -199,7 +210,16 @@ export function CustodyDialog({
           </button>
           <button className="primary-button" disabled={busy || (priceId !== 'manual' && !selected)}>
             <Download size={16} />
-            {busy ? 'Preparando…' : 'Generar y descargar Word'}
+            {busy ? 'Preparando…' : 'Generar y descargar PDF'}
+          </button>
+          <button
+            type="submit"
+            name="format"
+            value="word"
+            className="secondary-button"
+            disabled={busy || (priceId !== 'manual' && !selected)}
+          >
+            Descargar Word
           </button>
         </div>
       </form>
@@ -229,7 +249,16 @@ export function CustodyDialog({
                   disabled={busy}
                 >
                   <Download size={15} />
-                  Descargar
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void download('/custody/' + item.id, undefined, 'word')}
+                  disabled={busy}
+                >
+                  <Download size={15} />
+                  Word
                 </button>
               </li>
             ))}

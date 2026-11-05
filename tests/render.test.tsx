@@ -11,6 +11,11 @@ import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
+import { responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
+import { documentAmount, renderEquipmentPdf, renderCustodyPdf } from '../client/src/shared/pdfRender';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { readFileSync } from 'node:fs';
+import type { CustodyPdfTemplate } from '../client/src/shared/pdfTypes';
 
 test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni cargar imágenes remotas', () => {
   const html = renderToStaticMarkup(
@@ -208,9 +213,107 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
       html.includes('value="LAP1"'),
   );
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
+  assert(html.includes('Actualizar y PDF'));
+  assert(html.includes('<input class="form-input" id="equipment-responsible"'));
+  assert(html.includes('value="Usuario de prueba"'));
+  assert(!html.includes('Registrar responsable nuevo') && !html.includes('equipment-new-responsible'));
   assert(
     !render({ ...sampleRecord, stateCode: 'BAJA' }).includes('Eliminar equipo'),
     'no repite la baja de un equipo ya eliminado del inventario activo',
+  );
+});
+
+test('Responsables: escritura libre, reutilización de personas y selección explícita de homónimos', () => {
+  const first = { id: entityId('1'), name: 'José Pérez', area: 'IT' };
+  const other = { id: entityId('2'), name: 'José Pérez', area: 'Calidad' };
+  assert.deepEqual(responsibleDestination('  Nombre  Nuevo  ', []), {
+    responsibleId: null,
+    responsibleName: 'Nombre Nuevo',
+  });
+  assert.deepEqual(responsibleDestination(' josé pérez ', [first]), {
+    responsibleId: first.id,
+    responsibleName: null,
+  });
+  assert.deepEqual(responsibleDestination('', [first]), { responsibleId: null, responsibleName: null });
+  assert.throws(() => responsibleDestination('José Pérez', [first, other]), /varios responsables/);
+  assert.deepEqual(responsibleDestination(responsibleLabel(other), [first, other]), {
+    responsibleId: other.id,
+    responsibleName: null,
+  });
+  assert.deepEqual(
+    responsibleDestination('José Pérez', [first, other], { id: first.id, name: 'José Pérez' }),
+    { responsibleId: first.id, responsibleName: null },
+  );
+  assert.throws(() => responsibleDestination('a'.repeat(181), []), /180/);
+});
+test('PDF: documentos válidos, paginación de fichas, precios exactos e integridad de la plantilla', async () => {
+  const fonts = {
+    regular: new Uint8Array(readFileSync('client/public/fonts/LiberationSans-Regular.ttf')),
+    bold: new Uint8Array(readFileSync('client/public/fonts/LiberationSans-Bold.ttf')),
+  };
+  const logo = new Uint8Array(readFileSync('client/public/grammer-logo.png'));
+  assert.equal(documentAmount('9999999999.99'), '9,999,999,999.99');
+  assert.equal(documentAmount('6999.00'), '6,999');
+  assert.throws(() => documentAmount('1e3'));
+  const short = await PDFDocument.load(await renderEquipmentPdf(sampleRecord, fonts, logo));
+  assert.equal(short.getPageCount(), 1);
+  const long = await PDFDocument.load(
+    await renderEquipmentPdf(
+      { ...sampleRecord, notes: 'Observación extensa con acentos y números 0123456789.\n'.repeat(150) },
+      fonts,
+      logo,
+    ),
+  );
+  assert(long.getPageCount() > 1);
+  const source = await PDFDocument.create();
+  const page = source.addPage([612, 792]);
+  page.drawText('Fixed template', {
+    font: await source.embedFont(StandardFonts.Helvetica),
+    x: 72,
+    y: 700,
+    size: 12,
+  });
+  const template: CustodyPdfTemplate = {
+    templateHash: 'a'.repeat(64),
+    pdf: await source.save(),
+    layout: {
+      pageWidth: 612,
+      pageHeight: 792,
+      priceSplit: 312.1,
+      modelSplit: 439.2,
+      modelBottom: 455.97,
+      footerSplit: 758,
+      tableTop: 428.11,
+      borders: [64.067, 179.408, 548.137],
+      date: { right: 522, baseline: 143.72, size: 12.059 },
+      paragraph: {
+        x: 72,
+        baseline: 212.55,
+        width: 468,
+        size: 12.059,
+        lineHeight: 13.838,
+        originalLines: 8,
+        runs: [
+          { text: 'Importe: ', bold: false, underline: false },
+          { text: '', bold: true, underline: true, amount: true },
+        ],
+      },
+      model: { x: 184.91, baseline: 437.89, width: 357, size: 9.931, lineHeight: 12.41 },
+      observation: { x: 300, baseline: 525, size: 12.059 },
+    },
+  };
+  const snapshot = {
+    id: sampleId,
+    date: '2026-11-05',
+    model: 'Modelo de prueba',
+    amount: '6999.50',
+    templateHash: template.templateHash,
+  };
+  const custody = await PDFDocument.load(await renderCustodyPdf(template, snapshot, fonts));
+  assert.equal(custody.getPageCount(), 1);
+  await assert.rejects(
+    () => renderCustodyPdf(template, { ...snapshot, templateHash: 'b'.repeat(64) }, fonts),
+    /plantilla/,
   );
 });
 test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala los campos fijos', () => {
@@ -230,6 +333,7 @@ test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala l
   for (const field of ['custody-date', 'custody-model', 'custody-price', 'custody-amount'])
     assert(html.includes('id="' + field + '"'));
   assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
+  assert(html.includes('Generar y descargar PDF') && html.includes('Descargar Word'));
   assert(html.includes('destinatario, IMEI, línea y firmantes originales'));
   assert(!html.includes('id="custody-imei"') && !html.includes('id="custody-responsible"'));
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, Plus } from 'lucide-react';
+import { Archive, FileDown, Plus } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { RecordDialog } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
@@ -8,6 +8,7 @@ import type { CatalogModel, DeviceType, Session } from '../../shared/types';
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
 import { parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
+import { responsibleDestination, responsibleLabel } from '../../shared/responsibles';
 
 interface Props {
   record: EquipmentRecord | null;
@@ -16,7 +17,7 @@ interface Props {
   session: Session;
   onClose: () => void;
   onExpired: () => void;
-  onSaved: (result: ReturnType<typeof parseEquipmentSaved>) => void;
+  onSaved: (result: ReturnType<typeof parseEquipmentSaved>, generatePdf?: boolean) => void;
   onModelAdded: (model: CatalogModel) => void;
   onRetire?: () => void;
 }
@@ -46,8 +47,7 @@ export function EquipmentEditor({
   const [assign, setAssign] = useState(Boolean(record?.areaId));
   const [areaId, setAreaId] = useState<string>(record?.areaId ?? '');
   const [locationId, setLocationId] = useState<string>(record?.locationId ?? '');
-  const [responsibleId, setResponsibleId] = useState<string>(record?.responsibleId ?? '');
-  const [responsibleName, setResponsibleName] = useState('');
+  const [responsibleName, setResponsibleName] = useState(record?.responsible ?? '');
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,6 +59,8 @@ export function EquipmentEditor({
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const generatePdf = submitter instanceof HTMLButtonElement && submitter.value === 'pdf';
     setBusy(true);
     setError('');
     try {
@@ -83,8 +85,10 @@ export function EquipmentEditor({
             ? {
                 areaId,
                 locationId,
-                responsibleId: responsibleId === 'new' || !responsibleId ? null : responsibleId,
-                responsibleName: responsibleId === 'new' ? responsibleName.trim() : null,
+                ...responsibleDestination(responsibleName, options.responsibles, {
+                  id: record?.responsibleId ?? null,
+                  name: record?.responsible ?? null,
+                }),
               }
             : null,
         version: record?.version ?? null,
@@ -97,6 +101,7 @@ export function EquipmentEditor({
             csrf: session.csrfToken,
           }),
         ),
+        generatePdf,
       );
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
@@ -341,35 +346,26 @@ export function EquipmentEditor({
                   </div>
                   <div className="field">
                     <label htmlFor="equipment-responsible">Responsable</label>
-                    <select
+                    <input
                       className="form-input"
                       id="equipment-responsible"
-                      value={responsibleId}
-                      onChange={(e) => setResponsibleId(e.target.value)}
-                    >
-                      <option value="">Sin responsable personal</option>
-                      <option value="new">+ Registrar responsable nuevo</option>
+                      list="equipment-responsibles"
+                      value={responsibleName}
+                      onChange={(e) => setResponsibleName(e.target.value)}
+                      placeholder="Escribe el nombre del responsable"
+                      maxLength={220}
+                      autoComplete="off"
+                    />
+                    <datalist id="equipment-responsibles">
                       {options.responsibles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                          {r.area ? ' · ' + r.area : ''}
-                        </option>
+                        <option key={r.id} value={responsibleLabel(r)} label={r.area ?? undefined} />
                       ))}
-                    </select>
+                    </datalist>
+                    <p className="field-hint">
+                      Escribe un nombre nuevo o selecciona una sugerencia. Puedes dejarlo vacío si no hay
+                      responsable personal.
+                    </p>
                   </div>
-                  {responsibleId === 'new' && (
-                    <div className="field">
-                      <label htmlFor="equipment-new-responsible">Nombre del responsable</label>
-                      <input
-                        className="form-input"
-                        id="equipment-new-responsible"
-                        value={responsibleName}
-                        onChange={(e) => setResponsibleName(e.target.value)}
-                        required
-                        maxLength={180}
-                      />
-                    </div>
-                  )}
                 </>
               )}
               <div className="field form-span">
@@ -417,6 +413,10 @@ export function EquipmentEditor({
             </button>
             <button className="primary-button" disabled={busy}>
               {busy ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
+            </button>
+            <button type="submit" name="action" value="pdf" className="secondary-button" disabled={busy}>
+              <FileDown size={16} />
+              {record ? 'Actualizar y PDF' : 'Guardar y PDF'}
             </button>
           </div>
         </form>

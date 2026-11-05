@@ -36,10 +36,20 @@ try {
     });
     scenario('Resguardo: autenticación y CSRF protegen las descargas y escrituras',function(){
         $repo=new MemoryRepository();$session=login($repo);
-        foreach(['/prices','/custody/preview','/custody/1','/equipment/1/custody']as$path){check(callApi($repo,$path,[],null,['method'=>'GET'])['status']===401,'sesión requerida');}
+        foreach(['/prices','/custody/preview','/custody/1','/equipment/1/custody','/custody/pdf-template','/custody/1/pdf-data']as$path){check(callApi($repo,$path,[],null,['method'=>'GET'])['status']===401,'sesión requerida');}
         check(callApi($repo,'/custody/preview',[],$session,['headers'=>['x-csrf-token'=>'incorrecto']])['status']===403,'CSRF');
         $repo->user['roles']=['LECTOR'];foreach(['/prices','/custody/preview','/equipment/1/custody']as$path){check(callApi($repo,$path,[],$session)['status']===403,'lector sin escritura');}
         check(callApi($repo,'/custody/1',[],$session,['method'=>'GET'])['status']===403,'descarga privada');
+        check(callApi($repo,'/custody/pdf-template',[],$session,['method'=>'GET'])['status']===403,'plantilla PDF privada');
+        check(callApi($repo,'/custody/1/pdf-data',[],$session,['method'=>'GET'])['status']===403,'datos PDF privados');
+    });
+    scenario('Resguardo PDF: plantilla protegida por hash y sin exponer archivos arbitrarios',function()use($fixture){
+        $dir=$fixture['dir'];$pdf='%PDF-fixture';$layout='{"synthetic":true}';
+        file_put_contents($dir.'/resguardo-celular-base.pdf',$pdf);file_put_contents($dir.'/resguardo-celular-pdf-layout.json',$layout);
+        file_put_contents($dir.'/resguardo-celular-pdf-manifest.json',json_encode(['pdfSha256'=>hash('sha256',$pdf),'layoutSha256'=>hash('sha256',$layout),'sourceWordSha256'=>str_repeat('a',64)],JSON_THROW_ON_ERROR));
+        $template=new Inventory\CustodyPdfTemplate($dir);$data=$template->payload();check(base64_decode($data['pdf'])===$pdf&&$data['layout']['synthetic']===true,'datos íntegros');
+        file_put_contents($dir.'/resguardo-celular-base.pdf',$pdf.'altered');
+        try{$template->payload();throw new RuntimeException('alteración no detectada');}catch(RuntimeException$e){check($e->getMessage()==='CUSTODY_PDF_TEMPLATE_INTEGRITY','integridad');}
     });
 }finally{removeCustodyFixture($fixture);}
-echo "5 escenarios de documentos y seguridad aprobados.\n";
+echo "6 escenarios de documentos y seguridad aprobados.\n";

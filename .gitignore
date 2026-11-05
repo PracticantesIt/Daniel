@@ -10,3 +10,5 @@ coverage/
 *.zip
 api/private/config.php
 api/private/templates/*.docx
+api/private/templates/resguardo-celular-base.pdf
+api/private/templates/resguardo-celular-pdf-layout.json

@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 require_once __DIR__.'/CustodyTemplate.php';
+require_once __DIR__.'/CustodyPdfTemplate.php';
 
 interface CustodyRepository
 {
@@ -11,6 +12,7 @@ interface CustodyRepository
     public function generateCustody(UserId $actor, EntityId $equipment, array $body, CustodyTemplate $template, string $requestId): DocumentDownload;
     public function custodyList(EntityId $equipment): array;
     public function custodyDownload(EntityId $id): DocumentDownload;
+    public function custodySnapshot(EntityId $id): array;
 }
 trait ManagesCustody
 {
@@ -93,7 +95,7 @@ trait ManagesCustody
                 [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$fields->amount->value,$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
             $id=(string)$this->connection()->lastInsertId();
             $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>'MXN','priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
-            return new DocumentDownload($bytes,'resguardo-'.$id.'.docx');
+            return new DocumentDownload($bytes,'resguardo-'.$id.'.docx',$id);
         });
     }
     public function custodyList(EntityId $equipment): array
@@ -108,6 +110,12 @@ trait ManagesCustody
         if (!hash_equals($row['archivo_sha256'],hash('sha256',$row['archivo']))) { throw new \RuntimeException('CUSTODY_ARCHIVE_INTEGRITY'); }
         return new DocumentDownload($row['archivo'],'resguardo-'.$id->value.'.docx');
     }
+    public function custodySnapshot(EntityId $id): array
+    {
+        $row=$this->query('SELECT id,fecha,modelo_texto,precio_mxn,plantilla_sha256 FROM resguardos WHERE id=?',[$id->value])->fetch();
+        if (!$row) { throw new HttpFailure(404,'Resguardo no encontrado.'); }
+        return ['id'=>(string)$row['id'],'date'=>$row['fecha'],'model'=>$row['modelo_texto'],'amount'=>(string)$row['precio_mxn'],'templateHash'=>$row['plantilla_sha256']];
+    }
 }
 function handleCustody(string $method,string $path,array $query,array $body,CustodyRepository $repo,UserId $actor,string $requestId): array
 {
@@ -120,12 +128,23 @@ function handleCustody(string $method,string $path,array $query,array $body,Cust
         if ($method==='POST') { return [201,$repo->savePrice($actor,null,$body,$requestId)]; }
     } elseif (preg_match('#^/prices/([1-9][0-9]{0,19})$#D',$path,$m)) {
         if ($method==='PATCH') { return [200,$repo->savePrice($actor,new EntityId($m[1]),$body,$requestId)]; }
+    } elseif ($path==='/custody/pdf-template') {
+        if ($method==='GET') { queryFields($query,[]); return [200,(new CustodyPdfTemplate())->payload()]; }
     } elseif ($path==='/custody/preview') {
         if ($method==='POST') { exactFields($body,['date','amount','model']);return [200,new DocumentDownload((new CustodyTemplate())->render(CustodyFields::parse($body)),'vista-previa-resguardo.docx')]; }
     } elseif (preg_match('#^/equipment/([1-9][0-9]{0,19})/custody$#D',$path,$m)) {
         $equipment=new EntityId($m[1]);
         if ($method==='GET') { return [200,$repo->custodyList($equipment)]; }
-        if ($method==='POST') { return [201,$repo->generateCustody($actor,$equipment,$body,new CustodyTemplate(),$requestId)]; }
+        if ($method==='POST') {
+            queryFields($query,['format']);$format=queryText($query,'format',4,'docx');
+            if (!in_array($format,['docx','pdf'],true)) { throw new HttpFailure(400,'Formato inválido.'); }
+            $download=$repo->generateCustody($actor,$equipment,$body,new CustodyTemplate(),$requestId);
+            if ($format==='docx') { return [201,$download]; }
+            if ($download->documentId===null) { throw new \RuntimeException('CUSTODY_DOCUMENT_ID'); }
+            return [201,$repo->custodySnapshot(new EntityId($download->documentId))];
+        }
+    } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})/pdf-data$#D',$path,$m)) {
+        if ($method==='GET') { queryFields($query,[]);return [200,$repo->custodySnapshot(new EntityId($m[1]))]; }
     } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})$#D',$path,$m)) {
         if ($method==='GET') { return [200,$repo->custodyDownload(new EntityId($m[1]))]; }
     } else { throw new HttpFailure(404,'Recurso no encontrado.'); }

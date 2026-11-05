@@ -5,13 +5,13 @@ import {
   History,
   Plus,
   Printer,
-  FileText,
+  FileDown,
   RefreshCw,
   Search,
   Pencil,
   Archive,
 } from 'lucide-react';
-import { api } from '../../shared/api';
+import { api, ApiError } from '../../shared/api';
 import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
@@ -23,6 +23,7 @@ import {
 } from '../../shared/records';
 import type { EquipmentRecord } from '../../shared/records';
 import type { CatalogModel, DeviceType, Session } from '../../shared/types';
+import { errorMessage } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
@@ -45,6 +46,9 @@ export function EquipmentPage({
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
+  const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const list = useResource(
     '/equipment?' + new URLSearchParams({ type, q: query, stateId, page: String(page) }),
     parseEquipmentPage,
@@ -56,6 +60,25 @@ export function EquipmentPage({
     setNotice('');
     if (writer) setEditor({ record });
     else setView(record);
+  }
+  async function openPdf(record: EquipmentRecord) {
+    if (pdfBusy) return;
+    setPdfError('');
+    if (record.type === 'TELEFONO' && writer) {
+      setView(null);
+      setCustody(record);
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      const { downloadEquipmentPdf } = await import('../../shared/pdf');
+      await downloadEquipmentPdf(record);
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setPdfError(errorMessage(failure));
+    } finally {
+      setPdfBusy(false);
+    }
   }
   useEffect(() => {
     if (list.data && !list.loading && page > Math.max(1, Math.ceil(list.data.total / list.data.pageSize)))
@@ -108,6 +131,22 @@ export function EquipmentPage({
       {notice && (
         <div className="message success" role="status">
           {notice}
+          {lastSaved?.type === type && (
+            <button
+              type="button"
+              className="text-button"
+              disabled={pdfBusy}
+              onClick={() => void openPdf(lastSaved)}
+            >
+              <FileDown size={15} />
+              Generar PDF del equipo {lastSaved.id}
+            </button>
+          )}
+        </div>
+      )}
+      {pdfError && (
+        <div className="message error" role="alert">
+          {pdfError}
         </div>
       )}
       {options.error && (
@@ -210,16 +249,15 @@ export function EquipmentPage({
               </button>
               {writer && (
                 <>
-                  {type === 'TELEFONO' && (
-                    <button
-                      className="icon-button"
-                      aria-label={'Generar resguardo del equipo ' + record.id}
-                      title="Hoja de resguardo"
-                      onClick={() => setCustody(record)}
-                    >
-                      <FileText size={15} />
-                    </button>
-                  )}
+                  <button
+                    className="icon-button"
+                    aria-label={'Generar PDF del equipo ' + record.id}
+                    title="Generar PDF"
+                    disabled={pdfBusy}
+                    onClick={() => void openPdf(record)}
+                  >
+                    <FileDown size={15} />
+                  </button>
                   <button
                     className="icon-button"
                     aria-label={'Editar equipo ' + record.id}
@@ -266,16 +304,18 @@ export function EquipmentPage({
           onClose={() => setEditor(null)}
           onModelAdded={modelAdded}
           onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
-          onSaved={(result) => {
+          onSaved={(result, generatePdf) => {
             setEditor(null);
             setNotice(
               result.created
                 ? 'Equipo registrado correctamente.'
                 : 'Equipo actualizado.' + (result.reassigned ? ' Se guardó la nueva asignación.' : ''),
             );
+            setLastSaved(result.item);
             if (result.created) setPage(1);
             list.reload();
             options.reload();
+            if (generatePdf) void openPdf(result.item);
           }}
         />
       )}
@@ -360,16 +400,15 @@ export function EquipmentPage({
                 <Printer size={16} />
                 Imprimir ficha
               </button>
-              {writer && type === 'TELEFONO' && (
+              {writer && (
                 <button
                   className="secondary-button"
                   onClick={() => {
-                    setCustody(view);
-                    setView(null);
+                    void openPdf(view);
                   }}
                 >
-                  <FileText size={16} />
-                  Hoja de resguardo
+                  <FileDown size={16} />
+                  Generar PDF
                 </button>
               )}
               {writer && (
@@ -416,6 +455,7 @@ export function EquipmentPage({
               csrf: session.csrfToken,
             });
             setNotice('Equipo dado de baja. Su histórico se conserva.');
+            setLastSaved(null);
             setEditor((current) => (current?.record?.id === retiring.id ? null : current));
             setView((current) => (current?.id === retiring.id ? null : current));
             list.reload();
