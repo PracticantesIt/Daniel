@@ -46,3 +46,11 @@ Después de aplicar la carga, los catálogos se consultan en **Configuraciones**
 - `14_equivalencias_usuarios.csv`: nombres y roles propuestos, sin contraseñas.
 - `15_importar_usuarios_legacy.sql`: respaldo privado de cuentas con Argon2id.
 - `16_resultado_migracion.json`: resultado real de la carga y comprobaciones de conservación.
+
+## Resultado aplicado
+
+La carga se aplicó correctamente en `u909553968_inventarioIt`: 67 modelos, 5 marcas, 28 áreas y 20 ubicaciones. Se incorporaron 7 cuentas de acceso y se conservó la cuenta Grammer existente con su clave y rol actuales.
+
+Las cuentas nuevas conservan las contraseñas de la base anterior. El usuario `./Queretaro` inicia ahora como `Queretaro`. La comprobación real confirmó el login de una cuenta migrada, el acceso a los catálogos y la presencia de las 8 cuentas administradoras. La tablet Lenovo Tab M10 aparece en Otros y Samsung Galaxy A56 quedó en un solo registro.
+
+El inventario físico no se alteró y el archivo temporal de carga fue retirado. No es necesario volver a ejecutar los SQL de respaldo.
