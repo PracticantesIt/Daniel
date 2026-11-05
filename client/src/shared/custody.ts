@@ -8,9 +8,13 @@ export interface ModelPrice {
   type: DeviceType;
   label: string;
   amount: string;
-  currency: 'MXN';
+  currency: Currency;
   active: boolean;
   version: string;
+}
+export type Currency = 'MXN' | 'USD';
+export function parseCurrency(value: unknown): Currency {
+  return value === 'MXN' || value === 'USD' ? value : invalid();
 }
 function amount(value: unknown): string {
   const result = text(value);
@@ -20,7 +24,7 @@ export function parsePrice(value: unknown): ModelPrice {
   const r = object(value);
   if (
     typeof r.active !== 'boolean' ||
-    r.currency !== 'MXN' ||
+    !['MXN', 'USD'].includes(text(r.currency)) ||
     !['LAPTOP', 'PC', 'TELEFONO', 'OTRO'].includes(text(r.type))
   )
     return invalid();
@@ -32,7 +36,7 @@ export function parsePrice(value: unknown): ModelPrice {
     type: r.type as DeviceType,
     label: text(r.label),
     amount: amount(r.amount),
-    currency: 'MXN',
+    currency: parseCurrency(r.currency),
     active: r.active,
     version: text(r.version),
   };
@@ -45,6 +49,7 @@ export interface CustodyRecord {
   date: string;
   model: string;
   amount: string;
+  currency: Currency;
   createdAt: string;
 }
 export function parseCustodyList(value: unknown): CustodyRecord[] {
@@ -56,14 +61,15 @@ export function parseCustodyList(value: unknown): CustodyRecord[] {
           date: text(r.date),
           model: text(r.model),
           amount: amount(r.amount),
+          currency: parseCurrency(r.currency),
           createdAt: text(r.createdAt),
         };
       })
     : invalid();
 }
-export function peso(value: string): string {
+export function peso(value: string, currency: Currency = 'MXN'): string {
   return (
-    new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value)) + ' MXN'
+    new Intl.NumberFormat('es-MX', { style: 'currency', currency }).format(Number(value)) + ' ' + currency
   );
 }
 export function mexicoToday(): string {

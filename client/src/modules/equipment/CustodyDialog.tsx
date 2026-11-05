@@ -32,7 +32,9 @@ export function CustodyDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const selected = prices.data?.find((p) => p.id === priceId);
+  const currency = record.type === 'TELEFONO' ? 'MXN' : 'USD';
+  const availablePrices = prices.data?.filter((p) => p.currency === currency) ?? [];
+  const selected = availablePrices.find((p) => p.id === priceId);
   const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
   async function download(endpoint: string, body?: object, format: 'pdf' | 'word' = 'pdf') {
     if (busy) return;
@@ -44,7 +46,12 @@ export function CustodyDialog({
         await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
       else {
         const { downloadCustodyPdf } = await import('../../shared/pdf');
-        await downloadCustodyPdf(body ? endpoint : endpoint + '/pdf-data', session.csrfToken, body);
+        await downloadCustodyPdf(
+          body ? endpoint : endpoint + '/pdf-data',
+          session.csrfToken,
+          body,
+          record.type,
+        );
       }
       setNotice(format === 'pdf' ? 'Resguardo descargado en PDF.' : 'Resguardo descargado en Word.');
     } catch (failure: unknown) {
@@ -88,11 +95,21 @@ export function CustodyDialog({
         <div className="custody-template-note">
           <FileText size={20} />
           <p>
-            Se conserva el Word proporcionado, incluidos el destinatario, IMEI, línea y firmantes originales.
-            Solo cambian la fecha, el precio y el modelo. Revisa estos datos fijos antes de utilizar el
-            documento.
+            {record.type === 'TELEFONO'
+              ? 'Se conserva el Word proporcionado, incluidos el destinatario, IMEI, línea y firmantes originales. Solo cambian la fecha, el precio y el modelo. Revisa estos datos fijos antes de utilizar el documento.'
+              : 'Se utiliza tu formato de resguardo de cómputo. El responsable, la serie, el nombre, las especificaciones, el estado y los accesorios se completan con los datos del equipo seleccionado. Los datos sin registrar quedan en blanco.'}
           </p>
         </div>
+        {record.type !== 'TELEFONO' && (
+          <p className="field-hint">
+            {'Responsable: ' +
+              (record.responsible || 'Sin asignar') +
+              ' · Serie: ' +
+              (record.serial || 'Sin registrar') +
+              ' · Nombre: ' +
+              (record.hostname || 'Sin registrar')}
+          </p>
+        )}
         <fieldset disabled={busy} className="form-grid">
           <div className="field">
             <label htmlFor="custody-date">Fecha</label>
@@ -117,13 +134,20 @@ export function CustodyDialog({
               disabled={prices.loading}
             >
               <option value="manual">Introducir precio manual</option>
-              {prices.data?.map((p) => (
+              {availablePrices.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label + ' · ' + peso(p.amount)}
+                  {p.label + ' · ' + peso(p.amount, p.currency)}
                 </option>
               ))}
             </select>
-            <p className="field-hint">Precios asociados al modelo de este equipo.</p>
+            <p className="field-hint">
+              {'Precios en ' +
+                currency +
+                ' del modelo de este equipo. También puedes agregarlos en Configuraciones → Precios.'}
+              {!prices.loading &&
+                availablePrices.length === 0 &&
+                ' Aún no hay precios guardados; escribe uno manual y guárdalo si deseas reutilizarlo.'}
+            </p>
           </div>
           <div className="field form-span">
             <label htmlFor="custody-model">Modelo en el documento</label>
@@ -138,7 +162,7 @@ export function CustodyDialog({
             />
             <datalist id="custody-models">
               {models
-                .filter((m) => m.type === 'TELEFONO' && m.active)
+                .filter((m) => m.type === record.type && m.active)
                 .map((m) => (
                   <option key={m.id} value={m.name} />
                 ))}
@@ -148,7 +172,7 @@ export function CustodyDialog({
             </p>
           </div>
           <div className="field">
-            <label htmlFor="custody-amount">Precio (MXN)</label>
+            <label htmlFor="custody-amount">{'Precio (' + currency + ')'}</label>
             <input
               className="form-input"
               id="custody-amount"
@@ -161,7 +185,10 @@ export function CustodyDialog({
               readOnly={priceId !== 'manual'}
               required
             />
-            <p className="field-hint">El mismo importe se aplica en las dos partes del resguardo.</p>
+            <p className="field-hint">
+              El mismo importe se aplica en las dos partes del resguardo. La moneda se conserva según el
+              formato; no se realiza conversión.
+            </p>
           </div>
           {priceId === 'manual' && (
             <div className="field custody-save-price">
@@ -239,7 +266,7 @@ export function CustodyDialog({
             {previous.data.map((item) => (
               <li key={item.id}>
                 <span>
-                  <strong>{item.date + ' · ' + peso(item.amount)}</strong>
+                  <strong>{item.date + ' · ' + peso(item.amount, item.currency)}</strong>
                   <small>{item.model}</small>
                 </span>
                 <button

@@ -12,10 +12,12 @@ import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
 import { responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
-import { documentAmount, renderEquipmentPdf, renderCustodyPdf } from '../client/src/shared/pdfRender';
+import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
-import type { CustodyPdfTemplate } from '../client/src/shared/pdfTypes';
+import type { ComputerPdfLayout, CustodyPdfTemplate, CustodySnapshot } from '../client/src/shared/pdfTypes';
+import { parseCustodySnapshot } from '../client/src/shared/pdfTypes';
+import { parsePrice, peso } from '../client/src/shared/custody';
 
 test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni cargar imágenes remotas', () => {
   const html = renderToStaticMarkup(
@@ -85,7 +87,7 @@ test('Inventarios: columnas separadas en el orden solicitado, datos escapados y 
         records={[{ ...sampleRecord, type }]}
         loading={false}
         hint=""
-        actions={() => <button>Ver ficha</button>}
+        actions={() => <button>Ver equipo</button>}
         onOpen={() => {}}
         openLabel="Editar"
       />,
@@ -122,7 +124,7 @@ test('Inventarios: pulsar una fila abre el equipo una vez y los botones de accio
     records: [sampleRecord],
     loading: false,
     hint: '',
-    actions: () => <button>Ver ficha</button>,
+    actions: () => <button>Ver equipo</button>,
     onOpen: (record) => opened.push(record.id),
     openLabel: 'Editar',
     selectedId: sampleId,
@@ -179,8 +181,24 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
         },
       ],
       brands: [],
-      areas: [{ id: sampleId, name: 'Ingeniería', code: null, active: true, version: 'fixture' }],
-      locations: [{ id: sampleId, name: 'Nave 1', code: null, active: true, version: 'fixture' }],
+      areas: [
+        {
+          id: sampleId,
+          name: 'Ingeniería',
+          code: null,
+          active: true,
+          version: 'fixture',
+        },
+      ],
+      locations: [
+        {
+          id: sampleId,
+          name: 'Nave 1',
+          code: null,
+          active: true,
+          version: 'fixture',
+        },
+      ],
     },
     states: [{ id: entityId('1'), code: 'OPERATIVO', name: 'Operativo' }],
     responsibles: [{ id: sampleId, name: 'Usuario de prueba', area: 'Ingeniería' }],
@@ -234,37 +252,32 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     responsibleId: first.id,
     responsibleName: null,
   });
-  assert.deepEqual(responsibleDestination('', [first]), { responsibleId: null, responsibleName: null });
+  assert.deepEqual(responsibleDestination('', [first]), {
+    responsibleId: null,
+    responsibleName: null,
+  });
   assert.throws(() => responsibleDestination('José Pérez', [first, other]), /varios responsables/);
   assert.deepEqual(responsibleDestination(responsibleLabel(other), [first, other]), {
     responsibleId: other.id,
     responsibleName: null,
   });
   assert.deepEqual(
-    responsibleDestination('José Pérez', [first, other], { id: first.id, name: 'José Pérez' }),
+    responsibleDestination('José Pérez', [first, other], {
+      id: first.id,
+      name: 'José Pérez',
+    }),
     { responsibleId: first.id, responsibleName: null },
   );
   assert.throws(() => responsibleDestination('a'.repeat(181), []), /180/);
 });
-test('PDF: documentos válidos, paginación de fichas, precios exactos e integridad de la plantilla', async () => {
+test('PDF: hoja de resguardo válida, precios exactos e integridad de la plantilla', async () => {
   const fonts = {
     regular: new Uint8Array(readFileSync('client/public/fonts/LiberationSans-Regular.ttf')),
     bold: new Uint8Array(readFileSync('client/public/fonts/LiberationSans-Bold.ttf')),
   };
-  const logo = new Uint8Array(readFileSync('client/public/grammer-logo.png'));
   assert.equal(documentAmount('9999999999.99'), '9,999,999,999.99');
   assert.equal(documentAmount('6999.00'), '6,999');
   assert.throws(() => documentAmount('1e3'));
-  const short = await PDFDocument.load(await renderEquipmentPdf(sampleRecord, fonts, logo));
-  assert.equal(short.getPageCount(), 1);
-  const long = await PDFDocument.load(
-    await renderEquipmentPdf(
-      { ...sampleRecord, notes: 'Observación extensa con acentos y números 0123456789.\n'.repeat(150) },
-      fonts,
-      logo,
-    ),
-  );
-  assert(long.getPageCount() > 1);
   const source = await PDFDocument.create();
   const page = source.addPage([612, 792]);
   page.drawText('Fixed template', {
@@ -298,7 +311,13 @@ test('PDF: documentos válidos, paginación de fichas, precios exactos e integri
           { text: '', bold: true, underline: true, amount: true },
         ],
       },
-      model: { x: 184.91, baseline: 437.89, width: 357, size: 9.931, lineHeight: 12.41 },
+      model: {
+        x: 184.91,
+        baseline: 437.89,
+        width: 357,
+        size: 9.931,
+        lineHeight: 12.41,
+      },
       observation: { x: 300, baseline: 525, size: 12.059 },
     },
   };
@@ -307,6 +326,8 @@ test('PDF: documentos válidos, paginación de fichas, precios exactos e integri
     date: '2026-11-05',
     model: 'Modelo de prueba',
     amount: '6999.50',
+    currency: 'MXN' as const,
+    equipment: null,
     templateHash: template.templateHash,
   };
   const custody = await PDFDocument.load(await renderCustodyPdf(template, snapshot, fonts));
@@ -315,6 +336,168 @@ test('PDF: documentos válidos, paginación de fichas, precios exactos e integri
     () => renderCustodyPdf(template, { ...snapshot, templateHash: 'b'.repeat(64) }, fonts),
     /plantilla/,
   );
+});
+test('Precios y resguardos: moneda explícita y datos del equipo para cómputo', () => {
+  const session: Session = {
+    user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
+  const html = renderToStaticMarkup(
+    <CustodyDialog
+      record={sampleRecord}
+      models={[]}
+      session={session}
+      onClose={() => {}}
+      onExpired={() => {}}
+    />,
+  );
+  assert(html.includes('Precio (USD)') && html.includes('Usuario de prueba') && html.includes('000ABC123'));
+  assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
+  assert(!html.includes('incluidos el destinatario, IMEI'));
+  const price = parsePrice({
+    id: '1',
+    modelId: '1',
+    model: 'Modelo',
+    brand: 'Marca',
+    type: 'PC',
+    label: 'Reposición',
+    amount: '1645.28',
+    currency: 'USD',
+    active: true,
+    version: 'fixture',
+  });
+  assert.equal(price.currency, 'USD');
+  assert(peso(price.amount, price.currency).endsWith(' USD'));
+  assert.throws(() => parsePrice({ ...price, currency: 'EUR' }));
+  const snapshot = {
+    id: '1',
+    date: '2026-11-05',
+    model: 'Modelo',
+    amount: '1645.28',
+    currency: 'USD',
+    templateHash: 'a'.repeat(64),
+    equipment: {
+      type: 'PC',
+      recipient: 'Prueba',
+      serial: 'S1',
+      hostname: 'PC1',
+      specifications: '',
+      condition: 'Operativo',
+      accessories: '',
+      accessoryCount: '',
+    },
+  };
+  assert.equal(parseCustodySnapshot(snapshot).equipment?.hostname, 'PC1');
+  assert.throws(() => parseCustodySnapshot({ ...snapshot, currency: 'MXN' }));
+});
+test('PDF cómputo: conserva datos completos y continúa las firmas cuando crece la tabla', async () => {
+  const fonts = Object.fromEntries(
+    ['Sans-Regular', 'Sans-Bold', 'Serif-Regular', 'Serif-Bold'].map((name, index) => [
+      ['regular', 'bold', 'serif', 'serifBold'][index],
+      new Uint8Array(readFileSync('client/public/fonts/Liberation' + name + '.ttf')),
+    ]),
+  ) as {
+    regular: Uint8Array;
+    bold: Uint8Array;
+    serif: Uint8Array;
+    serifBold: Uint8Array;
+  };
+  const source = await PDFDocument.create();
+  const page = source.addPage([612.18, 792]);
+  page.drawText('Formato sintético de prueba', {
+    x: 80,
+    y: 700,
+    font: await source.embedFont(StandardFonts.Helvetica),
+    size: 12,
+  });
+  const layout: ComputerPdfLayout = {
+    kind: 'computer',
+    pageWidth: 612.18,
+    pageHeight: 792,
+    date: { right: 500.3, baseline: 138.75, size: 10.995 },
+    intro: {
+      x: 85.17,
+      baseline: 166.42,
+      width: 441.83,
+      size: 12.059,
+      lineHeight: 13.84,
+      originalLines: 3,
+      prefix: 'Entrega de equipo de',
+      suffix: '. Uso exclusivo del trabajo.',
+    },
+    paragraph: {
+      x: 85.17,
+      baseline: 207.58,
+      width: 441.83,
+      size: 12.059,
+      lineHeight: 13.838,
+      originalLines: 9,
+      runs: [{ text: '', amount: true, bold: true, underline: true }],
+    },
+    introSplit: 196.7,
+    priceSplit: 321.1,
+    tableHeaderBottom: 460.95,
+    rowBottom: 565.27,
+    accessoryBottom: 578.39,
+    footerSplit: 754,
+    model: {
+      x: 144.45,
+      baseline: 470.52,
+      width: 159.6,
+      size: 9.931,
+      lineHeight: 11.7,
+    },
+    borders: [79.85, 139.12, 310.17, 368.37, 517.44],
+    signature: {
+      x: 427.37,
+      baseline: 645.12,
+      size: 12.059,
+      width: 184,
+      lineHeight: 13.84,
+      notesTop: 674.9,
+      notesBottom: 731,
+    },
+  };
+  const template = {
+    templateHash: 'a'.repeat(64),
+    pdf: await source.save(),
+    layout,
+  };
+  const snapshot: CustodySnapshot = {
+    id: sampleId,
+    date: '2026-11-05',
+    amount: '1499.50',
+    model: 'Modelo de prueba',
+    currency: 'USD',
+    templateHash: template.templateHash,
+    equipment: {
+      type: 'LAPTOP',
+      recipient: 'Persona de prueba',
+      serial: 'SERIE-01',
+      hostname: 'PC-01',
+      specifications: '',
+      condition: 'Operativo',
+      accessories: '',
+      accessoryCount: '',
+    },
+  };
+  assert.equal((await PDFDocument.load(await renderCustodyPdf(template, snapshot, fonts))).getPageCount(), 1);
+  const expanded = {
+    ...snapshot,
+    model:
+      'Modelo corporativo con descripción extensa del equipo seleccionado para probar el ajuste de filas',
+    equipment: {
+      ...snapshot.equipment!,
+      specifications:
+        'Especificaciones registradas del equipo para comprobar que la información completa se conserva. '.repeat(
+          3,
+        ),
+      accessories: 'Monitor externo, teclado y ratón de prueba con adaptador original registrado',
+      accessoryCount: '4',
+    },
+  };
+  assert.equal((await PDFDocument.load(await renderCustodyPdf(template, expanded, fonts))).getPageCount(), 2);
+  await assert.rejects(() => renderCustodyPdf(template, { ...snapshot, currency: 'MXN' }, fonts), /USD/);
 });
 test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala los campos fijos', () => {
   const session: Session = {
@@ -359,7 +542,10 @@ test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los ID
     responsibles: [],
     parents: [],
   };
-  const session: Session = { user: { id, nombre_usuario: 'Prueba', roles: ['ADMIN'] }, csrfToken: 'fixture' };
+  const session: Session = {
+    user: { id, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
   for (const type of types) {
     const html = renderToStaticMarkup(
       <EquipmentEditor

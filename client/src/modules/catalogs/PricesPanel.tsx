@@ -5,7 +5,7 @@ import { api, ApiError } from '../../shared/api';
 import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
 import { parsePrices, peso } from '../../shared/custody';
-import type { ModelPrice } from '../../shared/custody';
+import type { Currency, ModelPrice } from '../../shared/custody';
 import { errorMessage } from '../../shared/types';
 import type { CatalogModel, Session } from '../../shared/types';
 
@@ -27,7 +27,9 @@ export function PricesPanel({
   const search = query.trim().toLocaleLowerCase('es');
   const rows =
     prices.data?.filter((p) =>
-      (p.model + ' ' + p.brand + ' ' + p.label + ' ' + p.amount).toLocaleLowerCase('es').includes(search),
+      (p.model + ' ' + p.brand + ' ' + p.label + ' ' + p.amount + ' ' + p.currency)
+        .toLocaleLowerCase('es')
+        .includes(search),
     ) ?? [];
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 20)));
   return (
@@ -84,7 +86,7 @@ export function PricesPanel({
                 <th>Modelo</th>
                 <th>Marca</th>
                 <th>Etiqueta</th>
-                <th>Precio MXN</th>
+                <th>Precio</th>
                 <th>Estado</th>
                 {writer && <th>Acciones</th>}
               </tr>
@@ -105,7 +107,7 @@ export function PricesPanel({
                     <td>{p.model}</td>
                     <td>{p.brand}</td>
                     <td>{p.label}</td>
-                    <td>{peso(p.amount)}</td>
+                    <td>{peso(p.amount, p.currency)}</td>
                     <td>
                       <span className={'status-pill ' + (p.active ? 'active' : 'inactive')}>
                         {p.active ? 'Activo' : 'Inactivo'}
@@ -175,6 +177,7 @@ function PriceEditor({
   const [modelId, setModelId] = useState<string>(price?.modelId ?? '');
   const [label, setLabel] = useState(price?.label ?? '');
   const [amount, setAmount] = useState(price?.amount ?? '');
+  const [currency, setCurrency] = useState<Currency>(price?.currency ?? 'MXN');
   const [active, setActive] = useState(price?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -188,8 +191,14 @@ function PriceEditor({
         method: price ? 'PATCH' : 'POST',
         csrf: session.csrfToken,
         body: price
-          ? { label: label.trim(), amount, active, version: price.version }
-          : { modelId, label: label.trim(), amount },
+          ? {
+              label: label.trim(),
+              amount,
+              currency,
+              active,
+              version: price.version,
+            }
+          : { modelId, label: label.trim(), amount, currency },
       });
       onSaved();
     } catch (failure: unknown) {
@@ -202,7 +211,7 @@ function PriceEditor({
   return (
     <RecordDialog
       title={price ? 'Editar precio' : 'Agregar precio'}
-      subtitle="Catálogo de precios en pesos mexicanos"
+      subtitle="Precios por modelo y moneda"
       busy={busy}
       onClose={onClose}
     >
@@ -214,7 +223,10 @@ function PriceEditor({
               className="form-input"
               id="price-model"
               value={modelId}
-              onChange={(e) => setModelId(e.target.value)}
+              onChange={(e) => {
+                setModelId(e.target.value);
+                setCurrency(models.find((m) => m.id === e.target.value)?.type === 'TELEFONO' ? 'MXN' : 'USD');
+              }}
               required
               disabled={price !== null}
             >
@@ -241,7 +253,22 @@ function PriceEditor({
             />
           </div>
           <div className="field">
-            <label htmlFor="price-amount">Precio (MXN)</label>
+            <label htmlFor="price-currency">Moneda</label>
+            <select
+              id="price-currency"
+              className="form-input"
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value === 'USD' ? 'USD' : 'MXN')}
+            >
+              <option value="MXN">MXN · Pesos mexicanos</option>
+              <option value="USD">USD · Dólares estadounidenses</option>
+            </select>
+            <p className="field-hint">
+              Teléfonos usan MXN y el formato de cómputo usa USD. No se convierten importes.
+            </p>
+          </div>
+          <div className="field">
+            <label htmlFor="price-amount">{'Precio (' + currency + ')'}</label>
             <input
               className="form-input"
               id="price-amount"

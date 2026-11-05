@@ -1,0 +1,7 @@
+{
+  "version": "custody-pdf-v1",
+  "sourceWordSha256": "961c979fe1ca186bac1f64a2e3e3c88f9e9f41f08d54546aa9082b9a9ee2426a",
+  "referencePdfSha256": "681608fd2c66b43333493125786ef9de199c9a53c0606299c3b2e10084213b73",
+  "pdfSha256": "d962722b9f11e98720bcfab09fe12cd40f96a7827107fe3713a28b922382a542",
+  "layoutSha256": "c74ed3d28a98b9bce56265dd8bc23a0dfeefecdc0c7ea0b4262def832ae202da"
+}

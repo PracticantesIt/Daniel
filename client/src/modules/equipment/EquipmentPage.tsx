@@ -1,17 +1,6 @@
 import { useEffect, useState } from 'react';
-import {
-  Download,
-  Eye,
-  History,
-  Plus,
-  Printer,
-  FileDown,
-  RefreshCw,
-  Search,
-  Pencil,
-  Archive,
-} from 'lucide-react';
-import { api, ApiError } from '../../shared/api';
+import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive } from 'lucide-react';
+import { api } from '../../shared/api';
 import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
@@ -23,7 +12,6 @@ import {
 } from '../../shared/records';
 import type { EquipmentRecord } from '../../shared/records';
 import type { CatalogModel, DeviceType, Session } from '../../shared/types';
-import { errorMessage } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
@@ -41,14 +29,14 @@ export function EquipmentPage({
   const [draft, setDraft] = useState('');
   const [stateId, setStateId] = useState('all');
   const [page, setPage] = useState(1);
-  const [editor, setEditor] = useState<{ record: EquipmentRecord | null } | null>(null);
+  const [editor, setEditor] = useState<{
+    record: EquipmentRecord | null;
+  } | null>(null);
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
-  const [pdfBusy, setPdfBusy] = useState(false);
-  const [pdfError, setPdfError] = useState('');
   const list = useResource(
     '/equipment?' + new URLSearchParams({ type, q: query, stateId, page: String(page) }),
     parseEquipmentPage,
@@ -61,24 +49,10 @@ export function EquipmentPage({
     if (writer) setEditor({ record });
     else setView(record);
   }
-  async function openPdf(record: EquipmentRecord) {
-    if (pdfBusy) return;
-    setPdfError('');
-    if (record.type === 'TELEFONO' && writer) {
-      setView(null);
-      setCustody(record);
-      return;
-    }
-    setPdfBusy(true);
-    try {
-      const { downloadEquipmentPdf } = await import('../../shared/pdf');
-      await downloadEquipmentPdf(record);
-    } catch (failure: unknown) {
-      if (failure instanceof ApiError && failure.status === 401) onExpired();
-      else setPdfError(errorMessage(failure));
-    } finally {
-      setPdfBusy(false);
-    }
+  function openPdf(record: EquipmentRecord) {
+    if (!writer) return;
+    setView(null);
+    setCustody(record);
   }
   useEffect(() => {
     if (list.data && !list.loading && page > Math.max(1, Math.ceil(list.data.total / list.data.pageSize)))
@@ -132,21 +106,11 @@ export function EquipmentPage({
         <div className="message success" role="status">
           {notice}
           {lastSaved?.type === type && (
-            <button
-              type="button"
-              className="text-button"
-              disabled={pdfBusy}
-              onClick={() => void openPdf(lastSaved)}
-            >
+            <button type="button" className="text-button" onClick={() => void openPdf(lastSaved)}>
               <FileDown size={15} />
-              Generar PDF del equipo {lastSaved.id}
+              Hoja de resguardo del equipo {lastSaved.id}
             </button>
           )}
-        </div>
-      )}
-      {pdfError && (
-        <div className="message error" role="alert">
-          {pdfError}
         </div>
       )}
       {options.error && (
@@ -242,7 +206,7 @@ export function EquipmentPage({
               <button
                 className="icon-button"
                 aria-label={'Ver equipo ' + record.id}
-                title="Ver ficha"
+                title="Ver equipo"
                 onClick={() => setView(record)}
               >
                 <Eye size={15} />
@@ -250,13 +214,13 @@ export function EquipmentPage({
               {writer && (
                 <>
                   <button
-                    className="icon-button"
-                    aria-label={'Generar PDF del equipo ' + record.id}
-                    title="Generar PDF"
-                    disabled={pdfBusy}
+                    className="edit-button"
+                    aria-label={'Precio y resguardo del equipo ' + record.id}
+                    title="Elegir precio y generar la hoja de resguardo"
                     onClick={() => void openPdf(record)}
                   >
                     <FileDown size={15} />
+                    Resguardo
                   </button>
                   <button
                     className="icon-button"
@@ -396,10 +360,6 @@ export function EquipmentPage({
                 <History size={16} />
                 Ver histórico
               </a>
-              <button className="secondary-button" onClick={() => window.print()}>
-                <Printer size={16} />
-                Imprimir ficha
-              </button>
               {writer && (
                 <button
                   className="secondary-button"
@@ -408,7 +368,7 @@ export function EquipmentPage({
                   }}
                 >
                   <FileDown size={16} />
-                  Generar PDF
+                  Hoja de resguardo
                 </button>
               )}
               {writer && (

@@ -52,4 +52,20 @@ try {
         try{$template->payload();throw new RuntimeException('alteración no detectada');}catch(RuntimeException$e){check($e->getMessage()==='CUSTODY_PDF_TEMPLATE_INTEGRITY','integridad');}
     });
 }finally{removeCustodyFixture($fixture);}
-echo "6 escenarios de documentos y seguridad aprobados.\n";
+scenario('Resguardo de cómputo: moneda USD, datos seleccionados y campos desconocidos vacíos',function(){
+    $f=custodyFixture('computo');try{
+        check($f['template']->currency()===Inventory\Currency::USD,'moneda del formato');
+        check((new Inventory\Money('1645.28'))->documentText(Inventory\Currency::USD)==='1645.28','USD sin conversión');
+        $equipment=new Inventory\CustodyEquipment('PC','Persona seleccionada','SERIE-REAL','PC-REAL','','Operativo','','');
+        $result=$f['template']->render(new Inventory\CustodyFields('2026-11-05',new Inventory\Money('123.45'),'Modelo seleccionado',$equipment));
+        file_put_contents($f['dir'].'/result.docx',$result);$z=new ZipArchive();$z->open($f['dir'].'/result.docx');$xml=$z->getFromName('word/document.xml');$z->close();
+        foreach(['Persona seleccionada','SERIE-REAL','PC-REAL','123.45','Modelo seleccionado','escritorio']as$text)check(str_contains($xml,$text),'dato de equipo: '.$text);
+        check(substr_count($xml,'Persona seleccionada')===2&&substr_count($xml,'123.45')===2,'ambas ubicaciones');
+        check(!str_contains($xml,'Original sintético'),'sin datos de ejemplo');
+        $z=new ZipArchive();$z->open($f['source']);$original=$z->getFromName('word/document.xml');$z->close();
+        $allowed=[];foreach(array_merge($f['data']['slots'],$f['data']['dataSlots'])as$slots)foreach($slots as$s)$allowed[$s['index']]=true;
+        $normalize=static function($xml)use($allowed){$index=0;return preg_replace_callback('/(<w:t(?:\s[^>]*)?>)(.*?)(<\/w:t>)/s',static function($m)use(&$index,$allowed){return$m[1].(isset($allowed[$index++])?'[VARIABLE]':$m[2]).$m[3];},$xml);};
+        check($normalize($original)===$normalize($xml),'XML fijo idéntico');
+    }finally{removeCustodyFixture($f);}
+});
+echo "7 escenarios de documentos y seguridad aprobados.\n";

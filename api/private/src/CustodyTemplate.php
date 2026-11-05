@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__.'/CustodyEquipment.php';
 
 final class Money
 {
@@ -10,14 +11,15 @@ final class Money
     public function __construct(mixed $value)
     {
         if (!is_string($value) || !preg_match('/^(0|[1-9][0-9]{0,9})(?:\.([0-9]{1,2}))?$/D', $value, $match)) {
-            throw new HttpFailure(400, 'Introduce un precio en MXN, sin comas y con un máximo de dos decimales.');
+            throw new HttpFailure(400, 'Introduce un precio sin comas y con un máximo de dos decimales.');
         }
         $fraction = str_pad($match[2] ?? '', 2, '0');
         $this->value = $match[1] . '.' . $fraction;
         $this->cents = (int)$match[1] * 100 + (int)$fraction;
     }
-    public function documentText(): string
+    public function documentText(Currency $currency=Currency::MXN): string
     {
+        if ($currency===Currency::USD) { return $this->value; }
         [$whole, $fraction] = explode('.', $this->value);
         $grouped = preg_replace('/\B(?=(?:[0-9]{3})+(?![0-9]))/', ',', $whole);
         return $grouped . ($fraction === '00' ? '' : '.' . $fraction);
@@ -25,7 +27,7 @@ final class Money
 }
 final class CustodyFields
 {
-    public function __construct(public readonly string $date, public readonly Money $amount, public readonly string $model) {}
+    public function __construct(public readonly string $date, public readonly Money $amount, public readonly string $model, public readonly ?CustodyEquipment $equipment=null) {}
     public static function parse(array $body): self
     {
         $date = $body['date'] ?? null;
@@ -43,11 +45,18 @@ final class CustodyTemplate
 {
     public function __construct(private ?string $source = null, private ?string $manifestPath = null) {}
     public function sourceHash(): string { return $this->manifest()['sourceSha256']; }
+    public function currency(): Currency { return Currency::parse($this->manifest()['defaults']['currency']??'MXN'); }
+    public function isComputer(): bool { return ($this->manifest()['version']??'')==='resguardo-computo-v1'; }
+    public function forEquipmentType(string $type): self
+    {
+        if($this->source!==null||$this->manifestPath!==null||$type==='TELEFONO')return$this;
+        return new self(dirname(__DIR__).'/templates/resguardo-computo.docx',dirname(__DIR__).'/templates/resguardo-computo.json');
+    }
     private function manifest(): array
     {
         $path = $this->manifestPath ?? dirname(__DIR__) . '/templates/resguardo-celular.json';
         $manifest = json_decode((string)file_get_contents($path), true, 32, JSON_THROW_ON_ERROR);
-        if (!is_array($manifest) || ($manifest['version'] ?? '') !== 'resguardo-celular-v1') { throw new \RuntimeException('CUSTODY_MANIFEST'); }
+        if (!is_array($manifest) || !in_array($manifest['version']??'',['resguardo-celular-v1','resguardo-computo-v1'],true)) { throw new \RuntimeException('CUSTODY_MANIFEST'); }
         return $manifest;
     }
     public function render(CustodyFields $fields): string
@@ -71,19 +80,24 @@ final class CustodyTemplate
             if (count($matches[1]) !== $manifest['textNodeCount']) { throw new \RuntimeException('CUSTODY_NODES'); }
             $months = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
             [$year, $month, $day] = explode('-', $fields->date);
-            $amount = $fields->amount->documentText();
+            $amount = $fields->amount->documentText($this->currency());
             $modelSlots = $manifest['slots']['model'];
             $models = $fields->model === $manifest['defaults']['model'] ? array_column($modelSlots, 'expected') : array_merge([$fields->model], array_fill(0, count($modelSlots)-1, ''));
+            $paddingCount=count($manifest['slots']['datePadding']);$defaultMonth=substr($manifest['defaults']['date'],5,2);
+            $padding=$paddingCount>1&&$month===$defaultMonth?array_column($manifest['slots']['datePadding'],'expected'):array_merge(array_fill(0,$paddingCount-1,''),[str_repeat(' ',$manifest['monthPadding'][(int)$month-1])]);
             // The original uses spaces to position the date. Longer months need fewer
             // of those spaces to keep the full date on its original single line.
-            $values = ['datePadding'=>[str_repeat(' ', $manifest['monthPadding'][(int)$month-1])], 'day'=>[$day], 'month'=>[$months[(int)$month-1]], 'yearPrefix'=>[' DEL '.substr($year,0,3)], 'yearTail'=>[substr($year,3)],
-                'amountLead'=>[substr($amount,0,1)], 'amountTail'=>[substr($amount,1)], 'amountObservation'=>[$amount],
+            $values = ['datePadding'=>$padding, 'day'=>[$day], 'month'=>[$months[(int)$month-1]], 'yearPrefix'=>[($manifest['yearPrefix']??' DEL ').substr($year,0,3)], 'yearTail'=>[substr($year,3)],
+                'amountLead'=>[substr($amount,0,1)], 'amountTail'=>[substr($amount,1)], 'amountMain'=>[$amount.' '], 'amountObservation'=>[$amount.(!empty($manifest['amountTrailingSpace'])?' ':'')],
                 'amountSuffix'=>[str_ends_with($fields->amount->value,'.00') ? '.-' : ''], 'model'=>$models];
+            $slots=$manifest['slots'];
+            if($fields->equipment!==null&&isset($manifest['dataSlots'])){$slots=array_merge($slots,$manifest['dataSlots']);$values=array_merge($values,$fields->equipment->values($manifest));}
             $edits = [];
-            foreach ($manifest['slots'] as $key=>$slots) {
-                foreach ($slots as $position=>$slot) {
+            foreach ($slots as $key=>$entries) {
+                foreach ($entries as $position=>$slot) {
                     [$text,$offset] = $matches[1][$slot['index']];
-                    if (html_entity_decode($text, ENT_XML1|ENT_QUOTES, 'UTF-8') !== $slot['expected']) { throw new \RuntimeException('CUSTODY_SLOT'); }
+                    $decoded=html_entity_decode($text, ENT_XML1|ENT_QUOTES, 'UTF-8');
+                    if(isset($slot['expectedSha256'])?!hash_equals($slot['expectedSha256'],hash('sha256',$decoded)):$decoded!==$slot['expected']) { throw new \RuntimeException('CUSTODY_SLOT'); }
                     $replacement = htmlspecialchars($values[$key][$position], ENT_XML1|ENT_QUOTES, 'UTF-8');
                     if ($replacement !== $text) { $edits[$offset] = [strlen($text),$replacement]; }
                 }

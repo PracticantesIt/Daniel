@@ -44,7 +44,6 @@ try{
         $other=$pdo->query("SELECT e.id,e.actualizado_en FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='LAPTOP' LIMIT 1")->fetch();
         $otherPrice=custodyJson(custodyApi('POST','/prices',['modelId'=>(string)$pdo->query('SELECT modelo_id FROM equipos WHERE id='.(int)$other['id'])->fetchColumn(),'label'=>'Precio de modelo ajeno','amount'=>'6999.50']),201);
         try{$repo->generateCustody($actor,$equipment,array_replace($body,['priceId'=>$otherPrice['id']]),$fixture['template'],'fixture');throw new RuntimeException('modelo ajeno aceptado');}catch(Inventory\HttpFailure $e){check($e->status===409,'modelo ajeno');}
-        try{$repo->generateCustody($actor,new Inventory\EntityId((string)$other['id']),array_replace($body,['version'=>$other['actualizado_en']]),$fixture['template'],'fixture');throw new RuntimeException('tipo aceptado');}catch(Inventory\HttpFailure $e){check($e->status===400,'plantilla exclusiva de teléfonos');}
     });
     scenario('MariaDB resguardos: precio manual reutilizable y rollback de precio/documento si falla auditoría',function()use($repo,$actor,$equipment,$body,$fixture,$pdo){
         $request=array_replace($body,['amount'=>'1234.56','savePrice'=>true,'priceLabel'=>'Manual de prueba']);
@@ -55,5 +54,28 @@ try{
         try{try{$repo->generateCustody($actor,$equipment,array_replace($request,['priceLabel'=>'Rollback de prueba']),$fixture['template'],'fixture');throw new RuntimeException('sin rollback');}catch(PDOException){foreach($counts as$t=>$n)check((int)$pdo->query('SELECT COUNT(*) FROM '.$t)->fetchColumn()===$n,'rollback '.$t);}}
         finally{$pdo->exec('DROP TRIGGER custody_audit_failure');}
     });
+    scenario('MariaDB cómputo: precios por moneda, datos inmutables y compatibilidad con documentos anteriores',function()use($repo,$actor,$pdo){
+        $f=custodyFixture('computo');try{
+            $row=$pdo->query("SELECT e.id,e.modelo_id FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='LAPTOP' LIMIT 1")->fetch();
+            $id=new Inventory\EntityId((string)$row['id']);
+            $pdo->prepare('UPDATE equipos SET nombre_equipo=?,descripcion=? WHERE id=?')->execute(['PC-SNAPSHOT','Especificaciones registradas',$id->value]);
+            $record=$repo->equipment($id);$data=$record->jsonSerialize();
+            $input=['modelId'=>(string)$row['modelo_id'],'label'=>'Precio por moneda','amount'=>'1645.28','currency'=>'USD'];
+            $usd=custodyJson(custodyApi('POST','/prices',$input),201);check($usd['currency']==='USD','USD guardado');
+            $mxn=custodyJson(custodyApi('POST','/prices',array_replace($input,['currency'=>'MXN'])),201);check($mxn['id']!==$usd['id'],'misma cifra con moneda distinta');
+            check(custodyApi('POST','/prices',array_replace($input,['currency'=>'EUR']))['status']===400,'moneda desconocida');
+            $request=['date'=>'2026-11-05','amount'=>'1645.28','model'=>$data['model'],'priceId'=>$usd['id'],'savePrice'=>false,'priceLabel'=>null,'version'=>$record->version()];
+            try{$repo->generateCustody($actor,$id,array_replace($request,['priceId'=>$mxn['id']]),$f['template'],'fixture');throw new RuntimeException('mezcla aceptada');}catch(Inventory\HttpFailure$e){check($e->status===409,'no mezclar MXN y USD');}
+            $generated=$repo->generateCustody($actor,$id,$request,$f['template'],'fixture');$doc=new Inventory\EntityId($generated->documentId);
+            $snapshot=$repo->custodySnapshot($doc);check($snapshot['currency']==='USD'&&$snapshot['amount']==='1645.28','sin conversión');
+            check($snapshot['equipment']['hostname']==='PC-SNAPSHOT'&&$snapshot['equipment']['specifications']==='Especificaciones registradas','datos seleccionados');
+            check($snapshot['equipment']['recipient']===($data['responsible']??''),'responsable real');
+            $pdo->prepare('UPDATE equipos SET nombre_equipo=?,descripcion=? WHERE id=?')->execute(['PC-CAMBIADO','Datos modificados después',$id->value]);
+            check($repo->custodySnapshot($doc)===$snapshot&&$repo->custodyDownload($doc)->bytes===$generated->bytes,'equipo editado conserva Word y PDF');
+            $legacy=$pdo->query("SELECT id FROM resguardos WHERE moneda='MXN' LIMIT 1")->fetchColumn();
+            $pdo->prepare('UPDATE resguardos SET precio_monto=NULL WHERE id=?')->execute([$legacy]);
+            $old=$repo->custodySnapshot(new Inventory\EntityId((string)$legacy));check($old['currency']==='MXN'&&$old['amount']!=='','lectura de importe histórico');
+        }finally{removeCustodyFixture($f);}
+    });
 }finally{removeCustodyFixture($fixture);}
-echo "4 escenarios de precios y resguardos con MariaDB aprobados.\n";
+echo "5 escenarios de precios y resguardos con MariaDB aprobados.\n";

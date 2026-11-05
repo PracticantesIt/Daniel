@@ -1,13 +1,14 @@
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { CustodyPdfTemplate, CustodySnapshot, PdfRun } from './pdfTypes';
-import type { EquipmentRecord } from './records';
 export interface PdfFonts {
   regular: Uint8Array;
   bold: Uint8Array;
+  serif?: Uint8Array;
+  serifBold?: Uint8Array;
 }
-interface Token {
+export interface Token {
   text: string;
   bold: boolean;
   underline: boolean;
@@ -19,7 +20,13 @@ export function documentAmount(amount: string): string {
   const [whole = '0', fraction = '00'] = amount.split('.');
   return whole.replace(/\B(?=(?:[0-9]{3})+(?![0-9]))/g, ',') + (fraction === '00' ? '' : '.' + fraction);
 }
-function richLines(runs: PdfRun[], normal: PDFFont, bold: PDFFont, size: number, width: number): Token[][] {
+export function richLines(
+  runs: PdfRun[],
+  normal: PDFFont,
+  bold: PDFFont,
+  size: number,
+  width: number,
+): Token[][] {
   let line: Token[] = [];
   const lines: Token[][] = [line];
   let used = 0;
@@ -54,7 +61,13 @@ function richLines(runs: PdfRun[], normal: PDFFont, bold: PDFFont, size: number,
           used = 0;
         }
         if (space && line.length === 0) continue;
-        line.push({ text, bold: run.bold, underline: run.underline, width: measured, space });
+        line.push({
+          text,
+          bold: run.bold,
+          underline: run.underline,
+          width: measured,
+          space,
+        });
         used += measured;
       }
     }
@@ -71,6 +84,12 @@ export async function renderCustodyPdf(
     throw new Error(
       'La plantilla del resguardo cambió. Descarga su copia Word para conservar el documento original.',
     );
+  if (template.layout.kind === 'computer') {
+    const { renderComputerCustodyPdf } = await import('./pdfComputer');
+    return renderComputerCustodyPdf(template.pdf, template.layout, snapshot, fonts);
+  }
+  if (snapshot.currency !== 'MXN' || snapshot.equipment !== null)
+    throw new Error('La moneda o el equipo no corresponden al formato de teléfono.');
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const normal = await doc.embedFont(fonts.regular, { subset: true }),
@@ -81,7 +100,10 @@ export async function renderCustodyPdf(
     page = doc.addPage([l.pageWidth, l.pageHeight]);
   const amount = documentAmount(snapshot.amount);
   const paragraph = richLines(
-    l.paragraph.runs.map((run) => ({ ...run, text: run.amount ? '$' + amount : run.text })),
+    l.paragraph.runs.map((run) => ({
+      ...run,
+      text: run.amount ? '$' + amount : run.text,
+    })),
     normal,
     bold,
     l.paragraph.size,
@@ -181,8 +203,14 @@ export async function renderCustodyPdf(
       thickness: 0.355,
     });
   page.drawLine({
-    start: { x: Math.min(...l.borders), y: l.pageHeight - l.tableTop - priceDelta },
-    end: { x: Math.max(...l.borders), y: l.pageHeight - l.tableTop - priceDelta },
+    start: {
+      x: Math.min(...l.borders),
+      y: l.pageHeight - l.tableTop - priceDelta,
+    },
+    end: {
+      x: Math.max(...l.borders),
+      y: l.pageHeight - l.tableTop - priceDelta,
+    },
     thickness: 0.355,
   });
   page.drawText('$' + amount + (snapshot.amount.endsWith('.00') ? '.-' : ''), {
@@ -194,103 +222,6 @@ export async function renderCustodyPdf(
   doc.setTitle('Resguardo de teléfono celular');
   doc.setAuthor('GRAMMER');
   doc.setSubject('Resguardo ' + snapshot.id);
-  doc.setLanguage('es-MX');
-  return doc.save();
-}
-
-export async function renderEquipmentPdf(
-  record: EquipmentRecord,
-  fonts: PdfFonts,
-  logo: Uint8Array,
-): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
-  const normal = await doc.embedFont(fonts.regular, { subset: true }),
-    bold = await doc.embedFont(fonts.bold, { subset: true }),
-    brand = await doc.embedPng(logo);
-  const blue = rgb(0.02, 0.31, 0.52),
-    ink = rgb(0.16, 0.23, 0.29),
-    muted = rgb(0.4, 0.48, 0.56),
-    line = rgb(0.82, 0.88, 0.93),
-    light = rgb(0.95, 0.98, 1);
-  let page = doc.addPage([612, 792]),
-    cursor = 0,
-    index = 0;
-  const typeLabels = { LAPTOP: 'Laptop', PC: 'PC', TELEFONO: 'Teléfono', OTRO: 'Otro dispositivo' };
-  function header() {
-    page.drawImage(brand, { x: 48, y: 692, width: 106, height: (106 * brand.height) / brand.width });
-    page.drawText('Ficha de inventario', { x: 192, y: 738, font: bold, size: 19, color: blue });
-    page.drawText('Id ' + record.id, { x: 192, y: 712, font: bold, size: 14, color: ink });
-    page.drawText(typeLabels[record.type], { x: 192, y: 694, font: normal, size: 10, color: muted });
-    page.drawLine({ start: { x: 48, y: 676 }, end: { x: 564, y: 676 }, color: blue, thickness: 1 });
-    cursor = 655;
-    page.drawText('GRAMMER · Inventario IT', { x: 48, y: 29, font: normal, size: 8, color: muted });
-    page.drawText('Página ' + doc.getPageCount(), { x: 515, y: 29, font: normal, size: 8, color: muted });
-  }
-  header();
-  const fields: [string, string | null][] = [
-    ['Id numérico', record.id],
-    ['Código de inventario', record.code],
-    ['Usuario / responsable', record.responsible],
-    ['Área', record.area],
-    ['Lugar', record.location],
-    ['Nombre del equipo', record.hostname],
-    ['No. de serie', record.serial],
-    ['Modelo', record.model],
-    ['Marca', record.brand],
-    ['Estado', record.stateName],
-    ['IMEI', record.imeis.map((i) => i.value).join(' / ') || null],
-    ['Número telefónico', record.line],
-    ['Equipo principal', record.parentId],
-    ['Equipos vinculados', record.components.map((c) => 'Id ' + c.id + ' · ' + c.model).join('\n') || null],
-    ['Descripción', record.description],
-    ['Observaciones', record.notes],
-  ];
-  for (const [label, value] of fields) {
-    const text = (value ?? '-').replace(/\r\n/g, '\n');
-    const rows = text
-      .split('\n')
-      .flatMap((paragraph) =>
-        paragraph
-          ? richLines([{ text: paragraph, bold: false, underline: false }], normal, bold, 10, 351).map((r) =>
-              r.map((t) => t.text).join(''),
-            )
-          : [''],
-      );
-    while (rows.length) {
-      if (cursor < 91) {
-        page = doc.addPage([612, 792]);
-        header();
-      }
-      const capacity = Math.max(1, Math.floor((cursor - 65 - 16) / 13));
-      const visible = rows.splice(0, capacity);
-      const height = Math.max(29, visible.length * 13 + 16),
-        bottom = cursor - height;
-      page.drawRectangle({
-        x: 48,
-        y: bottom,
-        width: 516,
-        height,
-        color: index % 2 ? rgb(1, 1, 1) : light,
-        borderColor: line,
-        borderWidth: 0.4,
-      });
-      page.drawLine({
-        start: { x: 199, y: bottom },
-        end: { x: 199, y: cursor },
-        color: line,
-        thickness: 0.4,
-      });
-      page.drawText(label, { x: 57, y: cursor - 18, font: bold, size: 9, color: blue });
-      visible.forEach((row, i) => {
-        if (row) page.drawText(row, { x: 207, y: cursor - 18 - i * 13, font: normal, size: 10, color: ink });
-      });
-      cursor = bottom;
-      index++;
-    }
-  }
-  doc.setTitle('Ficha del equipo ' + record.id);
-  doc.setAuthor('GRAMMER');
   doc.setLanguage('es-MX');
   return doc.save();
 }
