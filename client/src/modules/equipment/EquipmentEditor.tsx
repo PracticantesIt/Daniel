@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { Archive, Plus } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { RecordDialog } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
@@ -18,6 +18,7 @@ interface Props {
   onExpired: () => void;
   onSaved: (result: ReturnType<typeof parseEquipmentSaved>) => void;
   onModelAdded: (model: CatalogModel) => void;
+  onRetire?: () => void;
 }
 export function EquipmentEditor({
   record,
@@ -28,6 +29,7 @@ export function EquipmentEditor({
   onExpired,
   onSaved,
   onModelAdded,
+  onRetire,
 }: Props) {
   const [code, setCode] = useState(record?.code ?? '');
   const [serial, setSerial] = useState(record?.serial ?? '');
@@ -107,7 +109,7 @@ export function EquipmentEditor({
     <>
       <RecordDialog
         title={record ? 'Editar equipo' : 'Agregar equipo'}
-        subtitle={record?.code ?? 'Registra una unidad y su destino.'}
+        subtitle={record ? 'Id numérico ' + record.id : 'El Id numérico se genera al guardar.'}
         onClose={onClose}
         busy={busy}
         wide
@@ -116,6 +118,13 @@ export function EquipmentEditor({
           <fieldset disabled={busy}>
             <div className="form-grid">
               <h3 className="form-section-title">Identificación del equipo</h3>
+              {record && (
+                <div className="field form-span">
+                  <label htmlFor="equipment-id">Id numérico</label>
+                  <input className="form-input" id="equipment-id" value={record.id} readOnly />
+                  <p className="field-hint">Identificador único del equipo, asignado automáticamente.</p>
+                </div>
+              )}
               <div className="field">
                 <label htmlFor="equipment-code">
                   Código de inventario <span className="optional-label">(opcional)</span>
@@ -128,6 +137,7 @@ export function EquipmentEditor({
                   maxLength={50}
                   placeholder="Se genera al guardar"
                 />
+                <p className="field-hint">Referencia opcional, independiente del Id numérico.</p>
               </div>
               <div className="field">
                 <label htmlFor="equipment-serial">Número de serie</label>
@@ -261,7 +271,7 @@ export function EquipmentEditor({
                     <option value="">Sin vínculo</option>
                     {options.parents.map((parent) => (
                       <option key={parent.id} value={parent.id}>
-                        {parent.code} · {parent.model}
+                        Id {parent.id} · {parent.model}
                       </option>
                     ))}
                   </select>
@@ -391,11 +401,22 @@ export function EquipmentEditor({
             </div>
           )}
           <div className="dialog-actions">
+            {record && record.stateCode !== 'BAJA' && onRetire && (
+              <button
+                type="button"
+                className="secondary-button equipment-remove-button"
+                disabled={busy}
+                onClick={onRetire}
+              >
+                <Archive size={16} />
+                Eliminar equipo
+              </button>
+            )}
             <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
               Cancelar
             </button>
             <button className="primary-button" disabled={busy}>
-              {busy ? 'Guardando…' : 'Guardar equipo'}
+              {busy ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
             </button>
           </div>
         </form>

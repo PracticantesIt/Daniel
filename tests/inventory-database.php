@@ -138,6 +138,9 @@ scenario('MariaDB conocimiento: auditoría fallida revierte el artículo y su ca
 scenario('MariaDB módulos: IDs de equipos superiores a JavaScript se conservan como cadenas',function()use($pdo,$repo,$actors){
     $input=equipmentBody('PC');$large='9007199254740993';$pdo->prepare('INSERT INTO equipos(id,codigo_inventario,modelo_id,estado_id,creado_por)VALUES(?,?,?,?,?)')->execute([$large,'EQUIPO-ID-GRANDE',$input['modelId'],$input['stateId'],$actors['ADMIN']]);
     $record=moduleData(moduleApi('GET','/equipment/'.$large));check($record['id']===$large,'ID exacto');
+    $search=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>$large]));check($search['total']===1&&$search['items'][0]['id']===$large,'búsqueda por Id sin redondeo');
+    check(moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>'9007199254740992']))['total']===0,'no confunde IDs consecutivos grandes');
+    $oldest=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>'1']));check($oldest['items'][0]['id']==='1','coincidencia exacta del Id primero');
     $summary=$repo->dashboard();check($summary['types']['LAPTOP']['total']>=1&&$summary['types']['TELEFONO']['total']>=2,'resumen real');
 });
 scenario('MariaDB upsert simultáneo: dos procesos crean una sola unidad',function()use($pdo){

@@ -59,6 +59,46 @@
 .data-table.inventory-grid tbody tr:focus-within {
   background: #eaf3fb;
 }
+.inventory-grid .inventory-open-row {
+  cursor: pointer;
+}
+.data-table.inventory-grid .selected-row {
+  background: #dcecf9;
+}
+.inventory-grid .grid-open-button {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #075a99;
+  text-align: left;
+  font: inherit;
+  line-height: 20px;
+  cursor: pointer;
+}
+.inventory-grid .grid-open-button:focus-visible {
+  outline: 2px solid #247bb6;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.inventory-grid .grid-open-button:hover {
+  text-decoration: underline;
+}
+.inventory-grid-hint {
+  margin: 0;
+  padding: 8px 18px;
+  font-size: 11px;
+  color: #5a778e;
+  border-top: 1px solid #edf1f6;
+}
+.dialog-actions .equipment-remove-button {
+  margin-right: auto;
+  color: #a13f3f;
+  border-color: #e6caca;
+}
+.dialog-actions .equipment-remove-button:hover {
+  background: #fff2f2;
+}
 .inventory-grid .row-actions {
   gap: 2px;
   justify-content: flex-start;
@@ -140,6 +180,9 @@
   margin-top: 5px;
 }
 @media (max-width: 700px) {
+  .record-dialog .dialog-actions {
+    flex-wrap: wrap;
+  }
   .module-page .catalog-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

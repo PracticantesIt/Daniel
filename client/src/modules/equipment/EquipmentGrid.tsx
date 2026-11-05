@@ -10,13 +10,13 @@ interface Column {
   value: (record: EquipmentRecord) => string | null;
 }
 function accessories(record: EquipmentRecord): string | null {
-  const linked = record.components.map((item) => item.model + ' · ' + item.code);
+  const linked = record.components.map((item) => item.model + ' · Id ' + item.id);
   const original = record.notes?.match(/^Equipo adicional informado:\s*(.+)$/im)?.[1];
   return [...linked, ...(original ? [original] : [])].join(' / ') || null;
 }
 export function equipmentColumns(type: DeviceType): Column[] {
   return [
-    { key: 'code', label: 'Id', width: 132, value: (r) => r.code },
+    { key: 'id', label: 'Id', width: 100, value: (r) => r.id },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) => r.responsible },
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
     { key: 'location', label: 'Lugar', width: 150, value: (r) => r.location },
@@ -46,12 +46,18 @@ export function EquipmentGrid({
   loading,
   hint,
   actions,
+  onOpen,
+  openLabel,
+  selectedId,
 }: {
   type: DeviceType;
   records: EquipmentRecord[];
   loading: boolean;
   hint: string;
   actions: (record: EquipmentRecord) => ReactNode;
+  onOpen: (record: EquipmentRecord) => void;
+  openLabel: 'Editar' | 'Ver';
+  selectedId?: EquipmentRecord['id'];
 }) {
   const columns = equipmentColumns(type);
   return (
@@ -91,16 +97,34 @@ export function EquipmentGrid({
             </tr>
           ) : (
             records.map((record) => (
-              <tr key={record.id}>
+              <tr
+                key={record.id}
+                className={'inventory-open-row' + (selectedId === record.id ? ' selected-row' : '')}
+                onClick={() => onOpen(record)}
+              >
                 {columns.map((c) => {
                   const value = c.value(record);
                   return (
                     <td key={c.key} title={value ?? undefined}>
-                      <span className="grid-cell">{value || '—'}</span>
+                      {c.key === 'id' ? (
+                        <button
+                          type="button"
+                          className="grid-open-button grid-cell"
+                          aria-label={openLabel + ' equipo ' + record.id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onOpen(record);
+                          }}
+                        >
+                          {value}
+                        </button>
+                      ) : (
+                        <span className="grid-cell">{value || '—'}</span>
+                      )}
                     </td>
                   );
                 })}
-                <td>{actions(record)}</td>
+                <td onClick={(event) => event.stopPropagation()}>{actions(record)}</td>
               </tr>
             ))
           )}

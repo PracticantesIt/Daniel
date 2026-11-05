@@ -68,7 +68,7 @@ export function CustodyDialog({
   return (
     <RecordDialog
       title="Hoja de resguardo"
-      subtitle={record.code + ' · ' + record.model}
+      subtitle={'Id ' + record.id + ' · ' + record.model}
       busy={busy}
       onClose={onClose}
       wide

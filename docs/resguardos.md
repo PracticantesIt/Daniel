@@ -8,6 +8,8 @@ Cada documento generado se conserva como una instantánea inmutable en `resguard
 
 La tabla de los cuatro inventarios comparte las columnas Id, Usuario, Área, Lugar, Nombre del equipo, No. de serie, Modelo, Marca, Equipos, Observaciones y Estado, con acciones al final. Teléfonos añade IMEI y Número. El CSV mantiene ese mismo orden y conserva los valores completos.
 
+La columna Id muestra el identificador numérico real de la base de datos; los códigos anteriores se conservan como referencias independientes. Pulsar cualquier celda de datos abre el editor del equipo para administradores y técnicos, con los campos precargados y las acciones Actualizar equipo y Eliminar equipo. Los lectores abren la ficha de consulta. El botón del Id permite el mismo acceso con teclado y los botones de acciones mantienen su función independiente. La eliminación solicita confirmación y realiza una baja que conserva el histórico. Al cancelar esa confirmación, el formulario mantiene los cambios todavía no guardados.
+
 ## Instalación
 
 1. Aplicar una sola vez `database/migrations/003_resguardos_precios.sql`, después de las migraciones 001 y 002. Es aditiva y conserva el inventario existente.

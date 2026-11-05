@@ -112,12 +112,16 @@ trait ManagesEquipment
         if ($type !== 'all') { if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400, 'Tipo inválido.'); } $where .= ' AND t.codigo=?'; $values[]=$type; }
         if ($state !== 'all') { $where.=' AND e.estado_id=?'; $values[]=EntityId::parse($state)->value; }
         if ($search !== '') {
-            $where.=" AND (e.codigo_inventario LIKE ? ESCAPE '=' OR e.numero_serie LIKE ? ESCAPE '=' OR e.nombre_equipo LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '=' OR r.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '=' OR u.nombre LIKE ? ESCAPE '=' OR EXISTS (SELECT 1 FROM equipo_imeis si WHERE si.equipo_id=e.id AND si.imei LIKE ? ESCAPE '=') OR EXISTS (SELECT 1 FROM equipo_lineas sl JOIN lineas_telefonicas ln ON ln.id=sl.linea_id WHERE sl.equipo_id=e.id AND sl.vigente=1 AND ln.numero_e164 LIKE ? ESCAPE '='))";
+            $where.=" AND (CAST(e.id AS CHAR) = ? OR e.codigo_inventario LIKE ? ESCAPE '=' OR e.numero_serie LIKE ? ESCAPE '=' OR e.nombre_equipo LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '=' OR r.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '=' OR u.nombre LIKE ? ESCAPE '=' OR EXISTS (SELECT 1 FROM equipo_imeis si WHERE si.equipo_id=e.id AND si.imei LIKE ? ESCAPE '=') OR EXISTS (SELECT 1 FROM equipo_lineas sl JOIN lineas_telefonicas ln ON ln.id=sl.linea_id WHERE sl.equipo_id=e.id AND sl.vigente=1 AND ln.numero_e164 LIKE ? ESCAPE '='))";
+            $values[]=$search;
             array_push($values, ...array_fill(0,9,searchLike($search)));
         }
         $select = $this->equipmentSelect().$where;
         $total = (int)$this->query('SELECT COUNT(*) FROM ('.$select.') matches_equipment', $values)->fetchColumn();
-        $rows = $this->query($select.' ORDER BY e.id DESC LIMIT 20 OFFSET '.(($page-1)*20),$values)->fetchAll();
+        // Compare IDs as text so BIGINTs remain exact and nonnumeric searches are never coerced.
+        $order=$search===''?' ORDER BY e.id DESC':' ORDER BY (CAST(e.id AS CHAR) = ?) DESC,e.id DESC';
+        $rowValues=$search===''?$values:array_merge($values,[$search]);
+        $rows = $this->query($select.$order.' LIMIT 20 OFFSET '.(($page-1)*20),$rowValues)->fetchAll();
         return ['items'=>array_map([EquipmentRecord::class,'fromRow'],$rows),'total'=>$total,'page'=>$page,'pageSize'=>20];
     }
     public function equipmentOptions(): array

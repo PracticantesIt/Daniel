@@ -52,6 +52,11 @@ export function EquipmentPage({
   );
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
+  function openRecord(record: EquipmentRecord) {
+    setNotice('');
+    if (writer) setEditor({ record });
+    else setView(record);
+  }
   useEffect(() => {
     if (list.data && !list.loading && page > Math.max(1, Math.ceil(list.data.total / list.data.pageSize)))
       setPage(Math.max(1, Math.ceil(list.data.total / list.data.pageSize)));
@@ -127,7 +132,7 @@ export function EquipmentPage({
               <Search size={18} />
               <input
                 aria-label="Buscar equipos"
-                placeholder="Código, serial, IMEI o responsable"
+                placeholder="Id, serial, IMEI o usuario"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={120}
@@ -180,16 +185,24 @@ export function EquipmentPage({
             {list.error}
           </div>
         )}
+        <p className="inventory-grid-hint">
+          {writer
+            ? 'Haz clic en cualquier fila para editar y actualizar el equipo.'
+            : 'Haz clic en cualquier fila para consultar el equipo.'}
+        </p>
         <EquipmentGrid
           type={type}
           records={list.data?.items ?? []}
           loading={list.loading}
           hint={query ? 'Prueba otra búsqueda.' : 'Agrega el primer equipo de esta sección.'}
+          onOpen={openRecord}
+          openLabel={writer ? 'Editar' : 'Ver'}
+          selectedId={editor?.record?.id ?? view?.id}
           actions={(record) => (
             <div className="row-actions">
               <button
                 className="icon-button"
-                aria-label={'Ver ' + record.code}
+                aria-label={'Ver equipo ' + record.id}
                 title="Ver ficha"
                 onClick={() => setView(record)}
               >
@@ -200,7 +213,7 @@ export function EquipmentPage({
                   {type === 'TELEFONO' && (
                     <button
                       className="icon-button"
-                      aria-label={'Generar resguardo de ' + record.code}
+                      aria-label={'Generar resguardo del equipo ' + record.id}
                       title="Hoja de resguardo"
                       onClick={() => setCustody(record)}
                     >
@@ -209,20 +222,17 @@ export function EquipmentPage({
                   )}
                   <button
                     className="icon-button"
-                    aria-label={'Editar ' + record.code}
+                    aria-label={'Editar equipo ' + record.id}
                     title="Editar equipo"
                     disabled={!options.data}
-                    onClick={() => {
-                      setNotice('');
-                      setEditor({ record });
-                    }}
+                    onClick={() => openRecord(record)}
                   >
                     <Pencil size={15} />
                   </button>
                   {record.stateCode !== 'BAJA' && (
                     <button
                       className="icon-button"
-                      aria-label={'Dar de baja ' + record.code}
+                      aria-label={'Dar de baja equipo ' + record.id}
                       title="Dar de baja"
                       onClick={() => setRetiring(record)}
                     >
@@ -247,6 +257,7 @@ export function EquipmentPage({
       </p>
       {editor && options.data && (
         <EquipmentEditor
+          key={editor.record?.id ?? 'new'}
           record={editor.record}
           type={type}
           options={options.data}
@@ -254,6 +265,7 @@ export function EquipmentPage({
           onExpired={onExpired}
           onClose={() => setEditor(null)}
           onModelAdded={modelAdded}
+          onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
           onSaved={(result) => {
             setEditor(null);
             setNotice(
@@ -261,15 +273,34 @@ export function EquipmentPage({
                 ? 'Equipo registrado correctamente.'
                 : 'Equipo actualizado.' + (result.reassigned ? ' Se guardó la nueva asignación.' : ''),
             );
-            setPage(1);
+            if (result.created) setPage(1);
             list.reload();
             options.reload();
           }}
         />
       )}
+      {editor && !options.data && (
+        <RecordDialog
+          title={editor.record ? 'Editar equipo ' + editor.record.id : 'Agregar equipo'}
+          onClose={() => setEditor(null)}
+        >
+          <div className="record-body">
+            {options.error ? (
+              <div className="message error" role="alert">
+                {options.error}
+                <button type="button" className="text-button" onClick={options.reload}>
+                  Reintentar
+                </button>
+              </div>
+            ) : (
+              <p role="status">Cargando los campos del equipo…</p>
+            )}
+          </div>
+        </RecordDialog>
+      )}
       {view && (
         <RecordDialog
-          title={view.code}
+          title={'Equipo ' + view.id}
           subtitle={view.brand + ' · ' + view.model}
           onClose={() => setView(null)}
           wide
@@ -277,6 +308,8 @@ export function EquipmentPage({
           <div className="record-body">
             <dl className="detail-grid">
               {[
+                ['Id numérico', view.id],
+                ['Código de inventario', view.code],
                 ['Serial', view.serial],
                 ['Estado', view.stateName],
                 ['Nombre del equipo', view.hostname],
@@ -285,7 +318,7 @@ export function EquipmentPage({
                 ['Ubicación', view.location],
                 ['IMEI', view.imeis.map((i) => i.value).join(' / ') || null],
                 ['Línea', view.line],
-                ['Equipo principal', view.parentCode],
+                ['Equipo principal', view.parentId],
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -312,7 +345,7 @@ export function EquipmentPage({
                 <ul>
                   {view.components.map((c) => (
                     <li key={c.id}>
-                      {c.code} · {c.model}
+                      Id {c.id} · {c.model}
                     </li>
                   ))}
                 </ul>
@@ -366,13 +399,13 @@ export function EquipmentPage({
       )}
       {retiring && (
         <Confirmation
-          title="Dar de baja equipo"
+          title="Eliminar equipo del inventario activo"
           description={
-            'Se conservará ' +
-            retiring.code +
-            ' con su serial e IMEI, y se cerrarán sus asignaciones y vínculos vigentes.'
+            'El equipo con Id ' +
+            retiring.id +
+            ' se marcará como baja. Se conservarán su serial, IMEI e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
           }
-          action="Dar de baja"
+          action="Eliminar equipo"
           reason
           onClose={() => setRetiring(null)}
           onExpired={onExpired}
@@ -383,6 +416,8 @@ export function EquipmentPage({
               csrf: session.csrfToken,
             });
             setNotice('Equipo dado de baja. Su histórico se conserva.');
+            setEditor((current) => (current?.record?.id === retiring.id ? null : current));
+            setView((current) => (current?.id === retiring.id ? null : current));
             list.reload();
             options.reload();
           }}
