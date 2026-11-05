@@ -4,9 +4,9 @@ namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 
 // BIGINT UNSIGNED exceeds both JavaScript's safe integer and PHP_INT_MAX.
-final readonly class UserId
+final class UserId
 {
-    public function __construct(public string $value)
+    public function __construct(public readonly string $value)
     {
         if (!preg_match('/^[1-9][0-9]{0,19}$/D', $value) ||
             (strlen($value) === 20 && strcmp($value, '18446744073709551615') > 0)) {
@@ -15,10 +15,10 @@ final readonly class UserId
     }
 }
 
-final readonly class AdminRecord implements \JsonSerializable
+final class AdminRecord implements \JsonSerializable
 {
-    public function __construct(public UserId $id, public string $username, public ?string $email,
-        public bool $active, public string $createdAt, public ?string $lastLoginAt, public string $version) {}
+    public function __construct(public readonly UserId $id, public readonly string $username, public readonly ?string $email,
+        public readonly bool $active, public readonly string $createdAt, public readonly ?string $lastLoginAt, public readonly string $version) {}
     public static function fromRow(array $row): self
     {
         return new self(new UserId((string) $row['id']), $row['nombre_usuario'], $row['correo'],
@@ -31,17 +31,17 @@ final readonly class AdminRecord implements \JsonSerializable
     }
 }
 
-final readonly class AdminPage implements \JsonSerializable
+final class AdminPage implements \JsonSerializable
 {
     /** @param list<AdminRecord> $items */
-    public function __construct(public array $items, public int $total, public int $page, public int $pageSize) {}
+    public function __construct(public readonly array $items, public readonly int $total, public readonly int $page, public readonly int $pageSize) {}
     public function jsonSerialize(): array { return get_object_vars($this); }
 }
 
-final readonly class AdminInput
+final class AdminInput
 {
-    public function __construct(public string $username, public ?string $email, public bool $active,
-        public ?string $password, public ?string $version) {}
+    public function __construct(public readonly string $username, public readonly ?string $email, public readonly bool $active,
+        public readonly ?string $password, public readonly ?string $version) {}
     public static function parse(array $body, bool $creating): self
     {
         $expected = $creating ? ['username', 'email', 'active', 'password'] : ['username', 'email', 'active', 'version'];
