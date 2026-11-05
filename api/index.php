@@ -16,7 +16,7 @@ try {
     $input = fopen('php://input', 'rb');
     $request = ['method' => $_SERVER['REQUEST_METHOD'] ?? 'GET', 'path' => $route, 'host' => $_SERVER['HTTP_HOST'] ?? '',
         'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown', 'cookies' => $_COOKIE, 'query' => $_GET,
-        'body' => $input === false ? '' : stream_get_contents($input, 16385),
+        'body' => $input === false ? '' : stream_get_contents($input, 131073),
         'headers' => ['origin' => $_SERVER['HTTP_ORIGIN'] ?? '', 'content-type' => $_SERVER['CONTENT_TYPE'] ?? '', 'x-csrf-token' => $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '']];
     if (is_resource($input)) { fclose($input); }
     $response = Inventory\handle($request, new Inventory\DatabaseRepository($config['db']), $config,

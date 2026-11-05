@@ -4,43 +4,199 @@ import { api, ApiError, base, currentSession } from './shared/api';
 import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
-import { currentModule, modules } from './shared/modules';
+import { currentModule, equipmentTypes, modules } from './shared/modules';
 import { Login } from './modules/auth/Login';
-const CatalogsPage = lazy(() => import('./modules/catalogs/CatalogsPage').then(module => ({ default: module.CatalogsPage })));
-const AdminsPage = lazy(() => import('./modules/admins/AdminsPage').then(module => ({ default: module.AdminsPage })));
-import { InventoryHome, PendingModule } from './modules/InventoryHome';
+const CatalogsPage = lazy(() =>
+  import('./modules/catalogs/CatalogsPage').then((module) => ({ default: module.CatalogsPage })),
+);
+const AdminsPage = lazy(() =>
+  import('./modules/admins/AdminsPage').then((module) => ({ default: module.AdminsPage })),
+);
+import { InventoryHome } from './modules/InventoryHome';
+import './modules.css';
+const EquipmentPage = lazy(() =>
+  import('./modules/equipment/EquipmentPage').then((module) => ({ default: module.EquipmentPage })),
+);
+const HistoryPage = lazy(() =>
+  import('./modules/history/HistoryPage').then((module) => ({ default: module.HistoryPage })),
+);
+const KnowledgePage = lazy(() =>
+  import('./modules/knowledge/KnowledgePage').then((module) => ({ default: module.KnowledgePage })),
+);
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [booting, setBooting] = useState(true); const [notice, setNotice] = useState('');
+  const [booting, setBooting] = useState(true);
+  const [notice, setNotice] = useState('');
   const [moduleKey, setModuleKey] = useState(currentModule);
-  const [menuOpen, setMenuOpen] = useState(false); const [logoutBusy, setLogoutBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { let active = true; currentSession().then(result => { if (active) setSession(result); }).catch(() => {}).finally(() => { if (active) setBooting(false); }); return () => { active = false; }; }, []);
-  useEffect(() => { function changed() { setModuleKey(currentModule()); setMenuOpen(false); setError(''); } window.addEventListener('hashchange', changed); return () => window.removeEventListener('hashchange', changed); }, []);
-  const expired = useCallback(() => { setSession(null); setNotice('Tu sesión terminó. Inicia sesión nuevamente.'); }, []);
-  const accountUpdated = useCallback((admin: Admin) => { setSession(current => current && current.user.id === admin.id ? { ...current, user: { ...current.user, nombre_usuario: admin.username } } : current); }, []);
+  useEffect(() => {
+    let active = true;
+    currentSession()
+      .then((result) => {
+        if (active) setSession(result);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setBooting(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    function changed() {
+      setModuleKey(currentModule());
+      setMenuOpen(false);
+      setError('');
+    }
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  const expired = useCallback(() => {
+    setSession(null);
+    setNotice('Tu sesión terminó. Inicia sesión nuevamente.');
+  }, []);
+  const accountUpdated = useCallback((admin: Admin) => {
+    setSession((current) =>
+      current && current.user.id === admin.id
+        ? { ...current, user: { ...current.user, nombre_usuario: admin.username } }
+        : current,
+    );
+  }, []);
   async function logout() {
     if (!session || logoutBusy) return;
-    setLogoutBusy(true); setError('');
-    try { await api('/auth/logout', { method: 'POST', body: {}, csrf: session.csrfToken }); setSession(null); setNotice('Cerraste tu sesión correctamente.'); }
-    catch (failure: unknown) { if (failure instanceof ApiError && failure.status === 401) expired(); else setError(errorMessage(failure)); }
-    finally { setLogoutBusy(false); }
+    setLogoutBusy(true);
+    setError('');
+    try {
+      await api('/auth/logout', { method: 'POST', body: {}, csrf: session.csrfToken });
+      setSession(null);
+      setNotice('Cerraste tu sesión correctamente.');
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) expired();
+      else setError(errorMessage(failure));
+    } finally {
+      setLogoutBusy(false);
+    }
   }
-  if (booting) return <div className="boot" role="status"><img src={base + 'grammer-logo.png'} alt="GRAMMER" /><span>Preparando tu espacio…</span></div>;
-  if (!session) return <Login notice={notice} onLogin={result => { setSession(result); setNotice(''); setMenuOpen(false); }} />;
+  if (booting)
+    return (
+      <div className="boot" role="status">
+        <img src={base + 'grammer-logo.png'} alt="GRAMMER" />
+        <span>Preparando tu espacio…</span>
+      </div>
+    );
+  if (!session)
+    return (
+      <Login
+        notice={notice}
+        onLogin={(result) => {
+          setSession(result);
+          setNotice('');
+          setMenuOpen(false);
+        }}
+      />
+    );
   const administrator = session.user.roles.includes('ADMIN');
-  const selected = modules.find(module => module.key === moduleKey);
-  return <div className="workspace">
-    <header className="workspace-header"><button className="icon-button mobile-menu" aria-label="Menú de secciones" aria-expanded={menuOpen} aria-controls="workspace-nav" onClick={() => setMenuOpen(value => !value)}><Menu size={22} /></button><Brand />
-      <div className="workspace-user"><UserRound size={18} /><span>{session.user.nombre_usuario}</span></div>
-      <button className="secondary-button logout-button" onClick={logout} disabled={logoutBusy} aria-label="Cerrar sesión"><LogOut size={17} /><span>{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</span></button></header>
-    <div className="workspace-body"><nav id="workspace-nav" className={'workspace-nav' + (menuOpen ? ' open' : '')} aria-label="Secciones del sistema">
-      {(['Inicio', 'Equipos', 'Gestión', 'Administración'] as const).filter(group => group !== 'Administración' || administrator).map(group => <div className="nav-group" key={group}>{group !== 'Inicio' && <p>{group}</p>}{modules.filter(module => module.group === group).map(module => <a key={module.key} href={'#' + module.key} onClick={() => setMenuOpen(false)} aria-current={module.key === moduleKey ? 'page' : undefined}><module.icon size={19} /><span>{module.label}</span>{!module.ready && <span className="nav-pending" aria-label="En preparación" />}</a>)}</div>)}
-      <div className="nav-footer"><span className="small-dot" />GRAMMER · Inventario IT</div></nav>
-      <main className="workspace-main">{error && <div className="message error" role="alert">{error}</div>}
-        <Suspense fallback={<div className="table-empty" role="status">Cargando módulo…</div>}>{moduleKey === 'admins' ? administrator ? <AdminsPage session={session} onExpired={expired} onAccountUpdated={accountUpdated} /> : <section className="data-panel pending-module"><h1>Acceso restringido</h1><p>Este módulo es exclusivo para administradores.</p><a href="#home">Volver al inicio</a></section>
-          : moduleKey === 'configuraciones' ? <CatalogsPage session={session} onExpired={expired} /> : selected && moduleKey !== 'home' ? <PendingModule module={selected} /> : <InventoryHome session={session} />}</Suspense>
-      </main></div>
-  </div>;
+  const equipmentType = equipmentTypes[moduleKey];
+  return (
+    <div className="workspace">
+      <header className="workspace-header">
+        <button
+          className="icon-button mobile-menu"
+          aria-label="Menú de secciones"
+          aria-expanded={menuOpen}
+          aria-controls="workspace-nav"
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          <Menu size={22} />
+        </button>
+        <Brand />
+        <div className="workspace-user">
+          <UserRound size={18} />
+          <span>{session.user.nombre_usuario}</span>
+        </div>
+        <button
+          className="secondary-button logout-button"
+          onClick={logout}
+          disabled={logoutBusy}
+          aria-label="Cerrar sesión"
+        >
+          <LogOut size={17} />
+          <span>{logoutBusy ? 'Cerrando…' : 'Cerrar sesión'}</span>
+        </button>
+      </header>
+      <div className="workspace-body">
+        <nav
+          id="workspace-nav"
+          className={'workspace-nav' + (menuOpen ? ' open' : '')}
+          aria-label="Secciones del sistema"
+        >
+          {(['Inicio', 'Equipos', 'Gestión', 'Administración'] as const)
+            .filter((group) => group !== 'Administración' || administrator)
+            .map((group) => (
+              <div className="nav-group" key={group}>
+                {group !== 'Inicio' && <p>{group}</p>}
+                {modules
+                  .filter((module) => module.group === group)
+                  .map((module) => (
+                    <a
+                      key={module.key}
+                      href={'#' + module.key}
+                      onClick={() => setMenuOpen(false)}
+                      aria-current={module.key === moduleKey ? 'page' : undefined}
+                    >
+                      <module.icon size={19} />
+                      <span>{module.label}</span>
+                      {!module.ready && <span className="nav-pending" aria-label="En preparación" />}
+                    </a>
+                  ))}
+              </div>
+            ))}
+          <div className="nav-footer">
+            <span className="small-dot" />
+            GRAMMER · Inventario IT
+          </div>
+        </nav>
+        <main className="workspace-main">
+          {error && (
+            <div className="message error" role="alert">
+              {error}
+            </div>
+          )}
+          <Suspense
+            fallback={
+              <div className="table-empty" role="status">
+                Cargando módulo…
+              </div>
+            }
+          >
+            {moduleKey === 'admins' ? (
+              administrator ? (
+                <AdminsPage session={session} onExpired={expired} onAccountUpdated={accountUpdated} />
+              ) : (
+                <section className="data-panel pending-module">
+                  <h1>Acceso restringido</h1>
+                  <p>Este módulo es exclusivo para administradores.</p>
+                  <a href="#home">Volver al inicio</a>
+                </section>
+              )
+            ) : moduleKey === 'configuraciones' ? (
+              <CatalogsPage session={session} onExpired={expired} />
+            ) : equipmentType ? (
+              <EquipmentPage key={equipmentType} type={equipmentType} session={session} onExpired={expired} />
+            ) : moduleKey === 'historico' ? (
+              <HistoryPage session={session} onExpired={expired} />
+            ) : moduleKey === 'conocimiento' ? (
+              <KnowledgePage session={session} onExpired={expired} />
+            ) : (
+              <InventoryHome session={session} onExpired={expired} />
+            )}
+          </Suspense>
+        </main>
+      </div>
+    </div>
+  );
 }

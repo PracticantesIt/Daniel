@@ -9,13 +9,15 @@ enum EquipmentType: string
 }
 final class CatalogOption
 {
+    public readonly string $version;
     public function __construct(public readonly string $id, public readonly string $name,
-        public readonly ?string $code, public readonly bool $active) {}
+        public readonly ?string $code, public readonly bool $active) { $this->version=hash('sha256',json_encode([$id,$name,$code,$active],JSON_THROW_ON_ERROR)); }
 }
 final class CatalogModel
 {
+    public readonly string $version;
     public function __construct(public readonly string $id, public readonly string $name,
-        public readonly string $brand, public readonly string $brandId, public readonly EquipmentType $type, public readonly bool $active) {}
+        public readonly string $brand, public readonly string $brandId, public readonly EquipmentType $type, public readonly bool $active) { $this->version=hash('sha256',json_encode([$id,$name,$brand,$brandId,$type->value,$active],JSON_THROW_ON_ERROR)); }
 }
 final class CatalogCollection
 {
@@ -27,6 +29,13 @@ interface CatalogRepository { public function catalogs(): CatalogCollection; }
 interface CatalogWriter extends CatalogRepository
 {
     public function createModel(UserId $actor, ModelInput $input, string $requestId): ModelCreated;
+}
+interface CatalogManager extends CatalogWriter
+{
+    public function updateModel(UserId $actor, EntityId $id, ModelInput $input, bool $active, string $version, string $requestId): CatalogModel;
+    public function createCatalogOption(UserId $actor, string $kind, string $name, string $requestId): array;
+    public function updateCatalogOption(UserId $actor, string $kind, EntityId $id, string $name, bool $active, string $version, string $requestId): CatalogOption;
+    public function removeUnusedBrand(UserId $actor, EntityId $id, string $version, string $requestId): void;
 }
 final class ModelInput
 {
@@ -52,6 +61,12 @@ final class ModelCreated
 }
 trait ReadsCatalogs
 {
+    private function modelRecord(string $id): CatalogModel
+    {
+        $r=$this->query('SELECT m.id,m.nombre,m.activo,b.nombre AS marca,b.id AS marca_id,t.codigo AS tipo FROM modelos m JOIN marcas b ON b.id=m.marca_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE m.id=?',[$id])->fetch();
+        if (!$r) { throw new HttpFailure(404,'Modelo no encontrado.'); }
+        return new CatalogModel((string)$r['id'],$r['nombre'],$r['marca'],(string)$r['marca_id'],EquipmentType::from($r['tipo']),(bool)$r['activo']);
+    }
     public function catalogs(): CatalogCollection
     {
         $models = array_map(static fn(array $row): CatalogModel => new CatalogModel((string) $row['id'], $row['nombre'],
@@ -69,6 +84,7 @@ trait ReadsCatalogs
     public function createModel(UserId $actor, ModelInput $input, string $requestId): ModelCreated
     {
         return $this->transaction(function () use ($actor, $input, $requestId): ModelCreated {
+            $this->lockInventory();
             $user = $this->query('SELECT activo, bloqueado_hasta > UTC_TIMESTAMP(6) AS bloqueado FROM usuarios WHERE id = ? FOR UPDATE', [$actor->value])->fetch();
             if (!$user || !$user['activo'] || $user['bloqueado'] || array_intersect(['ADMIN', 'TECNICO'], $this->roles($actor->value)) === []) {
                 throw new HttpFailure(403, 'Tu cuenta no tiene permiso para agregar modelos.');
@@ -89,4 +105,89 @@ trait ReadsCatalogs
             return new ModelCreated($model, $created);
         });
     }
+    public function updateModel(UserId $actor, EntityId $id, ModelInput $input, bool $active, string $version, string $requestId): CatalogModel
+    {
+        try { return $this->transaction(function () use ($actor,$id,$input,$active,$version,$requestId): CatalogModel {
+            $this->lockInventory(); $this->lockEditor($actor); $before=$this->modelRecord($id->value);
+            if (!hash_equals($before->version,$version)) { throw new HttpFailure(409,'El modelo cambió. Recarga el catálogo antes de guardar.'); }
+            if ($before->type!==$input->type && (int)$this->query('SELECT COUNT(*) FROM equipos WHERE modelo_id=?',[$id->value])->fetchColumn()>0) { throw new HttpFailure(409,'Este modelo ya tiene equipos. Crea otro modelo si necesitas un tipo diferente.'); }
+            $this->query('INSERT INTO marcas (nombre) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)',[$input->brand]);
+            $brand=$this->query('SELECT id FROM marcas WHERE nombre=?',[$input->brand])->fetchColumn();
+            $type=$this->query('SELECT id FROM tipos_equipo WHERE codigo=?',[$input->type->value])->fetchColumn();
+            if ($type===false) { throw new \RuntimeException('CATALOG_TYPE_MISSING'); }
+            $this->query('UPDATE modelos SET nombre=?,marca_id=?,tipo_equipo_id=?,activo=? WHERE id=?',[$input->name,$brand,$type,(int)$active,$id->value]);
+            $after=$this->modelRecord($id->value); $this->changeAudit('MODELO_ACTUALIZADO','modelos',$id->value,$actor,$before,$after,$requestId); return $after;
+        }); } catch (\PDOException $e) { if (($e->errorInfo[1]??null)===1062) { throw new HttpFailure(409,'Ya existe ese modelo con la misma marca y tipo.'); } throw $e; }
+    }
+    private function catalogTable(string $kind): string
+    {
+        $table=['brands'=>'marcas','areas'=>'areas','locations'=>'ubicaciones'][$kind]??null;
+        if ($table===null) { throw new HttpFailure(404,'Catálogo no encontrado.'); } return $table;
+    }
+    private function optionRecord(string $kind, EntityId $id): CatalogOption
+    {
+        $table=$this->catalogTable($kind);
+        $r=$this->query('SELECT id,nombre'.($kind==='brands'?',NULL AS codigo,1 AS activo':',codigo,activo').' FROM '.$table.' WHERE id=?',[$id->value])->fetch();
+        if (!$r) { throw new HttpFailure(404,'Registro no encontrado.'); }
+        return new CatalogOption((string)$r['id'],$r['nombre'],$r['codigo'],(bool)$r['activo']);
+    }
+    public function createCatalogOption(UserId $actor, string $kind, string $name, string $requestId): array
+    {
+        return $this->transaction(function () use ($actor,$kind,$name,$requestId): array {
+            $table=$this->catalogTable($kind); $this->lockInventory(); $this->lockEditor($actor);
+            $existing=$this->query('SELECT id FROM '.$table.' WHERE nombre=? ORDER BY id LIMIT 1',[$name])->fetchColumn();
+            if ($existing!==false) { return ['option'=>$this->optionRecord($kind,new EntityId((string)$existing)),'created'=>false]; }
+            if ($kind==='brands') { $this->query('INSERT INTO marcas (nombre) VALUES (?)',[$name]); }
+            else { $this->query('INSERT INTO '.$table.' (codigo,nombre) VALUES (?,?)',[($kind==='areas'?'AREA-':'UBIC-').strtoupper(bin2hex(random_bytes(8))),$name]); }
+            $id=new EntityId($this->connection()->lastInsertId()); $after=$this->optionRecord($kind,$id);
+            $this->changeAudit('CATALOGO_CREADO',$table,$id->value,$actor,null,$after,$requestId); return ['option'=>$after,'created'=>true];
+        });
+    }
+    public function updateCatalogOption(UserId $actor, string $kind, EntityId $id, string $name, bool $active, string $version, string $requestId): CatalogOption
+    {
+        try { return $this->transaction(function () use ($actor,$kind,$id,$name,$active,$version,$requestId): CatalogOption {
+            $table=$this->catalogTable($kind); $this->lockInventory(); $this->lockEditor($actor); $before=$this->optionRecord($kind,$id);
+            if (!hash_equals($before->version,$version)) { throw new HttpFailure(409,'El registro cambió. Recarga el catálogo antes de guardar.'); }
+            if ($kind==='brands') {
+                if (!$active) { throw new HttpFailure(400,'Las marcas usadas se conservan; puedes cambiar su nombre.'); }
+                $this->query('UPDATE marcas SET nombre=? WHERE id=?',[$name,$id->value]);
+            } else { $this->query('UPDATE '.$table.' SET nombre=?,activo=? WHERE id=?',[$name,(int)$active,$id->value]); }
+            $after=$this->optionRecord($kind,$id); $this->changeAudit('CATALOGO_ACTUALIZADO',$table,$id->value,$actor,$before,$after,$requestId); return $after;
+        }); } catch (\PDOException $e) { if (($e->errorInfo[1]??null)===1062) { throw new HttpFailure(409,'Ya existe una marca con ese nombre.'); } throw $e; }
+    }
+    public function removeUnusedBrand(UserId $actor, EntityId $id, string $version, string $requestId): void
+    {
+        $this->transaction(function () use ($actor,$id,$version,$requestId): void {
+            $this->lockInventory(); $this->lockEditor($actor,true); $before=$this->optionRecord('brands',$id);
+            if (!hash_equals($before->version,$version)) { throw new HttpFailure(409,'La marca cambió. Recarga antes de eliminarla.'); }
+            if ((int)$this->query('SELECT COUNT(*) FROM modelos WHERE marca_id=?',[$id->value])->fetchColumn()>0) { throw new HttpFailure(409,'La marca tiene modelos y debe conservarse.'); }
+            $this->query('DELETE FROM marcas WHERE id=?',[$id->value]); $this->changeAudit('MARCA_ELIMINADA','marcas',$id->value,$actor,$before,null,$requestId);
+        });
+    }
+}
+function catalogVersion(mixed $value): string
+{
+    if (!is_string($value) || !preg_match('/^[a-f0-9]{64}$/D',$value)) { throw new HttpFailure(400,'Recarga el catálogo antes de editar.'); } return $value;
+}
+function handleCatalogManagement(string $method, string $path, array $body, CatalogManager $repo, UserId $actor, string $requestId): array
+{
+    if ($method==='PATCH' && preg_match('#^/catalogs/models/([^/]+)$#D',$path,$m)) {
+        exactFields($body,['name','brand','type','active','version']);
+        if (!is_bool($body['active'])) { throw new HttpFailure(400,'Estado inválido.'); }
+        $input=ModelInput::parse(array_intersect_key($body,array_flip(['name','brand','type'])));
+        return [200,$repo->updateModel($actor,new EntityId($m[1]),$input,$body['active'],catalogVersion($body['version']),$requestId)];
+    }
+    if ($method==='POST' && preg_match('#^/catalogs/(brands|areas|locations)$#D',$path,$m)) {
+        exactFields($body,['name']); $max=['brands'=>100,'areas'=>120,'locations'=>160][$m[1]];
+        $result=$repo->createCatalogOption($actor,$m[1],dataText($body['name'],$max),$requestId); return [$result['created']?201:200,$result];
+    }
+    if ($method==='PATCH' && preg_match('#^/catalogs/(brands|areas|locations)/([^/]+)$#D',$path,$m)) {
+        exactFields($body,['name','active','version']); if (!is_bool($body['active'])) { throw new HttpFailure(400,'Estado inválido.'); }
+        $max=['brands'=>100,'areas'=>120,'locations'=>160][$m[1]];
+        return [200,$repo->updateCatalogOption($actor,$m[1],new EntityId($m[2]),dataText($body['name'],$max),$body['active'],catalogVersion($body['version']),$requestId)];
+    }
+    if ($method==='POST' && preg_match('#^/catalogs/brands/([^/]+)/remove$#D',$path,$m)) {
+        exactFields($body,['version']); $repo->removeUnusedBrand($actor,new EntityId($m[1]),catalogVersion($body['version']),$requestId); return [204,null];
+    }
+    throw new HttpFailure(404,'Recurso no encontrado.');
 }

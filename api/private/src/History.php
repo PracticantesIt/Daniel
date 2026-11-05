@@ -1,0 +1,90 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+
+interface HistoryRepository
+{
+    public function historyPage(array $query, bool $admin): array;
+    public function historyEvent(EntityId $id, bool $admin): array;
+}
+function publicAudit(mixed $value, int $depth = 0): mixed
+{
+    if ($depth>20) { return '[Contenido anidado]'; }
+    if (is_int($value) && ($value>9007199254740991 || $value < -9007199254740991)) { return (string)$value; }
+    if (is_array($value)) {
+        $safe=[];
+        foreach ($value as $key=>$item) {
+            if (is_string($key) && preg_match('/password|contrase|token|secret|credential/i',$key)) { $safe[$key]='[Protegido]'; }
+            else { $safe[$key]=publicAudit($item,$depth+1); }
+        }
+        return $safe;
+    }
+    if (is_string($value) && str_contains($value,'$argon2')) { return '[Protegido]'; }
+    return $value;
+}
+trait ReadsHistory
+{
+    private function historyVisibility(bool $admin): string
+    {
+        return $admin?'1=1':"a.entidad IN ('equipos','asignaciones','modelos','marcas','areas','ubicaciones','articulos_conocimiento','categorias_conocimiento','bitacora_legacy')";
+    }
+    private function historySelect(): string
+    {
+        return "SELECT a.id,a.actor_usuario_id,a.equipo_id,a.accion,a.entidad,a.entidad_id,a.motivo,a.ocurrido_en,u.nombre_usuario AS actor,
+            e.codigo_inventario AS codigo_equipo,
+            CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') ELSE NULL END AS fecha_original,
+            COALESCE(STR_TO_DATE(CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') END,'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en) AS fecha_orden,
+            CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.tipoOriginal') ELSE NULL END AS tipo_original,
+            CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.cuentaOriginal') ELSE NULL END AS cuenta_original
+            FROM auditoria_eventos a LEFT JOIN usuarios u ON u.id=a.actor_usuario_id LEFT JOIN equipos e ON e.id=a.equipo_id";
+    }
+    private function historyRecord(array $r): array
+    {
+        return ['id'=>(string)$r['id'],'equipmentId'=>$r['equipo_id']===null?null:(string)$r['equipo_id'],'equipmentCode'=>$r['codigo_equipo'],
+            'actor'=>$r['actor']??$r['cuenta_original'],'action'=>$r['tipo_original']??$r['accion'],'entity'=>$r['entidad'],'entityId'=>$r['entidad_id'],
+            'reason'=>$r['motivo'],'occurredAt'=>$r['ocurrido_en'],'originalDate'=>$r['fecha_original']];
+    }
+    public function historyPage(array $query, bool $admin): array
+    {
+        queryFields($query,['q','entity','equipmentId','from','to','page']);
+        $search=queryText($query,'q'); $entity=queryText($query,'entity',40,'all'); $equipment=queryText($query,'equipmentId',20);
+        $from=queryText($query,'from',10); $to=queryText($query,'to',10); $page=queryPage($query);
+        foreach ([$from,$to] as $date) {
+            if ($date!=='' && (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$m) || !checkdate((int)$m[2],(int)$m[3],(int)$m[1]))) { throw new HttpFailure(400,'Fecha inválida.'); }
+        }
+        if ($from!=='' && $to!=='' && $from>$to) { throw new HttpFailure(400,'La fecha inicial debe ser anterior a la final.'); }
+        $where=' WHERE '.$this->historyVisibility($admin); $values=[];
+        $entities=['equipos'=>['equipos','asignaciones'],'catalogos'=>['modelos','marcas','areas','ubicaciones'],'conocimiento'=>['articulos_conocimiento','categorias_conocimiento'],'usuarios'=>['usuarios'],'legacy'=>['bitacora_legacy']];
+        if ($entity!=='all') {
+            if (!isset($entities[$entity]) || $entity==='usuarios' && !$admin) { throw new HttpFailure(400,'Filtro no disponible.'); }
+            $where.=' AND a.entidad IN ('.implode(',',array_fill(0,count($entities[$entity]),'?')).')'; array_push($values,...$entities[$entity]);
+        }
+        if ($equipment!=='') { $where.=' AND a.equipo_id=?'; $values[]=EntityId::parse($equipment)->value; }
+        if ($search!=='') {
+            $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR u.nombre_usuario LIKE ? ESCAPE '=' OR e.codigo_inventario LIKE ? ESCAPE '=' OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=')";
+            array_push($values,...array_fill(0,6,searchLike($search)));
+        }
+        $select=$this->historySelect().$where;
+        $outer=' WHERE 1=1';
+        if ($from!=='') { $outer.=' AND h.fecha_orden >= ?'; $values[]=$from.' 00:00:00'; }
+        if ($to!=='') { $outer.=' AND h.fecha_orden < DATE_ADD(?,INTERVAL 1 DAY)'; $values[]=$to.' 00:00:00'; }
+        $total=(int)$this->query('SELECT COUNT(*) FROM ('.$select.') h'.$outer,$values)->fetchColumn();
+        $rows=$this->query('SELECT * FROM ('.$select.') h'.$outer.' ORDER BY h.fecha_orden DESC,h.id DESC LIMIT 20 OFFSET '.(($page-1)*20),$values)->fetchAll();
+        return ['items'=>array_map(fn(array $r):array=>$this->historyRecord($r),$rows),'total'=>$total,'page'=>$page,'pageSize'=>20];
+    }
+    public function historyEvent(EntityId $id, bool $admin): array
+    {
+        $row=$this->query($this->historySelect().' WHERE a.id=? AND '.$this->historyVisibility($admin),[$id->value])->fetch();
+        if (!$row) { throw new HttpFailure(404,'Evento no encontrado.'); }
+        $payload=$this->query('SELECT antes,despues FROM auditoria_eventos WHERE id=?',[$id->value])->fetch();
+        return $this->historyRecord($row)+['before'=>$payload['antes']===null?null:publicAudit(json_decode($payload['antes'],true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING)),
+            'after'=>$payload['despues']===null?null:publicAudit(json_decode($payload['despues'],true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING))];
+    }
+}
+function handleHistory(string $method, string $path, array $query, HistoryRepository $repo, bool $admin): array
+{
+    if ($method==='GET' && $path==='/history') { return [200,$repo->historyPage($query,$admin)]; }
+    if ($method==='GET' && preg_match('#^/history/([^/]+)$#D',$path,$m)) { return [200,$repo->historyEvent(new EntityId($m[1]),$admin)]; }
+    throw new HttpFailure(405,'El histórico conserva los cambios y solo permite consultas.');
+}

@@ -1,0 +1,155 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/support.php';
+if (!getenv('TEST_DB_HOST')) { echo "Integración de módulos pendiente de MariaDB de pruebas.\n"; exit; }
+if (getenv('TEST_DB_NAME')!=='inventario_test') { throw new RuntimeException('Solo se permite inventario_test.'); }
+$port=(int)(getenv('TEST_DB_PORT')?:3306);
+$pdo=new PDO('mysql:host='.getenv('TEST_DB_HOST').';port='.$port.';dbname=inventario_test;charset=utf8mb4',getenv('TEST_DB_USER'),getenv('TEST_DB_PASS'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$repo=new Inventory\DatabaseRepository(['host'=>getenv('TEST_DB_HOST'),'port'=>$port,'user'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASS'),'database'=>'inventario_test']);
+$sessions=[];$actors=[];
+foreach(['ADMIN'=>'modules-admin','TECNICO'=>'modules-tech','LECTOR'=>'modules-reader'] as $role=>$name){
+    $pdo->prepare('INSERT INTO usuarios (nombre_usuario,password_hash) VALUES (?,?)')->execute([$name,NODE_HASH]);$actors[$role]=(string)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO usuario_roles SELECT ?,id FROM roles WHERE codigo=?')->execute([$actors[$role],$role]);
+    $sessions[$role]=callApi($repo,'/auth/login',['username'=>$name,'password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.88']);check($sessions[$role]['status']===200,'login de fixture');
+}
+function moduleApi(string $method,string $path,array $body=[],string $role='ADMIN',array $query=[]):array{
+    global $repo,$sessions;return callApi($repo,$path,$body,$sessions[$role],['method'=>$method,'query'=>$query,'ip'=>'127.0.0.88']);
+}
+function moduleData(array $response,int $status=200):array{
+    check($response['status']===$status,'HTTP '.$status.' esperado; llegó '.$response['status'].' '.json_encode($response['body'],JSON_UNESCAPED_UNICODE));
+    return json_decode(json_encode($response['body'],JSON_THROW_ON_ERROR),true,64,JSON_THROW_ON_ERROR);
+}
+function equipmentBody(string $type='LAPTOP',array $changes=[]):array{
+    global $repo; $options=$repo->equipmentOptions();
+    $model=array_values(array_filter($options['catalogs']->models,static fn(Inventory\CatalogModel $m):bool=>$m->type->value===$type&&$m->active))[0];
+    $state=array_values(array_filter($options['states'],static fn(array $s):bool=>$s['code']==='OPERATIVO'))[0];
+    return array_replace(['type'=>$type,'code'=>null,'serial'=>null,'modelId'=>$model->id,'stateId'=>$state['id'],'hostname'=>null,'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,'destination'=>null,'parentId'=>null,'version'=>null],$changes);
+}
+function destination(string $name):array{
+    global $repo;$c=$repo->catalogs();return ['areaId'=>$c->areas[0]->id,'locationId'=>$c->locations[0]->id,'responsibleId'=>null,'responsibleName'=>$name];
+}
+function editEquipment(array $record,array $changes=[]):array{
+    return array_replace(['type'=>$record['type'],'code'=>$record['code'],'serial'=>$record['serial'],'modelId'=>$record['modelId'],'stateId'=>$record['stateId'],'hostname'=>$record['hostname'],'description'=>$record['description'],'notes'=>$record['notes'],'imeis'=>$record['imeis'],'line'=>$record['line'],
+        'destination'=>$record['areaId']===null?null:['areaId'=>$record['areaId'],'locationId'=>$record['locationId'],'responsibleId'=>$record['responsibleId'],'responsibleName'=>null],
+        'parentId'=>$record['parentId'],'version'=>$record['version']],$changes);
+}
+$laptop=null;$phone=null;$phone2=null;$accessory=null;$article=null;
+scenario('MariaDB módulos: lectura por roles y permisos de escritura',function(){
+    foreach(['ADMIN','TECNICO','LECTOR'] as $role){foreach(['/dashboard','/equipment/options','/equipment','/history','/knowledge','/knowledge/categories'] as $path){moduleData(moduleApi('GET',$path,[],$role));}}
+    foreach(['/equipment','/equipment/1/retire','/knowledge','/knowledge/categories','/catalogs/areas'] as $path){check(moduleApi('POST',$path,[],'LECTOR')['status']===403,'lector protegido');}
+    check(moduleApi('POST','/history')['status']===405,'histórico inmutable');
+});
+scenario('MariaDB equipos: alta y reasignación automática por serial, conservando datos opcionales',function()use(&$laptop,$pdo){
+    $first=moduleData(moduleApi('POST','/equipment',equipmentBody('LAPTOP',['code'=>'LAP-PRUEBA','serial'=>'SERIAL-PRUEBA-01','hostname'=>'EQUIPO-ORIGINAL','destination'=>destination('Responsable de prueba A')])),201);
+    check($first['created']&&$first['reassigned'],'alta asignada');$laptop=$first['item'];
+    $again=moduleData(moduleApi('POST','/equipment',equipmentBody('LAPTOP',['code'=>'CODIGO-DIFERENTE','serial'=>'serial-prueba-01','destination'=>destination('Responsable de prueba B')])));
+    check(!$again['created']&&$again['item']['id']===$laptop['id']&&$again['item']['code']==='LAP-PRUEBA','misma unidad');
+    check($again['item']['hostname']==='EQUIPO-ORIGINAL'&&$again['item']['responsible']==='Responsable de prueba B','actualización y datos conservados');
+    check((int)$pdo->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id='.(int)$laptop['id'].' AND finalizada_en IS NOT NULL')->fetchColumn()===1,'asignación anterior cerrada');$laptop=$again['item'];
+});
+scenario('MariaDB teléfonos: IMEI con ceros iniciales, dual SIM y upsert',function()use(&$phone){
+    $body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-01','imeis'=>[['value'=>'000000000000001','slot'=>1],['value'=>'000000000000002','slot'=>2]],'line'=>'+524421111111','destination'=>destination('Responsable teléfono A')]);
+    $created=moduleData(moduleApi('POST','/equipment',$body),201);$phone=$created['item'];check($phone['imeis'][0]['value']==='000000000000001','IMEI como texto');
+    $again=moduleData(moduleApi('POST','/equipment',equipmentBody('TELEFONO',['imeis'=>[['value'=>'000000000000001','slot'=>1]],'destination'=>destination('Responsable teléfono B')])));
+    check($again['item']['id']===$phone['id']&&!$again['created']&&count($again['item']['imeis'])===2,'upsert y segunda ranura conservada');$phone=$again['item'];
+    $swap=moduleData(moduleApi('PATCH','/equipment/'.$phone['id'],editEquipment($phone,['imeis'=>[['value'=>'000000000000002','slot'=>1],['value'=>'000000000000001','slot'=>2]]])));$phone=$swap['item'];check($phone['imeis'][0]['value']==='000000000000002','intercambio de ranuras');
+});
+scenario('MariaDB equipos: identidades contradictorias y versiones obsoletas no cambian datos',function()use(&$laptop,$phone,$pdo){
+    $before=(int)$pdo->query('SELECT COUNT(*) FROM equipos')->fetchColumn();
+    check(moduleApi('POST','/equipment',equipmentBody('TELEFONO',['serial'=>$laptop['serial'],'imeis'=>$phone['imeis']]))['status']===409,'dos identidades');
+    $stale=editEquipment($laptop,['notes'=>'Primera edición']);$saved=moduleData(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale));
+    check(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale)['status']===409,'versión obsoleta');$laptop=$saved['item'];
+    check((int)$pdo->query('SELECT COUNT(*) FROM equipos')->fetchColumn()===$before,'sin duplicados');
+    foreach([['modelId'=>1],['stateId'=>'999999999'],['imeis'=>[['value'=>'1234','slot'=>1]]],['imeis'=>[['value'=>'000000000000003','slot'=>1],['value'=>'000000000000004','slot'=>1]]],['line'=>'4421111111']]as$change){check(moduleApi('POST','/equipment',equipmentBody('TELEFONO',$change))['status']===400,'validación de entradas');}
+});
+scenario('MariaDB líneas: transferencia conserva historia y cambia la versión del equipo anterior',function()use(&$phone,&$phone2){
+    $before=$phone['version'];$body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-02','imeis'=>[['value'=>'000000000000003','slot'=>1]],'line'=>'+524421111111']);
+    $phone2=moduleData(moduleApi('POST','/equipment',$body),201)['item'];$phone=moduleData(moduleApi('GET','/equipment/'.$phone['id']));
+    check($phone['line']===null&&$phone2['line']==='+524421111111'&&$phone['version']!==$before,'transferencia consistente');
+});
+scenario('MariaDB accesorios: vínculo con equipo principal y rechazo de padre inválido',function()use(&$accessory,$laptop,$phone){
+    $accessory=moduleData(moduleApi('POST','/equipment',equipmentBody('OTRO',['code'=>'DOCK-PRUEBA','serial'=>'DOCK-SERIAL-01','parentId'=>$laptop['id']])),201)['item'];
+    check($accessory['parentId']===$laptop['id'],'padre correcto');$parent=moduleData(moduleApi('GET','/equipment/'.$laptop['id']));check(count($parent['components'])===1,'accesorio visible');
+    check(moduleApi('POST','/equipment',equipmentBody('OTRO',['parentId'=>$phone['id']]))['status']===400,'teléfono no es padre de estación');
+});
+scenario('MariaDB bajas: conserva identidad, cierra asignaciones y no da de baja accesorios',function()use(&$laptop,&$accessory){
+    $retired=moduleData(moduleApi('POST','/equipment/'.$laptop['id'].'/retire',['version'=>$laptop['version'],'reason'=>'Baja de prueba']));
+    check($retired['stateCode']==='BAJA'&&$retired['serial']===$laptop['serial']&&$retired['areaId']===null,'baja trazable');
+    $accessory=moduleData(moduleApi('GET','/equipment/'.$accessory['id']));check($accessory['parentId']===null&&$accessory['stateCode']==='OPERATIVO','accesorio vigente sin vínculo');
+    $reactivated=moduleData(moduleApi('POST','/equipment',equipmentBody('LAPTOP',['serial'=>$laptop['serial'],'destination'=>destination('Responsable reactivado')])));
+    check($reactivated['item']['id']===$laptop['id']&&$reactivated['item']['stateCode']==='OPERATIVO','reactiva misma unidad');$laptop=$reactivated['item'];
+});
+scenario('MariaDB equipos: fallo de auditoría revierte equipo, responsable y asignación',function()use($pdo){
+    $counts=[];foreach(['equipos','responsables','asignaciones']as$t)$counts[$t]=(int)$pdo->query('SELECT COUNT(*) FROM '.$t)->fetchColumn();
+    $pdo->exec("CREATE TRIGGER test_module_audit BEFORE INSERT ON auditoria_eventos FOR EACH ROW BEGIN IF NEW.accion='EQUIPO_CREADO' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rollback'; END IF; END");
+    try{check(moduleApi('POST','/equipment',equipmentBody('PC',['serial'=>'ROLLBACK-SERIAL','destination'=>destination('Responsable rollback')]))['status']===503,'error controlado');foreach($counts as$t=>$n)check((int)$pdo->query('SELECT COUNT(*) FROM '.$t)->fetchColumn()===$n,'rollback '.$t);}finally{$pdo->exec('DROP TRIGGER test_module_audit');}
+});
+scenario('MariaDB listados: filtros por tipo, serial, IMEI, literal de búsqueda y estados anteriores',function()use($pdo){
+    $result=moduleData(moduleApi('GET','/equipment',[],'LECTOR',['type'=>'TELEFONO','q'=>'000000000000001','page'=>'1']));check($result['total']===1,'IMEI exacto');
+    check(moduleData(moduleApi('GET','/equipment',[], 'ADMIN',['q'=>"%' OR 1=1 --"]))['total']===0,'búsqueda parametrizada');
+    $pdo->exec("INSERT INTO estados_equipo(codigo,nombre) VALUES('LEGADO_0','Estado anterior 0')");$state=(string)$pdo->lastInsertId();
+    $record=moduleData(moduleApi('POST','/equipment',equipmentBody('PC',['code'=>'PC-ESTADO-ANTERIOR','stateId'=>$state])),201)['item'];check($record['stateCode']==='LEGADO_0','estado original no reinterpretado');
+    check(moduleApi('GET','/equipment',[], 'ADMIN',['page'=>'1.5'])['status']===400,'página entera');
+});
+scenario('MariaDB catálogos: edición y desactivación preservan referencias y detectan conflictos',function()use($laptop){
+    $c=moduleData(moduleApi('GET','/catalogs'));$model=array_values(array_filter($c['models'],static fn(array$m):bool=>$m['id']===$laptop['modelId']))[0];
+    $body=['name'=>$model['name'].' PRUEBA','brand'=>$model['brand'],'type'=>$model['type'],'active'=>true,'version'=>$model['version']];
+    $updated=moduleData(moduleApi('PATCH','/catalogs/models/'.$model['id'],$body));
+    check(moduleApi('PATCH','/catalogs/models/'.$model['id'],$body)['status']===409,'versión de catálogo');
+    check(moduleApi('PATCH','/catalogs/models/'.$model['id'],array_replace($body,['type'=>'TELEFONO','version'=>$updated['version']]))['status']===409,'tipo en uso protegido');
+    $area=moduleData(moduleApi('POST','/catalogs/areas',['name'=>'Área temporal de prueba']),201)['option'];
+    $area=moduleData(moduleApi('PATCH','/catalogs/areas/'.$area['id'],['name'=>'Área temporal editada','active'=>false,'version'=>$area['version']]));check(!$area['active'],'desactivación');
+    $d=destination('Destino inválido');$d['areaId']=$area['id'];check(moduleApi('POST','/equipment',equipmentBody('PC',['destination'=>$d]))['status']===400,'destino inactivo no asignable');
+    $brand=moduleData(moduleApi('POST','/catalogs/brands',['name'=>'Marca temporal sin modelos']),201)['option'];
+    check(moduleApi('POST','/catalogs/brands/'.$brand['id'].'/remove',['version'=>$brand['version']],'TECNICO')['status']===403,'solo admin elimina marca');
+    check(moduleApi('POST','/catalogs/brands/'.$brand['id'].'/remove',['version'=>$brand['version']])['status']===204,'marca sin referencias eliminada');
+});
+scenario('MariaDB histórico: filtros, antes/después, roles y campos protegidos',function()use($laptop,$pdo){
+    $events=moduleData(moduleApi('GET','/history',[],'LECTOR',['equipmentId'=>$laptop['id'],'entity'=>'equipos']));check($events['total']>=4,'historia del equipo');
+    $detail=moduleData(moduleApi('GET','/history/'.$events['items'][0]['id'],[],'LECTOR'));check(array_key_exists('before',$detail)&&array_key_exists('after',$detail),'comparación');
+    $pdo->exec("INSERT INTO auditoria_eventos(accion,entidad,despues) VALUES('TEST_PROTECCION','usuarios','{\"password\":\"no-publicar\",\"id\":9007199254740993}')");$id=(string)$pdo->lastInsertId();
+    check(moduleApi('GET','/history/'.$id,[],'LECTOR')['status']===404,'lector no ve acceso');$safe=moduleData(moduleApi('GET','/history/'.$id));check($safe['after']['password']==='[Protegido]'&&$safe['after']['id']==='9007199254740993','redacción y precisión');
+    check(moduleApi('GET','/history',[], 'ADMIN',['from'=>'2026-11-31'])['status']===400,'fecha inválida');
+});
+scenario('MariaDB conocimiento: borradores privados, publicación, edición concurrente y categorías',function()use(&$article){
+    $category=moduleData(moduleApi('POST','/knowledge/categories',['name'=>'Procedimientos de prueba']),201);
+    $body=['title'=>'Procedimiento de prueba','content'=>"## Solución\n\n1. Revisar conexión\n2. Reiniciar\n\n<script>alert('no ejecutar')</script>",'categoryId'=>$category['id'],'state'=>'BORRADOR','version'=>null];
+    $article=moduleData(moduleApi('POST','/knowledge',$body),201);check(moduleApi('GET','/knowledge/'.$article['id'],[],'LECTOR')['status']===404,'borrador privado');
+    $body['version']=$article['version'];$body['state']='PUBLICADO';$published=moduleData(moduleApi('PATCH','/knowledge/'.$article['id'],$body));
+    check(moduleApi('PATCH','/knowledge/'.$article['id'],$body)['status']===409,'conflicto de artículo');$article=$published;
+    $read=moduleData(moduleApi('GET','/knowledge/'.$article['id'],[],'LECTOR'));check($read['content']===$body['content'],'lectura publicada');
+    check(moduleData(moduleApi('GET','/knowledge',[],'LECTOR',['q'=>'Procedimiento de prueba']))['total']===1,'búsqueda');
+});
+scenario('MariaDB conocimiento: contenido largo, archivo lógico y recuperación por editor',function()use(&$article){
+    $body=['title'=>$article['title'],'content'=>str_repeat('a',18000),'categoryId'=>$article['categoryId'],'state'=>'PUBLICADO','version'=>$article['version']];
+    $article=moduleData(moduleApi('PATCH','/knowledge/'.$article['id'],$body));check(strlen($article['content'])===18000,'contenido mayor de 16 KB');
+    $article=moduleData(moduleApi('POST','/knowledge/'.$article['id'].'/archive',['version'=>$article['version']]));check($article['state']==='ARCHIVADO','archivado');
+    check(moduleApi('GET','/knowledge/'.$article['id'],[],'LECTOR')['status']===404,'oculto al lector');
+    $body['version']=$article['version'];$article=moduleData(moduleApi('PATCH','/knowledge/'.$article['id'],$body));check($article['state']==='PUBLICADO','recuperación');
+});
+scenario('MariaDB conocimiento: auditoría fallida revierte el artículo y su categoría General',function()use($pdo){
+    $general=$pdo->query("SELECT id FROM categorias_conocimiento WHERE nombre='General'")->fetchColumn();
+    if($general!==false)$pdo->exec("UPDATE categorias_conocimiento SET nombre='General anterior' WHERE id=".(int)$general);
+    $count=(int)$pdo->query('SELECT COUNT(*) FROM articulos_conocimiento')->fetchColumn();
+    $pdo->exec("CREATE TRIGGER test_article_audit BEFORE INSERT ON auditoria_eventos FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rollback'");
+    try{check(moduleApi('POST','/knowledge',['title'=>'Artículo rollback','content'=>'Contenido','categoryId'=>null,'state'=>'BORRADOR','version'=>null])['status']===503,'fallo controlado');check((int)$pdo->query('SELECT COUNT(*) FROM articulos_conocimiento')->fetchColumn()===$count,'artículo revertido');check((int)$pdo->query("SELECT COUNT(*) FROM categorias_conocimiento WHERE nombre='General'")->fetchColumn()===0,'categoría revertida');}
+    finally{$pdo->exec('DROP TRIGGER test_article_audit');if($general!==false)$pdo->exec("UPDATE categorias_conocimiento SET nombre='General' WHERE id=".(int)$general);}
+});
+scenario('MariaDB módulos: IDs de equipos superiores a JavaScript se conservan como cadenas',function()use($pdo,$repo,$actors){
+    $input=equipmentBody('PC');$large='9007199254740993';$pdo->prepare('INSERT INTO equipos(id,codigo_inventario,modelo_id,estado_id,creado_por)VALUES(?,?,?,?,?)')->execute([$large,'EQUIPO-ID-GRANDE',$input['modelId'],$input['stateId'],$actors['ADMIN']]);
+    $record=moduleData(moduleApi('GET','/equipment/'.$large));check($record['id']===$large,'ID exacto');
+    $summary=$repo->dashboard();check($summary['types']['LAPTOP']['total']>=1&&$summary['types']['TELEFONO']['total']>=2,'resumen real');
+});
+scenario('MariaDB upsert simultáneo: dos procesos crean una sola unidad',function()use($pdo){
+    $serial='RACE-'.strtoupper(bin2hex(random_bytes(6)));$processes=[];
+    foreach(['Proceso A','Proceso B']as$name){
+        $body=equipmentBody('PC',['serial'=>$serial,'hostname'=>$name]);
+        $pipes=[];$process=proc_open([PHP_BINARY,__DIR__.'/equipment-upsert-worker.php',base64_encode(json_encode($body,JSON_THROW_ON_ERROR))],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        check(is_resource($process),'proceso creado');fclose($pipes[0]);$processes[]=[$process,$pipes];
+    }
+    $results=[];
+    foreach($processes as[$process,$pipes]){$output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);check(proc_close($process)===0,'proceso finaliza: '.$error);$results[]=json_decode($output,true,32,JSON_THROW_ON_ERROR);}
+    check($results[0]['id']===$results[1]['id']&&$results[0]['created']!==$results[1]['created'],'mismo equipo y una sola alta');
+    $q=$pdo->prepare('SELECT COUNT(*) FROM equipos WHERE numero_serie=?');$q->execute([$serial]);check((int)$q->fetchColumn()===1,'unicidad bajo concurrencia');
+});
+echo "16 escenarios de módulos con MariaDB real aprobados.\n";

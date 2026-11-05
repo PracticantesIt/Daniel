@@ -4,6 +4,10 @@ namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 require_once __DIR__ . '/Admins.php';
 require_once __DIR__ . '/Catalogs.php';
+require_once __DIR__ . '/Data.php';
+require_once __DIR__ . '/Equipment.php';
+require_once __DIR__ . '/History.php';
+require_once __DIR__ . '/Knowledge.php';
 
 interface AuthRepository
 {
@@ -17,10 +21,14 @@ interface AuthRepository
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
 
-final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogWriter
+final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogManager, EquipmentRepository, HistoryRepository, KnowledgeRepository
 {
     use ManagesAdmins;
     use ReadsCatalogs;
+    use WritesData;
+    use ManagesEquipment;
+    use ReadsHistory;
+    use ManagesKnowledge;
     private ?\PDO $pdo = null;
     public function __construct(private array $config) {}
 

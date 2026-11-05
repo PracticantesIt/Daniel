@@ -65,7 +65,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
             if (strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0])) !== 'application/json') { throw new HttpFailure(415, 'Se requiere contenido JSON.'); }
-            if (strlen($request['body']) > 16384) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
+            $maximumBody = $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/') ? 131072 : 16384;
+            if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
             try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
             catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
             if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
@@ -98,8 +99,10 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
-            if (!$repo instanceof CatalogRepository) { throw new \RuntimeException('CATALOG_REPOSITORY'); }
-            if ($method === 'GET' && $path === '/catalogs') { $payload = $repo->catalogs(); }
+            if ($method === 'GET' && $path === '/catalogs') {
+                if (!$repo instanceof CatalogRepository) { throw new \RuntimeException('CATALOG_REPOSITORY'); }
+                $payload = $repo->catalogs();
+            }
             elseif ($method === 'POST' && $path === '/catalogs/models') {
                 if (array_intersect(['ADMIN', 'TECNICO'], $user['roles']) === []) { throw new HttpFailure(403, 'Tu cuenta no tiene permiso para agregar modelos.'); }
                 if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
@@ -107,7 +110,33 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 if (!$repo instanceof CatalogWriter) { throw new \RuntimeException('CATALOG_WRITER'); }
                 $payload = $repo->createModel(new UserId((string) $user['id']), ModelInput::parse($body), $requestId);
                 $status = $payload->created ? 201 : 200;
+            } elseif ($method !== 'GET') {
+                if (array_intersect(['ADMIN','TECNICO'],$user['roles'])===[]) { throw new HttpFailure(403,'Tu cuenta solo tiene permiso de consulta.'); }
+                if (!hash_equals(csrf($config,$token),$request['headers']['x-csrf-token']??'')) { throw new HttpFailure(403,'La validación de seguridad expiró. Actualiza la página.'); }
+                limit($repo,$config,'catalogs-write',(string)$user['id'],60);
+                if (!$repo instanceof CatalogManager) { throw new \RuntimeException('CATALOG_MANAGER'); }
+                [$status,$payload]=handleCatalogManagement($method,$path,$body,$repo,new UserId((string)$user['id']),$requestId);
             } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
+        } elseif ($path === '/dashboard' || $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/history' || str_starts_with($path, '/history/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/')) {
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            $editor = array_intersect(['ADMIN','TECNICO'], $user['roles']) !== [];
+            if ($method !== 'GET') {
+                if (!$editor) { throw new HttpFailure(403, 'Tu cuenta solo tiene permiso de consulta.'); }
+                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                limit($repo, $config, 'inventory-write', (string)$user['id'], 120);
+            }
+            $actor = new UserId((string)$user['id']);
+            if ($path === '/history' || str_starts_with($path, '/history/')) {
+                if (!$repo instanceof HistoryRepository) { throw new \RuntimeException('HISTORY_REPOSITORY'); }
+                [$status, $payload] = handleHistory($method, $path, $request['query'] ?? [], $repo, in_array('ADMIN',$user['roles'],true));
+            } elseif ($path === '/knowledge' || str_starts_with($path, '/knowledge/')) {
+                if (!$repo instanceof KnowledgeRepository) { throw new \RuntimeException('KNOWLEDGE_REPOSITORY'); }
+                [$status, $payload] = handleKnowledge($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
+            } else {
+                if (!$repo instanceof EquipmentRepository) { throw new \RuntimeException('EQUIPMENT_REPOSITORY'); }
+                [$status, $payload] = handleEquipment($method, $path, $request['query'] ?? [], $body, $repo, $actor, $requestId);
+            }
         } elseif ($path === '/admins' || str_starts_with($path, '/admins/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
