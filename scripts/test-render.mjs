@@ -8,7 +8,12 @@ const { build } = require('esbuild');
 const temp = mkdtempSync(path.join(os.tmpdir(), 'inventario-render-'));
 try {
   const result = await build({
-    entryPoints: ['tests/render.test.tsx'],
+    stdin: {
+      contents:
+        "import './tests/render.test.tsx'; import './tests/snake.test.ts'; import './tests/easter-egg.test.ts';",
+      resolveDir: process.cwd(),
+      loader: 'tsx',
+    },
     bundle: true,
     platform: 'node',
     format: 'cjs',

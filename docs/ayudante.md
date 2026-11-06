@@ -6,6 +6,12 @@ El control **Mover** permite arrastrarlo; con el foco en ese control, las flecha
 
 Solo se guardan localmente la posición y la preferencia de animación. La ayuda funciona con instrucciones de la propia aplicación; no utiliza un chat de IA, llamadas externas, nuevas credenciales ni SQL.
 
+## Easter egg: Snake
+
+Pulsa **Mover siete veces en cuatro segundos** para abrir el minijuego. Arrastrar al ayudante o desplazarlo con las flechas reinicia la secuencia; no se abre sobre un formulario activo. También admite las pulsaciones de Enter o Espacio sobre Mover.
+
+La partida empieza con **Iniciar juego**. Se controla con flechas, WASD o los botones de dirección, y cada alimento suma diez puntos. Hay pausa, reinicio y cierre con Escape. Al cambiar de ventana se pausa y espera a que pulses Continuar. El juego carga su código al descubrirlo, conserva sus datos solo en memoria y no envía solicitudes a la base.
+
 ## Sprite
 
 - Archivo utilizado: `client/public/grammer-helper-pixel.png`.

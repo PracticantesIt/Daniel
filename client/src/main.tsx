@@ -5,6 +5,7 @@ import './workspace.css';
 import './experience.css';
 import './clippy.css';
 import './catalog-choice.css';
+import './snake-game.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el contenedor de la aplicación.');
