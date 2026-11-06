@@ -10,6 +10,8 @@ import { choiceLabel, resolveChoice } from '../client/src/shared/catalogChoices'
 import { CatalogChoiceField } from '../client/src/shared/CatalogChoiceField';
 import { ModelEditor } from '../client/src/modules/catalogs/ModelEditor';
 import { PriceEditor, PricesPanel } from '../client/src/modules/catalogs/PricesPanel';
+import { KnowledgeCatalogWorkspace, KnowledgePage } from '../client/src/modules/knowledge/KnowledgePage';
+import { inactiveModelBody, KnowledgeModelTable } from '../client/src/modules/knowledge/KnowledgeModelPanel';
 import type { DeviceType, Session } from '../client/src/shared/types';
 import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
@@ -374,6 +376,127 @@ test('Captura libre: modelos nuevos precargan el texto y la captura de precios f
   assert(emptyPrice.includes('list="price-model-choices"') && emptyPrice.includes('Nuevo modelo'));
   const panel = renderToStaticMarkup(<PricesPanel models={[]} session={session} onExpired={() => {}} />);
   assert(!panel.includes('class="primary-button compact-button" disabled=""'));
+});
+test('Conocimiento: áreas, modelos, tipos y lugares con las tres acciones de la referencia', () => {
+  const session: Session = {
+    user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
+  const model = {
+    id: sampleId,
+    name: 'HP ZBOOK G5',
+    brand: 'HP',
+    brandId: sampleId,
+    type: 'LAPTOP' as const,
+    active: true,
+    version: 'fixture',
+  };
+  const catalogs = {
+    areas: [{ id: sampleId, name: 'GPS', code: null, active: true, version: 'fixture' }],
+    locations: [{ id: sampleId, name: 'Nave 1 Planta Alta', code: null, active: true, version: 'fixture' }],
+    brands: [],
+    models: [model, { ...model, id: entityId('2'), name: 'Modelo inactivo', active: false }],
+  };
+  const html = renderToStaticMarkup(
+    <KnowledgeCatalogWorkspace
+      catalogs={catalogs}
+      session={session}
+      onExpired={() => {}}
+      onModelSaved={() => {}}
+      onOptionSaved={() => {}}
+    />,
+  );
+  for (const marker of [
+    'Áreas',
+    'Modelos',
+    'Lugares',
+    'GPS',
+    'Nave 1 Planta Alta',
+    'HP ZBOOK G5',
+    'Computadora',
+    'Nombre modelo',
+    'Tipo modelo',
+  ])
+    assert(html.includes(marker), marker);
+  for (const kind of ['área', 'modelo', 'lugar'])
+    for (const action of ['Agregar', 'Actualizar', 'Eliminar'])
+      assert(html.includes('aria-label="' + action + ' ' + kind + '"'));
+  assert(!html.includes('Modelo inactivo'));
+  assert(
+    html.indexOf('knowledge-areas-title') < html.indexOf('knowledge-model-title') &&
+      html.indexOf('knowledge-model-title') < html.indexOf('knowledge-locations-title'),
+  );
+  assert(html.includes('value="LAPTOP"') && !html.includes('value="COMPUTADORA"'));
+  const reader = renderToStaticMarkup(
+    <KnowledgeCatalogWorkspace
+      catalogs={catalogs}
+      session={{ ...session, user: { ...session.user, roles: ['LECTOR'] } }}
+      onExpired={() => {}}
+      onModelSaved={() => {}}
+      onOptionSaved={() => {}}
+    />,
+  );
+  assert.equal((reader.match(/disabled="" aria-label="(?:Agregar|Actualizar|Eliminar)/g) ?? []).length, 9);
+  const unavailable = renderToStaticMarkup(
+    <KnowledgeCatalogWorkspace
+      catalogs={null}
+      loading={false}
+      session={session}
+      onExpired={() => {}}
+      onModelSaved={() => {}}
+      onOptionSaved={() => {}}
+    />,
+  );
+  assert.equal(
+    (unavailable.match(/disabled="" aria-label="(?:Agregar|Actualizar|Eliminar)/g) ?? []).length,
+    9,
+    'una carga fallida no permite altas invisibles',
+  );
+  const page = renderToStaticMarkup(<KnowledgePage session={session} onExpired={() => {}} />);
+  assert(
+    page.includes('Áreas, modelos y lugares') &&
+      page.includes('Artículos y guías') &&
+      !page.includes('Nuevo artículo'),
+  );
+});
+test('Conocimiento: la fila y el botón del modelo seleccionan una vez y Eliminar conserva el snapshot original', () => {
+  const model = {
+    id: sampleId,
+    name: 'Modelo original',
+    brand: 'Marca original',
+    brandId: sampleId,
+    type: 'PC' as const,
+    active: true,
+    version: 'version-original',
+  };
+  const selected: string[] = [];
+  const table = KnowledgeModelTable({
+    models: [model],
+    selectedId: sampleId,
+    loading: false,
+    onSelect: (item) => selected.push(item.id),
+  });
+  const row = elements(table, 'tr').find((item) => item.props.onClick)!;
+  row.props.onClick?.({ stopPropagation() {} });
+  assert.deepEqual(selected, [sampleId]);
+  selected.length = 0;
+  let stopped = false;
+  elements(row, 'button')[0].props.onClick?.({
+    stopPropagation() {
+      stopped = true;
+    },
+  });
+  if (!stopped) row.props.onClick?.({ stopPropagation() {} });
+  assert.deepEqual(selected, [sampleId]);
+  const draft = { ...model, name: 'Cambios sin guardar', brand: 'Otra marca' };
+  assert.notDeepEqual(inactiveModelBody(model), inactiveModelBody(draft));
+  assert.deepEqual(inactiveModelBody(model), {
+    name: 'Modelo original',
+    brand: 'Marca original',
+    type: 'PC',
+    active: false,
+    version: 'version-original',
+  });
 });
 test('PDF: hoja de resguardo válida, precios exactos e integridad de la plantilla', async () => {
   const fonts = {

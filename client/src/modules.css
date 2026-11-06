@@ -763,6 +763,124 @@
     width: calc(100% - 20px);
   }
 }
+.knowledge-view-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.knowledge-view-switch button {
+  padding: 10px 15px;
+  border: 1px solid #d6e4ef;
+  border-radius: 9px;
+  background: white;
+  color: #315675;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.knowledge-view-switch button.selected {
+  color: #07558e;
+  background: #eaf4fc;
+  border-color: #8cbadd;
+  font-weight: 600;
+}
+.knowledge-catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.knowledge-catalog-toolbar p {
+  margin: 0;
+  color: #607a91;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.knowledge-catalog-toolbar button { flex-shrink: 0; }
+.knowledge-catalog-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.knowledge-catalog-panel {
+  min-width: 0;
+  padding: 18px 14px 14px;
+  border: 1px solid #d9e5ef;
+  border-radius: 12px;
+  background: white;
+}
+.knowledge-catalog-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.knowledge-catalog-panel h2 { margin: 0; font-size: 16px; color: #174e78; }
+.knowledge-catalog-panel > header > span { font-size: 10px; color: #758b9e; white-space: nowrap; }
+.knowledge-catalog-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.knowledge-catalog-fields { min-height: 145px; }
+.knowledge-catalog-fields .field { min-width: 0; margin-bottom: 12px; }
+.knowledge-catalog-fields label { font-size: 11px; }
+.knowledge-model-details { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.knowledge-catalog-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.knowledge-catalog-actions button { padding: 9px 5px; font-size: 10px; gap: 4px; justify-content: center; min-width: 0; }
+.knowledge-catalog-actions svg { flex-shrink: 0; }
+.knowledge-catalog-actions .knowledge-catalog-remove { color: #9c4054; }
+.knowledge-catalog-panel .knowledge-catalog-selection {
+  min-height: 43px;
+  margin: 12px 0 7px;
+  color: #64819a;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.knowledge-catalog-panel > .checkbox-field { margin: 0 0 12px; font-size: 10px; color: #617b91; }
+.knowledge-catalog-list {
+  height: 390px;
+  overflow: auto;
+  border: 1px solid #dbe5ee;
+  border-radius: 6px;
+  scrollbar-gutter: stable;
+}
+.knowledge-catalog-table { min-width: 0; width: 100%; table-layout: fixed; }
+.knowledge-catalog-table th { position: sticky; top: 0; z-index: 1; background: #edf5fb; color: #315d80; padding: 11px 8px; font-size: 10px; white-space: normal; }
+.knowledge-catalog-table td { padding: 8px; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+.knowledge-catalog-table th:first-child:not(:last-child) { width: 64%; }
+.knowledge-catalog-table tr.selected-row td { background: #deedf9; }
+.knowledge-catalog-table tbody tr { cursor: pointer; }
+.knowledge-catalog-row-button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #315d80;
+  text-align: left;
+  font: inherit;
+  line-height: 1.5;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.knowledge-catalog-row-button:focus-visible { outline: 2px solid #2580bc; outline-offset: 3px; }
+.knowledge-catalog-table .status-pill { margin-top: 5px; font-size: 9px; }
+.knowledge-catalog-panel .message { margin: 12px 0 0; padding: 10px; font-size: 11px; }
+.knowledge-articles .module-heading h2 { margin: 0 0 8px; font-size: 23px; }
+@media (min-width: 1101px) and (max-width: 1280px) {
+  .knowledge-catalog-actions svg { display: none; }
+}
+@media (max-width: 1100px) {
+  .knowledge-catalog-grid { grid-template-columns: 1fr; }
+  .knowledge-catalog-fields { min-height: 0; }
+  .knowledge-catalog-list { height: 320px; }
+  .knowledge-catalog-panel .knowledge-catalog-selection { min-height: 0; }
+  .knowledge-catalog-actions { max-width: 420px; }
+  .knowledge-catalog-actions button { font-size: 12px; padding: 10px; }
+}
+@media (max-width: 650px) {
+  .knowledge-catalog-toolbar { align-items: flex-start; flex-direction: column; }
+}
 @media print {
   .workspace-header,
   .workspace-nav,

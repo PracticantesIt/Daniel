@@ -37,7 +37,7 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: true },
   { key: 'historico', label: 'Histórico', icon: History, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
-  { key: 'conocimiento', label: 'Bases de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },
+  { key: 'conocimiento', label: 'Base de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },
   { key: 'admins', label: 'Admins', icon: ShieldCheck, group: 'Administración', ready: true },
 ];
 export const equipmentTypes: Partial<Record<ModuleKey, DeviceType>> = {

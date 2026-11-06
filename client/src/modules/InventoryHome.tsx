@@ -83,7 +83,7 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
                     : module.key === 'historico'
                       ? 'Consulta de cambios'
                       : module.key === 'conocimiento'
-                        ? 'Guías y procedimientos'
+                        ? 'Áreas, modelos y lugares'
                         : 'Modelos, marcas y destinos'}
                 </span>
                 <ArrowUpRight className="module-card-arrow" size={17} />
