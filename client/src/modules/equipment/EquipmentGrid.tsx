@@ -69,14 +69,14 @@ export function EquipmentGrid({
     >
       <table
         className="data-table inventory-grid"
-        style={{ minWidth: columns.reduce((total, c) => total + c.width, 116) }}
+        style={{ minWidth: columns.reduce((total, c) => total + c.width, 236) }}
       >
         <caption className="sr-only">Inventario con columnas independientes</caption>
         <colgroup>
           {columns.map((c) => (
             <col key={c.key} style={{ width: c.width }} />
           ))}
-          <col style={{ width: 116 }} />
+          <col style={{ width: 236 }} />
         </colgroup>
         <thead>
           <tr>

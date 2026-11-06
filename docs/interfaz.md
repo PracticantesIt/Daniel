@@ -1,0 +1,13 @@
+# Interfaz del inventario
+
+El espacio de trabajo utiliza el logo original y una paleta azul y blanca, con textos legibles, navegación visible, estados de selección, formularios y diálogos consistentes. Inicio conserva los indicadores reales de la API y añade accesos directos y un recorrido breve adaptado a los permisos de la cuenta.
+
+**Cómo usar esta sección** abre una guía opcional de tres pasos para cada módulo. Se puede avanzar, retroceder y cerrar; cambiar de sección reinicia la guía. Las instrucciones son locales y no realizan acciones sobre los registros.
+
+**Vista → Cómoda / Compacta** cambia la separación de las tablas. La preferencia se guarda localmente como una opción de presentación; el sistema funciona también cuando el navegador bloquea ese almacenamiento. El Id permanece visible al desplazar el inventario horizontalmente, se conservan todas las columnas y la zona de acciones tiene espacio para sus botones.
+
+Las páginas mantienen su carga independiente. Al enfocar o acercar el puntero a un enlace del menú se prepara su código para reducir la espera al navegar. Las solicitudes de la misma pantalla comparten la promesa de carga y un fallo permite un nuevo intento. No se agregan peticiones de datos para la guía ni dependencias a la aplicación.
+
+Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. En móvil se redistribuyen los controles y los paneles de catálogos; los textos de las acciones se conservan. La opción de saltar al contenido mantiene la sección activa.
+
+El cambio no requiere SQL y conserva las APIs, permisos, datos y formatos de resguardo existentes. Las pruebas cubren las instrucciones, permisos de inicio, almacenamiento de preferencias, precarga, selección de tablas, formularios, generación de documentos y CRUD existentes.

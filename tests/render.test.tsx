@@ -12,6 +12,11 @@ import { ModelEditor } from '../client/src/modules/catalogs/ModelEditor';
 import { PriceEditor, PricesPanel } from '../client/src/modules/catalogs/PricesPanel';
 import { KnowledgeCatalogWorkspace, KnowledgePage } from '../client/src/modules/knowledge/KnowledgePage';
 import { inactiveModelBody, KnowledgeModelTable } from '../client/src/modules/knowledge/KnowledgeModelPanel';
+import { getSectionGuide } from '../client/src/shared/sectionGuides';
+import { SectionGuide } from '../client/src/shared/SectionGuide';
+import { InventoryHome } from '../client/src/modules/InventoryHome';
+import { modules } from '../client/src/shared/modules';
+import { createPagePreloader, readTableDensity, saveTableDensity } from '../client/src/shared/experience';
 import type { DeviceType, Session } from '../client/src/shared/types';
 import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
@@ -497,6 +502,90 @@ test('Conocimiento: la fila y el botón del modelo seleccionan una vez y Elimina
     active: false,
     version: 'version-original',
   });
+});
+test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la moneda del resguardo', () => {
+  for (const module of modules) {
+    const guide = getSectionGuide(module.key);
+    assert.equal(guide.steps.length, 3);
+    assert(guide.steps.every((step) => step.title.length > 0 && step.description.length > 0));
+    const html = renderToStaticMarkup(<SectionGuide moduleKey={module.key} />);
+    assert(html.includes('Cómo usar esta sección') && html.includes('aria-expanded="false"'));
+  }
+  assert(getSectionGuide('telefonos').steps[2].description.includes('MXN'));
+  assert(getSectionGuide('laptops').steps[2].description.includes('USD'));
+  const session: Session = {
+    user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
+  const home = renderToStaticMarkup(<InventoryHome session={session} onExpired={() => {}} />);
+  assert(
+    home.includes('Gestionar equipos') &&
+      home.includes('Un recorrido sencillo') &&
+      home.includes('Gestión de administradores'),
+  );
+  assert(!home.includes('696'));
+  const reader = renderToStaticMarkup(
+    <InventoryHome
+      session={{ ...session, user: { ...session.user, roles: ['LECTOR'] } }}
+      onExpired={() => {}}
+    />,
+  );
+  assert(
+    reader.includes('Consultar equipos') &&
+      !reader.includes('Gestión de administradores') &&
+      !reader.includes('Captura o actualiza'),
+  );
+});
+test('Interfaz: densidad personal recuperable y almacenamiento bloqueado no impiden utilizar el sistema', () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+  };
+  assert.equal(readTableDensity(storage), 'comfortable');
+  saveTableDensity('compact', storage);
+  assert.equal(readTableDensity(storage), 'compact');
+  saveTableDensity('comfortable', storage);
+  assert.equal(readTableDensity(storage), 'comfortable');
+  assert.equal(readTableDensity({ getItem: () => 'unrecognized' }), 'comfortable');
+  assert.equal(
+    readTableDensity({
+      getItem: () => {
+        throw new Error('blocked');
+      },
+    }),
+    'comfortable',
+  );
+  assert.doesNotThrow(() =>
+    saveTableDensity('compact', {
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    }),
+  );
+});
+test('Interfaz: la precarga reutiliza una descarga concurrente y permite reintentar tras un fallo', async () => {
+  let calls = 0;
+  const preload = createPagePreloader(async () => {
+    calls++;
+    return { page: 'equipment' };
+  });
+  const first = preload(),
+    second = preload();
+  assert.equal(first, second);
+  const module = await first;
+  assert.equal(calls, 1);
+  assert.equal(await preload(), module);
+  let attempts = 0;
+  const retry = createPagePreloader(async () => {
+    if (++attempts === 1) throw new Error('network');
+    return 'ready';
+  });
+  await assert.rejects(retry(), /network/);
+  assert.equal(await retry(), 'ready');
+  assert.equal(attempts, 2);
 });
 test('PDF: hoja de resguardo válida, precios exactos e integridad de la plantilla', async () => {
   const fonts = {

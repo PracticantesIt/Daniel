@@ -5,24 +5,47 @@ import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
 import { currentModule, equipmentTypes, modules } from './shared/modules';
+import type { ModuleKey } from './shared/modules';
+import { SectionGuide } from './shared/SectionGuide';
+import { createPagePreloader, readTableDensity, saveTableDensity } from './shared/experience';
+import type { TableDensity } from './shared/experience';
 import { Login } from './modules/auth/Login';
-const CatalogsPage = lazy(() =>
+const loadCatalogs = createPagePreloader(() =>
   import('./modules/catalogs/CatalogsPage').then((module) => ({ default: module.CatalogsPage })),
 );
-const AdminsPage = lazy(() =>
+const loadAdmins = createPagePreloader(() =>
   import('./modules/admins/AdminsPage').then((module) => ({ default: module.AdminsPage })),
 );
 import { InventoryHome } from './modules/InventoryHome';
 import './modules.css';
-const EquipmentPage = lazy(() =>
+const loadEquipment = createPagePreloader(() =>
   import('./modules/equipment/EquipmentPage').then((module) => ({ default: module.EquipmentPage })),
 );
-const HistoryPage = lazy(() =>
+const loadHistory = createPagePreloader(() =>
   import('./modules/history/HistoryPage').then((module) => ({ default: module.HistoryPage })),
 );
-const KnowledgePage = lazy(() =>
+const loadKnowledge = createPagePreloader(() =>
   import('./modules/knowledge/KnowledgePage').then((module) => ({ default: module.KnowledgePage })),
 );
+const CatalogsPage = lazy(loadCatalogs);
+const AdminsPage = lazy(loadAdmins);
+const EquipmentPage = lazy(loadEquipment);
+const HistoryPage = lazy(loadHistory);
+const KnowledgePage = lazy(loadKnowledge);
+function preloadSection(key: ModuleKey) {
+  const load = equipmentTypes[key]
+    ? loadEquipment
+    : key === 'configuraciones'
+      ? loadCatalogs
+      : key === 'admins'
+        ? loadAdmins
+        : key === 'historico'
+          ? loadHistory
+          : key === 'conocimiento'
+            ? loadKnowledge
+            : null;
+  if (load) void load().catch(() => {});
+}
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -32,6 +55,7 @@ export function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [error, setError] = useState('');
+  const [density, setDensity] = useState<TableDensity>(readTableDensity);
   useEffect(() => {
     let active = true;
     currentSession()
@@ -101,8 +125,24 @@ export function App() {
     );
   const administrator = session.user.roles.includes('ADMIN');
   const equipmentType = equipmentTypes[moduleKey];
+  const activeModule = modules.find((module) => module.key === moduleKey);
+  const roleLabel = administrator
+    ? 'Administrador'
+    : session.user.roles.includes('TECNICO')
+      ? 'Técnico'
+      : 'Consulta';
   return (
-    <div className="workspace">
+    <div className="workspace" data-density={density}>
+      <a
+        className="workspace-skip"
+        href="#workspace-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('workspace-content')?.focus();
+        }}
+      >
+        Saltar al contenido
+      </a>
       <header className="workspace-header">
         <button
           className="icon-button mobile-menu"
@@ -114,10 +154,33 @@ export function App() {
           <Menu size={22} />
         </button>
         <Brand />
-        <div className="workspace-user">
-          <UserRound size={18} />
-          <span>{session.user.nombre_usuario}</span>
+        <div className="workspace-context">
+          <span aria-hidden="true">/</span>
+          <span>{activeModule?.label ?? 'Inicio'}</span>
         </div>
+        <div className="workspace-user">
+          <span className="workspace-avatar" aria-hidden="true">
+            <UserRound size={18} />
+          </span>
+          <div>
+            <span>{session.user.nombre_usuario}</span>
+            <small className="workspace-role">{roleLabel}</small>
+          </div>
+        </div>
+        <label className="workspace-view-control">
+          Vista
+          <select
+            value={density}
+            onChange={(event) => {
+              const value = event.target.value === 'compact' ? 'compact' : 'comfortable';
+              setDensity(value);
+              saveTableDensity(value);
+            }}
+          >
+            <option value="comfortable">Cómoda</option>
+            <option value="compact">Compacta</option>
+          </select>
+        </label>
         <button
           className="secondary-button logout-button"
           onClick={logout}
@@ -145,6 +208,8 @@ export function App() {
                     <a
                       key={module.key}
                       href={'#' + module.key}
+                      onPointerEnter={() => preloadSection(module.key)}
+                      onFocus={() => preloadSection(module.key)}
                       onClick={() => setMenuOpen(false)}
                       aria-current={module.key === moduleKey ? 'page' : undefined}
                     >
@@ -160,16 +225,19 @@ export function App() {
             GRAMMER · Inventario IT
           </div>
         </nav>
-        <main className="workspace-main">
+        <main className="workspace-main" id="workspace-content" tabIndex={-1}>
           {error && (
             <div className="message error" role="alert">
               {error}
             </div>
           )}
+          <SectionGuide moduleKey={moduleKey} />
           <Suspense
             fallback={
-              <div className="table-empty" role="status">
-                Cargando módulo…
+              <div className="section-loading" role="status" aria-live="polite">
+                <span className="loading-block" aria-hidden="true" />
+                <span className="loading-block" aria-hidden="true" />
+                <p>Preparando sección…</p>
               </div>
             }
           >
