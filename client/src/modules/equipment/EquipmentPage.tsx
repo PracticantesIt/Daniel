@@ -44,7 +44,6 @@ export function EquipmentPage({
 }) {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
-  const [stateId, setStateId] = useState('all');
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
@@ -55,7 +54,7 @@ export function EquipmentPage({
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
   const list = useResource(
-    '/equipment?' + new URLSearchParams({ type, q: query, stateId, page: String(page) }),
+    '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page) }),
     parseEquipmentPage,
     onExpired,
   );
@@ -175,23 +174,6 @@ export function EquipmentPage({
               <Search size={17} />
             </button>
           </form>
-          <label className="state-filter">
-            Estado
-            <select
-              value={stateId}
-              onChange={(e) => {
-                setStateId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">Todos</option>
-              {options.data?.states.map((state) => (
-                <option key={state.id} value={state.id}>
-                  {state.name}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             className="icon-button"
             aria-label="Exportar página CSV"

@@ -40,7 +40,7 @@ export function EquipmentEditor({
   const [serial, setSerial] = useState(record?.serial ?? '');
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
-  const [stateId, setStateId] = useState<string>(
+  const [stateId] = useState<string>(
     record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? '',
   );
   const [hostname, setHostname] = useState(record?.hostname ?? '');
@@ -281,23 +281,6 @@ export function EquipmentEditor({
                 createLabel="Nuevo modelo"
                 hint="Escribe para buscar. Si falta el modelo, créalo aquí con su marca sin perder la captura."
               />
-              <div className="field">
-                <label htmlFor="equipment-state">Estado</label>
-                <select
-                  className="form-input"
-                  id="equipment-state"
-                  required
-                  value={stateId}
-                  onChange={(e) => setStateId(e.target.value)}
-                >
-                  <option value="">Selecciona un estado</option>
-                  {options.states.map((state) => (
-                    <option key={state.id} value={state.id}>
-                      {state.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
               {(computer || type === 'OTRO') && (
                 <>
                   <div className="field">

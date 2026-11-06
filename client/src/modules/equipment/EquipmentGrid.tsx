@@ -21,7 +21,6 @@ export function equipmentColumns(type: DeviceType): Column[] {
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
   ];
   const notes: Column = { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes };
-  const state: Column = { key: 'state', label: 'Estado', width: 145, value: (r) => r.stateName };
   if (type === 'TELEFONO')
     return [
       ...identity,
@@ -34,7 +33,6 @@ export function equipmentColumns(type: DeviceType): Column[] {
         value: (r) => r.imeis.map((i) => i.value).join(' / ') || null,
       },
       notes,
-      state,
     ];
   if (type === 'OTRO')
     return [
@@ -42,7 +40,6 @@ export function equipmentColumns(type: DeviceType): Column[] {
       { key: 'hostname', label: 'Nombre del equipo', width: 180, value: (r) => r.hostname || r.model },
       { key: 'description', label: 'Descripción', width: 230, value: (r) => r.description },
       { key: 'quantity', label: 'Cantidad', width: 100, value: () => '1' },
-      state,
     ];
   return [
     ...identity,
@@ -53,7 +50,6 @@ export function equipmentColumns(type: DeviceType): Column[] {
     { key: 'brand', label: 'Marca', width: 95, value: (r) => r.brand },
     { key: 'components', label: 'Equipos', width: 150, value: accessories },
     notes,
-    state,
   ];
 }
 export function EquipmentGrid({

@@ -97,13 +97,12 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     'Marca',
     'Equipos',
     'Observaciones',
-    'Estado',
   ];
   const expected: Record<DeviceType, string[]> = {
     LAPTOP: computerColumns,
     PC: computerColumns,
-    TELEFONO: ['Id', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones', 'Estado'],
-    OTRO: ['Id', 'Usuario', 'Área', 'Nombre del equipo', 'Descripción', 'Cantidad', 'Estado'],
+    TELEFONO: ['Id', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
+    OTRO: ['Id', 'Usuario', 'Área', 'Nombre del equipo', 'Descripción', 'Cantidad'],
   };
   for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
     const columns = equipmentColumns(type);
@@ -1048,7 +1047,7 @@ test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los ID
       />,
     );
     assert(html.includes('for="equipment-model"'));
-    assert(html.includes('value="9007199254740993"'));
+    assert(!html.includes('id="equipment-state"'));
     const computer = type === 'LAPTOP' || type === 'PC';
     assert.equal(html.includes('id="equipment-serial"'), computer);
     assert.equal(html.includes('id="equipment-imei1"'), type === 'TELEFONO');

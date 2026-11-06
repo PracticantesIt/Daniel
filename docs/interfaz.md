@@ -19,3 +19,5 @@ Los campos históricos ocultos conservan sus valores al actualizar un registro. 
 Los campos de Área, Ubicación y Modelo tienen un desplegable visible. Al enfocar el campo o abrir su flecha se muestran todas las opciones recibidas del catálogo, incluso si ya hay un valor escrito. Escribir filtra por nombre, detalle o Id sin distinguir mayúsculas ni acentos. Se mantiene la entrada libre y el botón para agregar una opción nueva desde la captura; las opciones homónimas conservan su Id.
 
 Las flechas recorren las opciones y Enter confirma la opción activa; Escape cierra la lista y Tab continúa por el formulario. Abrir la lista conserva el borrador. Los campos bloqueados, incluidos los que están dentro de un formulario ocupado, no permiten cambiar la selección.
+
+El estado del equipo se conserva internamente y ya no aparece como columna, filtro ni campo de captura. Los equipos nuevos mantienen el estado operativo predeterminado. La baja, la asignación y el histórico siguen utilizando los valores reales registrados.
