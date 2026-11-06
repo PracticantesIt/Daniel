@@ -85,8 +85,8 @@ const sampleRecord: EquipmentRecord = {
   createdAt: '2026-11-05 00:00:00.000000',
   version: '2026-11-05 00:00:00.000000',
 };
-test('Inventarios: columnas separadas en el orden solicitado, datos escapados y columnas adicionales de teléfono', () => {
-  const expected = [
+test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
+  const computerColumns = [
     'Id',
     'Usuario',
     'Área',
@@ -99,16 +99,20 @@ test('Inventarios: columnas separadas en el orden solicitado, datos escapados y 
     'Observaciones',
     'Estado',
   ];
+  const expected: Record<DeviceType, string[]> = {
+    LAPTOP: computerColumns,
+    PC: computerColumns,
+    TELEFONO: ['Id', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones', 'Estado'],
+    OTRO: ['Id', 'Usuario', 'Área', 'Nombre del equipo', 'Descripción', 'Cantidad', 'Estado'],
+  };
   for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
     const columns = equipmentColumns(type);
-    assert.deepEqual(
-      columns.filter((c) => c.key !== 'imeis' && c.key !== 'line').map((c) => c.label),
-      expected,
-    );
+    const computer = type === 'LAPTOP' || type === 'PC';
+    assert.deepEqual(columns.map((c) => c.label), expected[type]);
     const html = renderToStaticMarkup(
       <EquipmentGrid
         type={type}
-        records={[{ ...sampleRecord, type }]}
+        records={[{ ...sampleRecord, type, description: 'Descripción <script>alert(1)</script>' }]}
         loading={false}
         hint=""
         actions={() => <button>Ver equipo</button>}
@@ -116,13 +120,20 @@ test('Inventarios: columnas separadas en el orden solicitado, datos escapados y 
         openLabel="Editar"
       />,
     );
-    assert(html.includes('000ABC123') && html.includes('Usuario de prueba') && html.includes('GRAMMER-01'));
+    assert(html.includes('Usuario de prueba'));
+    assert.equal(html.includes('000ABC123'), computer);
+    assert.equal(html.includes('GRAMMER-01'), type !== 'TELEFONO');
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'));
     assert.equal(html.includes('000000000000001'), type === 'TELEFONO');
     assert.equal(html.includes('+524421111111'), type === 'TELEFONO');
     assert(html.includes('scope="col"'));
     assert.equal(columns[0].value(sampleRecord), '9007199254740993');
     assert(!html.includes('LAP1'));
+    if (type === 'OTRO') {
+      assert(html.includes('Cada fila representa una unidad de inventario.'));
+      assert.equal(columns.find((column) => column.key === 'quantity')?.value(sampleRecord), '1');
+      assert.equal(columns.find((column) => column.key === 'hostname')?.value({ ...sampleRecord, hostname: null }), sampleRecord.model);
+    }
   }
 });
 
@@ -1030,7 +1041,14 @@ test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los ID
     );
     assert(html.includes('Modelo ' + type));
     assert(html.includes('value="9007199254740993"'));
-    assert.equal(html.includes('id="equipment-imei1"'), type === 'TELEFONO' || type === 'OTRO');
+    const computer = type === 'LAPTOP' || type === 'PC';
+    assert.equal(html.includes('id="equipment-serial"'), computer);
+    assert.equal(html.includes('id="equipment-imei1"'), type === 'TELEFONO');
+    assert.equal(html.includes('id="equipment-imei2"'), type === 'TELEFONO');
+    assert.equal(html.includes('id="equipment-line"'), type === 'TELEFONO');
+    assert.equal(html.includes('id="equipment-hostname"'), type !== 'TELEFONO');
+    assert.equal(html.includes('id="equipment-description"'), type !== 'TELEFONO');
+    assert.equal(html.includes('Especificaciones'), computer);
     assert.equal(html.includes('id="equipment-parent"'), type === 'OTRO');
     assert(html.includes('Guardar equipo'));
   }

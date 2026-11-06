@@ -16,6 +16,23 @@ import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
 import { CustodyDialog } from './CustodyDialog';
+
+const searchPrompts: Record<DeviceType, string> = {
+  LAPTOP: 'Id, serie, nombre del equipo o usuario',
+  PC: 'Id, serie, nombre del equipo o usuario',
+  TELEFONO: 'Id, IMEI, número, modelo o usuario',
+  OTRO: 'Id, nombre del equipo, modelo o usuario',
+};
+const identificationNotes: Record<DeviceType, string> = {
+  LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
+  PC: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
+  TELEFONO: 'IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
+  OTRO: 'Cada dispositivo conserva su Id numérico y su histórico de asignaciones y bajas.',
+};
+function isComputer(type: DeviceType): boolean {
+  return type === 'LAPTOP' || type === 'PC';
+}
+
 export function EquipmentPage({
   type,
   session,
@@ -148,7 +165,7 @@ export function EquipmentPage({
               <Search size={18} />
               <input
                 aria-label="Buscar equipos"
-                placeholder="Id, serial, IMEI o usuario"
+                placeholder={searchPrompts[type]}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={120}
@@ -267,9 +284,7 @@ export function EquipmentPage({
           onPage={setPage}
         />
       </div>
-      <p className="module-note">
-        Seriales e IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.
-      </p>
+      <p className="module-note">{identificationNotes[type]}</p>
       {editor && options.data && (
         <EquipmentEditor
           key={editor.record?.id ?? 'new'}
@@ -326,17 +341,11 @@ export function EquipmentPage({
           <div className="record-body">
             <dl className="detail-grid">
               {[
-                ['Id numérico', view.id],
+                ...equipmentColumns(view.type)
+                  .filter((column) => column.key !== 'notes' && column.key !== 'components')
+                  .map((column) => [column.label, column.value(view)]),
                 ['Código de inventario', view.code],
-                ['Serial', view.serial],
-                ['Estado', view.stateName],
-                ['Nombre del equipo', view.hostname],
-                ['Responsable', view.responsible],
-                ['Área', view.area],
-                ['Ubicación', view.location],
-                ['IMEI', view.imeis.map((i) => i.value).join(' / ') || null],
-                ['Línea', view.line],
-                ['Equipo principal', view.parentId],
+                ...(view.type === 'OTRO' ? [['Equipo principal', view.parentId]] : []),
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -345,9 +354,9 @@ export function EquipmentPage({
                 </div>
               ))}
             </dl>
-            {view.description && (
+            {isComputer(view.type) && view.description && (
               <section className="detail-section">
-                <h3>Descripción</h3>
+                <h3>Especificaciones</h3>
                 <p>{view.description}</p>
               </section>
             )}
@@ -357,7 +366,7 @@ export function EquipmentPage({
                 <p className="preserve-lines">{view.notes}</p>
               </section>
             )}
-            {view.components.length > 0 && (
+            {isComputer(view.type) && view.components.length > 0 && (
               <section className="detail-section">
                 <h3>Accesorios vinculados</h3>
                 <ul>
@@ -416,7 +425,11 @@ export function EquipmentPage({
           description={
             'El equipo con Id ' +
             retiring.id +
-            ' se marcará como baja. Se conservarán su serial, IMEI e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
+            (retiring.type === 'TELEFONO'
+              ? ' se marcará como baja. Se conservarán sus IMEI e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
+              : isComputer(retiring.type)
+                ? ' se marcará como baja. Se conservarán su número de serie e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
+                : ' se marcará como baja. Se conservarán sus datos e histórico, y se cerrarán sus asignaciones y vínculos vigentes.')
           }
           action="Eliminar equipo"
           reason

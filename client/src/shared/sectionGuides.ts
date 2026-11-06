@@ -10,14 +10,20 @@ export interface SectionGuideDefinition {
   readonly steps: readonly [SectionGuideStep, SectionGuideStep, SectionGuideStep];
 }
 
-function equipmentGuide(title: string, currency: 'MXN' | 'USD'): SectionGuideDefinition {
+function equipmentGuide(
+  title: string,
+  currency: 'MXN' | 'USD',
+  searchFields: string,
+): SectionGuideDefinition {
   return {
     title,
     steps: [
       {
         title: 'Encuentra el equipo',
         description:
-          'Busca por Id, serie o responsable. Selecciona una fila para consultar sus datos o editarlos, según tus permisos.',
+          'Busca por ' +
+          searchFields +
+          '. Selecciona una fila para consultar sus datos o editarlos, según tus permisos.',
       },
       {
         title: 'Captura sin salir del formulario',
@@ -56,10 +62,14 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
-  laptops: equipmentGuide('Trabaja con laptops', 'USD'),
-  pcs: equipmentGuide('Trabaja con PCs', 'USD'),
-  telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN'),
-  otros: equipmentGuide('Trabaja con otros dispositivos', 'USD'),
+  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Id, serie, nombre del equipo o responsable'),
+  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Id, serie, nombre del equipo o responsable'),
+  telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN', 'Id, IMEI, número, modelo o responsable'),
+  otros: equipmentGuide(
+    'Trabaja con otros dispositivos',
+    'USD',
+    'Id, nombre del equipo, modelo o responsable',
+  ),
   conocimiento: {
     title: 'Administra los datos del inventario',
     steps: [

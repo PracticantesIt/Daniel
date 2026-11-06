@@ -15,29 +15,45 @@ function accessories(record: EquipmentRecord): string | null {
   return [...linked, ...(original ? [original] : [])].join(' / ') || null;
 }
 export function equipmentColumns(type: DeviceType): Column[] {
-  return [
+  const identity: Column[] = [
     { key: 'id', label: 'Id', width: 100, value: (r) => r.id },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) => r.responsible },
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
+  ];
+  const notes: Column = { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes };
+  const state: Column = { key: 'state', label: 'Estado', width: 145, value: (r) => r.stateName };
+  if (type === 'TELEFONO')
+    return [
+      ...identity,
+      { key: 'line', label: 'Número', width: 135, value: (r) => r.line },
+      { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
+      {
+        key: 'imeis',
+        label: 'IMEI',
+        width: 175,
+        value: (r) => r.imeis.map((i) => i.value).join(' / ') || null,
+      },
+      notes,
+      state,
+    ];
+  if (type === 'OTRO')
+    return [
+      ...identity,
+      { key: 'hostname', label: 'Nombre del equipo', width: 180, value: (r) => r.hostname || r.model },
+      { key: 'description', label: 'Descripción', width: 230, value: (r) => r.description },
+      { key: 'quantity', label: 'Cantidad', width: 100, value: () => '1' },
+      state,
+    ];
+  return [
+    ...identity,
     { key: 'location', label: 'Lugar', width: 150, value: (r) => r.location },
     { key: 'hostname', label: 'Nombre del equipo', width: 155, value: (r) => r.hostname ?? r.description },
     { key: 'serial', label: 'No. de serie', width: 150, value: (r) => r.serial },
     { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
     { key: 'brand', label: 'Marca', width: 95, value: (r) => r.brand },
-    ...(type === 'TELEFONO'
-      ? [
-          {
-            key: 'imeis',
-            label: 'IMEI',
-            width: 175,
-            value: (r: EquipmentRecord) => r.imeis.map((i) => i.value).join(' / ') || null,
-          },
-          { key: 'line', label: 'Número', width: 135, value: (r: EquipmentRecord) => r.line },
-        ]
-      : []),
     { key: 'components', label: 'Equipos', width: 150, value: accessories },
-    { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes },
-    { key: 'state', label: 'Estado', width: 145, value: (r) => r.stateName },
+    notes,
+    state,
   ];
 }
 export function EquipmentGrid({
@@ -71,7 +87,14 @@ export function EquipmentGrid({
         className="data-table inventory-grid"
         style={{ minWidth: columns.reduce((total, c) => total + c.width, 236) }}
       >
-        <caption className="sr-only">Inventario con columnas independientes</caption>
+        <caption
+          className={type === 'OTRO' ? 'inventory-grid-hint' : 'sr-only'}
+          style={type === 'OTRO' ? { textAlign: 'left' } : undefined}
+        >
+          {type === 'OTRO'
+            ? 'Cada fila representa una unidad de inventario.'
+            : 'Inventario con columnas independientes'}
+        </caption>
         <colgroup>
           {columns.map((c) => (
             <col key={c.key} style={{ width: c.width }} />

@@ -63,6 +63,7 @@ export function EquipmentEditor({
   const [addingModel, setAddingModel] = useState(false);
   const [creatingOption, setCreatingOption] = useState<'areas' | 'locations' | null>(null);
   const locked = busy || creatingOption !== null;
+  const computer = type === 'LAPTOP' || type === 'PC';
   const retired = options.states.find((state) => state.id === stateId)?.code === 'BAJA';
   const models = options.catalogs.models.filter(
     (model) => model.type === type && (model.active || model.id === record?.modelId),
@@ -252,17 +253,19 @@ export function EquipmentEditor({
                 />
                 <p className="field-hint">Referencia opcional, independiente del Id numérico.</p>
               </div>
-              <div className="field">
-                <label htmlFor="equipment-serial">Número de serie</label>
-                <input
-                  className="form-input"
-                  id="equipment-serial"
-                  value={serial}
-                  onChange={(e) => setSerial(e.target.value)}
-                  maxLength={100}
-                  autoComplete="off"
-                />
-              </div>
+              {computer && (
+                <div className="field">
+                  <label htmlFor="equipment-serial">Número de serie</label>
+                  <input
+                    className="form-input"
+                    id="equipment-serial"
+                    value={serial}
+                    onChange={(e) => setSerial(e.target.value)}
+                    maxLength={100}
+                    autoComplete="off"
+                  />
+                </div>
+              )}
               <CatalogChoiceField
                 id="equipment-model"
                 label="Modelo"
@@ -295,31 +298,39 @@ export function EquipmentEditor({
                   ))}
                 </select>
               </div>
-              <div className="field">
-                <label htmlFor="equipment-hostname">Nombre del equipo</label>
-                <input
-                  className="form-input"
-                  id="equipment-hostname"
-                  value={hostname}
-                  onChange={(e) => setHostname(e.target.value)}
-                  maxLength={100}
-                  placeholder="Nombre de red o nombre interno"
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="equipment-description">Descripción</label>
-                <input
-                  className="form-input"
-                  id="equipment-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  maxLength={255}
-                />
-              </div>
-              {(type === 'TELEFONO' || type === 'OTRO') && (
+              {(computer || type === 'OTRO') && (
                 <>
                   <div className="field">
-                    <label htmlFor="equipment-imei1">IMEI 1</label>
+                    <label htmlFor="equipment-hostname">Nombre del equipo</label>
+                    <input
+                      className="form-input"
+                      id="equipment-hostname"
+                      value={hostname}
+                      onChange={(e) => setHostname(e.target.value)}
+                      maxLength={100}
+                      placeholder={
+                        computer ? 'Nombre de red o nombre interno' : 'Nombre del dispositivo'
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="equipment-description">
+                      {computer ? 'Especificaciones' : 'Descripción'}
+                    </label>
+                    <input
+                      className="form-input"
+                      id="equipment-description"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      maxLength={255}
+                    />
+                  </div>
+                </>
+              )}
+              {type === 'TELEFONO' && (
+                <>
+                  <div className="field">
+                    <label htmlFor="equipment-imei1">IMEI</label>
                     <input
                       className="form-input"
                       id="equipment-imei1"
@@ -346,7 +357,7 @@ export function EquipmentEditor({
                     />
                   </div>
                   <div className="field">
-                    <label htmlFor="equipment-line">Línea telefónica</label>
+                    <label htmlFor="equipment-line">Número telefónico</label>
                     <input
                       className="form-input"
                       id="equipment-line"
@@ -468,7 +479,11 @@ export function EquipmentEditor({
           </fieldset>
           {!record && (
             <p className="inline-note">
-              Si el serial o IMEI ya está registrado, se actualizará el mismo equipo sin duplicarlo.
+              {type === 'TELEFONO'
+                ? 'Si el IMEI ya está registrado, se actualizará el mismo teléfono sin duplicarlo.'
+                : computer
+                  ? 'Si el número de serie ya está registrado, se actualizará el mismo equipo sin duplicarlo.'
+                  : 'Si el código de inventario ya está registrado, se actualizará el mismo dispositivo sin duplicarlo.'}
             </p>
           )}
           {retired && (

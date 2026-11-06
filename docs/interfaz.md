@@ -11,3 +11,7 @@ Las páginas mantienen su carga independiente. Al enfocar o acercar el puntero a
 Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. En móvil se redistribuyen los controles y los paneles de catálogos; los textos de las acciones se conservan. La opción de saltar al contenido mantiene la sección activa.
 
 El cambio no requiere SQL y conserva las APIs, permisos, datos y formatos de resguardo existentes. Las pruebas cubren las instrucciones, permisos de inicio, almacenamiento de preferencias, precarga, selección de tablas, formularios, generación de documentos y CRUD existentes.
+
+Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran serie, nombre de equipo y especificaciones; Teléfonos utiliza número e IMEI; Otros separa el nombre de la descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
+
+Los campos históricos ocultos conservan sus valores al actualizar un registro. Área y ubicación siguen disponibles al registrar un destino. El icono de la pestaña utiliza la mascota pixelada de GRAMMER desde la misma carpeta del despliegue.
