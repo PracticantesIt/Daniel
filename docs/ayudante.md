@@ -1,4 +1,4 @@
-# Clippy: ayudante flotante
+# GRAMMER: ayudante flotante
 
 El ayudante está disponible después de iniciar sesión. La mascota abre una guía de tres pasos que cambia con la sección activa. El enlace **Cómo usar esta sección** abre el mismo panel.
 
@@ -8,12 +8,13 @@ Solo se guardan localmente la posición y la preferencia de animación. La ayuda
 
 ## Sprite
 
-- Archivo utilizado: `client/public/clippy-pixel.png`.
+- Archivo utilizado: `client/public/grammer-helper-pixel.png`.
+- Diseño: símbolo circular de GRAMMER con ojos en pixel art, basado en el logo original.
 - Generación: herramienta integrada `image_gen`, con transparencia real; animación de la interfaz mediante CSS.
 - No se modifica el logo corporativo ni las plantillas de resguardo.
 
 ### Prompt de generación
 
 ```text
-Use case: stylized-concept. Asset type: transparent pixel-art mascot sprite for a floating web assistant. Primary request: Clippy, the recognizable friendly silver paperclip office assistant with two large expressive white eyes, black pupils and curved dark eyebrows. One single complete character, no paper sheet, no extra objects, no text. Crisp charming 1990s 16-bit pixel art, a deliberately visible square pixel grid and stepped outlines, flat shading with a restrained palette of silver, white, charcoal outlines and subtle corporate blue highlights. Upright curled paperclip silhouette, slightly tilted friendly attentive pose, both eyes looking toward the viewer, happy helpful expression. Full character centered, fills about 85 percent of a square canvas, isolated with real transparent alpha background and generous even clear padding around every edge. Sprite should remain recognizable at 80 pixels tall. No gradients, no smooth vector curves, no photorealistic 3D, no checkerboard backdrop, no shadow outside the character, no watermark, no lettering.
+Use case: style-transfer. Asset type: transparent pixel-art mascot sprite for the GRAMMER inventory web assistant. Input image 1 is the source logo and identity reference. Transform ONLY its circular blue symbol into a charming 16-bit pixel-art character with two large expressive white eyes and dark pupils. Preserve the highly recognizable circular silhouette, the exact royal corporate blue of the reference, and the symmetrical branching/trunk negative-space pattern inside the emblem. Add just the friendly eyes in the upper part without obscuring most of that branching design. The emblem itself is the entire mascot: no arms, legs, extra body, surrounding objects, badge, frame, or paperclip. Use only the round symbol; omit the GRAMMER wordmark so the sprite reads clearly at 80 pixels tall. Crisp stepped square pixel contours, deliberate visible pixel grid, restrained blue/white/charcoal palette, flat pixel shading, not 3D. Front-facing, centered square composition, symbol fills about 85 percent of the canvas with even transparent padding. Genuinely transparent alpha background, including the symbol's negative-space cuts. No opaque rectangular backdrop, no checkerboard, no drop shadow, no watermark, no text.
 ```

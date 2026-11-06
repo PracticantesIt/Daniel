@@ -89,7 +89,7 @@ export function SectionGuide({
         <button type="button" className="section-guide-toggle" onClick={onOpenAssistant}>
           <BookOpen size={17} aria-hidden="true" />
           Cómo usar esta sección
-          <span className="section-guide-clippy">con Clippy</span>
+          <span className="section-guide-clippy">con GRAMMER</span>
         </button>
       </div>
     );

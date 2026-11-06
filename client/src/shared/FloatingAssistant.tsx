@@ -181,14 +181,14 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
         ref={launcher}
         className="clippy-launcher"
         type="button"
-        aria-label={open ? 'Minimizar ayuda de Clippy' : 'Abrir ayuda de Clippy'}
+        aria-label={open ? 'Minimizar ayuda de GRAMMER' : 'Abrir ayuda de GRAMMER'}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => (open ? closePanel() : setOpen(true))}
       >
         <img
           className="clippy-sprite"
-          src={base + 'clippy-pixel.png'}
+          src={base + 'grammer-helper-pixel.png'}
           alt=""
           width="80"
           height="80"
@@ -199,7 +199,7 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
       <button
         className="clippy-move"
         type="button"
-        aria-label="Mover a Clippy"
+        aria-label="Mover al ayudante"
         aria-describedby={instructionsId}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
@@ -228,14 +228,14 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
         >
           <div className="clippy-panel-header">
             <div>
-              <h2 id={titleId}>Clippy · Tu ayudante</h2>
+              <h2 id={titleId}>GRAMMER · Tu ayudante</h2>
               <p className="clippy-caption">Guía de {moduleLabel}</p>
             </div>
             <div className="clippy-panel-tools">
               <button
                 className="clippy-panel-move"
                 type="button"
-                aria-label="Mover a Clippy desde la ayuda"
+                aria-label="Mover al ayudante desde la ayuda"
                 aria-describedby={instructionsId}
                 onPointerDown={startDrag}
                 onPointerMove={moveDrag}
@@ -293,7 +293,7 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
             <button
               type="button"
               className="clippy-animation-toggle"
-              aria-label="Animación de Clippy"
+              aria-label="Animación del ayudante"
               aria-pressed={!settings.paused}
               onClick={() =>
                 updateSettings({

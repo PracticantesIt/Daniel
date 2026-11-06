@@ -579,7 +579,7 @@ test('Interfaz: densidad personal recuperable y almacenamiento bloqueado no impi
     }),
   );
 });
-test('Clippy: recuerda solo sus preferencias y tolera datos corruptos o almacenamiento bloqueado', () => {
+test('Ayudante GRAMMER: recuerda solo sus preferencias y tolera datos corruptos o almacenamiento bloqueado', () => {
   const values = new Map<string, string>();
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
@@ -625,7 +625,7 @@ test('Clippy: recuerda solo sus preferencias y tolera datos corruptos o almacena
   );
 });
 
-test('Clippy: al redimensionar conserva la posición y mantiene mascota y panel dentro de la pantalla', () => {
+test('Ayudante GRAMMER: al redimensionar conserva la posición y mantiene mascota y panel dentro de la pantalla', () => {
   for (const viewport of [
     { width: 1280, height: 800 },
     { width: 320, height: 568 },
@@ -673,7 +673,7 @@ test('Clippy: al redimensionar conserva la posición y mantiene mascota y panel 
   assert(Number.isFinite(popup.x) && Number.isFinite(popup.y) && popup.x >= 0 && popup.y >= 0);
 });
 
-test('Clippy: se mueve con el teclado sin salir de los límites y Home lo devuelve a la esquina', () => {
+test('Ayudante GRAMMER: se mueve con el teclado sin salir de los límites y Home lo devuelve a la esquina', () => {
   const viewport = { width: 1280, height: 800 },
     position = { x: 0.5, y: 0.5 };
   const original = assistantPixels(position, viewport);
@@ -697,12 +697,12 @@ test('Clippy: se mueve con el teclado sin salir de los límites y Home lo devuel
   assert.deepEqual(position, { x: 0.5, y: 0.5 }, 'el movimiento no modifica la posición entregada');
 });
 
-test('Clippy: inicia minimizado, con sprite local y control de movimiento descrito para teclado', () => {
+test('Ayudante GRAMMER: inicia minimizado, con sprite local y control de movimiento descrito para teclado', () => {
   const html = renderToStaticMarkup(<FloatingAssistant moduleKey="telefonos" />);
-  assert(html.includes('src="/Daniel/inventarioIt/clippy-pixel.png"'));
-  assert(html.includes('aria-label="Abrir ayuda de Clippy"') && html.includes('aria-expanded="false"'));
-  assert(html.includes('aria-label="Mover a Clippy"') && html.includes('draggable="false"'));
-  assert(!html.includes('<aside') && !html.includes('Clippy · Tu ayudante'));
+  assert(html.includes('src="/Daniel/inventarioIt/grammer-helper-pixel.png"'));
+  assert(html.includes('aria-label="Abrir ayuda de GRAMMER"') && html.includes('aria-expanded="false"'));
+  assert(html.includes('aria-label="Mover al ayudante"') && html.includes('draggable="false"'));
+  assert(!html.includes('<aside') && !html.includes('GRAMMER · Tu ayudante'));
   const instructionsId = html.match(/aria-describedby="([^"]+)"/)?.[1];
   assert(instructionsId && html.includes('id="' + instructionsId + '"'));
   assert(html.includes('usa las flechas') && html.includes('Inicio me devuelve a la esquina'));
