@@ -6,11 +6,13 @@ El control **Mover** permite arrastrarlo; con el foco en ese control, las flecha
 
 Solo se guardan localmente la posición y la preferencia de animación. La ayuda funciona con instrucciones de la propia aplicación; no utiliza un chat de IA, llamadas externas, nuevas credenciales ni SQL.
 
-## Easter egg: Snake
+## Easter egg: GRAMMER Arcade
 
-Pulsa **Mover siete veces en cuatro segundos** para abrir el minijuego. Arrastrar al ayudante o desplazarlo con las flechas reinicia la secuencia; no se abre sobre un formulario activo. También admite las pulsaciones de Enter o Espacio sobre Mover.
+Pulsa **Mover siete veces en cuatro segundos** para abrir el menú de juegos. Arrastrar al ayudante o desplazarlo con las flechas reinicia la secuencia; no se abre sobre un formulario activo. También admite las pulsaciones de Enter o Espacio sobre Mover. Elige **Snake** o **Pac-GRAMMER**; cada juego carga su código al seleccionarlo.
 
 La partida empieza con **Iniciar juego**. Se controla con flechas, WASD o los botones de dirección, y cada alimento suma diez puntos. Hay pausa, reinicio y cierre con Escape. Al cambiar de ventana se pausa y espera a que pulses Continuar. El juego carga su código al descubrirlo, conserva sus datos solo en memoria y no envía solicitudes a la base.
+
+En **Pac-GRAMMER**, la mascota del logo recorre un laberinto y recoge puntos evitando a los fantasmas. Cuenta con tres vidas y superpuntos que permiten atraparlos temporalmente. Al perder una vida espera a que pulses Continuar. El botón de flecha en el encabezado regresa al menú y cierra la partida; Cerrar o Escape sale del arcade.
 
 ## Sprite
 

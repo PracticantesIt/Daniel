@@ -1,0 +1,69 @@
+/* El símbolo de GRAMMER recorre un laberinto local. */
+.workspace .pacman-dialog { width: calc(100% - 24px); max-width: 456px; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; }
+.workspace .pacman-heading { padding: 12px 16px; gap: 8px; }
+.workspace .pacman-header-copy { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.workspace .pacman-header-copy img { flex: 0 0 28px; width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+.workspace .pacman-heading h2 { margin: 0; font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.workspace .pacman-header-actions { display: flex; flex: 0 0 auto; gap: 4px; }
+.workspace .pacman-header-actions .icon-button { width: 44px; height: 44px; }
+.workspace .pacman-game { padding: 14px 16px 16px; }
+.workspace .pacman-scoreboard { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: #486e8b; font-size: 12px; }
+.workspace .pacman-scoreboard > span { display: inline-flex; align-items: center; gap: 5px; }
+.workspace .pacman-score,
+.workspace .pacman-lives { color: #00558c; font-family: ui-monospace, monospace; font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.workspace .pacman-scoreboard .pacman-power-label { margin-left: auto; font-size: 11px; white-space: nowrap; }
+.workspace .pacman-scoreboard .pacman-power-label.is-powered { color: #8a5e08; }
+.workspace .pacman-board { display: grid; width: 100%; max-width: 280px; aspect-ratio: 1; gap: 1px; margin: 0 auto; padding: 5px; border: 2px solid #2875aa; border-radius: 8px; background: #0b1e32; box-sizing: border-box; outline-offset: 4px; }
+.workspace .pacman-board:focus-visible { outline: 3px solid #62a7d8; }
+.workspace .pacman-cell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; background: #0e2942; }
+.workspace .pacman-cell.is-wall { border-radius: 2px; background: #15679f; box-shadow: inset 0 0 0 1px #3d9bd02e; }
+.workspace .pacman-pellet { width: 22%; height: 22%; min-width: 2px; min-height: 2px; border-radius: 50%; background: #f4dfac; }
+.workspace .pacman-power-pellet { width: 62%; height: 62%; border-radius: 50%; background: #ffcf65; box-shadow: 0 0 4px #ffcf656e; }
+.workspace .pacman-player { position: absolute; z-index: 3; inset: -12%; display: flex; align-items: center; justify-content: center; border: 1px solid #91d6ff; border-radius: 50%; background: #ffffff; box-shadow: 0 0 0 1px #ffffff9c; }
+.workspace .pacman-player img { display: block; width: 90%; height: 90%; object-fit: contain; image-rendering: pixelated; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.workspace .pacman-player[data-invulnerable='true'] { border-color: #ffcf65; box-shadow: 0 0 0 2px #ffcf6580; }
+.workspace .pacman-ghost { position: absolute; z-index: 2; inset: 4% 2% 1%; display: flex; align-items: flex-start; justify-content: center; gap: 11%; padding-top: 23%; border-radius: 46% 46% 0 0; background: #ef9298; clip-path: polygon(0 0,100% 0,100% 100%,82% 84%,65% 100%,50% 84%,34% 100%,18% 84%,0 100%); }
+.workspace .pacman-ghost-1 { background: #bdacff; }
+.workspace .pacman-ghost > span { position: relative; width: 26%; height: 35%; min-height: 3px; border-radius: 50%; background: #ffffff; }
+.workspace .pacman-ghost > span::after { position: absolute; content: ''; top: 30%; left: 35%; width: 45%; height: 45%; min-width: 1px; min-height: 1px; border-radius: 50%; background: #173b58; }
+.workspace .pacman-ghost.is-frightened { background: #68b8e6; }
+.workspace .pacman-ghost.is-returning { opacity: .45; }
+.workspace .pacman-status { margin: 9px 0; color: #416884; font-size: 12px; line-height: 1.5; text-align: center; }
+.workspace .pacman-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.workspace .pacman-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 125px; width: auto; height: auto; min-height: 44px; padding: 9px 11px; font-size: 12px; }
+.workspace .pacman-direction-pad { display: grid; grid-template-columns: repeat(3,44px); grid-template-rows: repeat(2,44px); gap: 5px; justify-content: center; margin: 13px auto 0; }
+.workspace .pacman-direction { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid #c9deee; border-radius: 8px; background: #edf6fd; color: #00558c; cursor: pointer; touch-action: manipulation; }
+.workspace .pacman-direction:hover:not(:disabled) { background: #dbeefa; border-color: #80afd0; }
+.workspace .pacman-direction:active:not(:disabled) { background: #c8e3f7; }
+.workspace .pacman-direction:disabled { opacity: .4; cursor: default; }
+.workspace .pacman-direction-up { grid-column: 2; grid-row: 1; }
+.workspace .pacman-direction-left { grid-column: 1; grid-row: 2; }
+.workspace .pacman-direction-down { grid-column: 2; grid-row: 2; }
+.workspace .pacman-direction-right { grid-column: 3; grid-row: 2; }
+.workspace .pacman-instructions { margin: 11px 0 0; color: #5a778c; font-size: 11px; line-height: 1.5; text-align: center; }
+@media (max-width: 420px) {
+  .workspace .pacman-heading { padding: 10px 12px; }
+  .workspace .pacman-heading h2 { font-size: 17px; }
+  .workspace .pacman-game { padding: 12px 12px 14px; }
+  .workspace .pacman-scoreboard { gap: 8px; font-size: 11px; }
+  .workspace .pacman-actions button { flex-basis: 108px; }
+}
+@media (max-height: 700px) {
+  .workspace .pacman-heading { padding: 8px 12px; }
+  .workspace .pacman-heading h2 { font-size: 17px; }
+  .workspace .pacman-game { padding: 10px 12px 12px; }
+  .workspace .pacman-scoreboard { margin-bottom: 8px; }
+  .workspace .pacman-board { width: min(100%,clamp(160px,calc(100dvh - 390px),260px)); }
+  .workspace .pacman-status { margin: 6px 0; font-size: 11px; }
+  .workspace .pacman-direction-pad { grid-template-columns: repeat(4,44px); grid-template-rows: 44px; margin-top: 8px; }
+  .workspace .pacman-direction-up,
+  .workspace .pacman-direction-left,
+  .workspace .pacman-direction-down,
+  .workspace .pacman-direction-right { grid-column: auto; grid-row: auto; }
+  .workspace .pacman-instructions { margin-top: 8px; line-height: 1.4; }
+  .workspace .pacman-extra-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace .pacman-dialog, .workspace .pacman-dialog * { transition: none !important; scroll-behavior: auto !important; }
+}
+@media print { .workspace .pacman-dialog { display: none !important; } }

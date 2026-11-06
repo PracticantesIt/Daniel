@@ -30,7 +30,7 @@ function gameMessage(game: SnakeState): string {
   return 'Evita las paredes y tu propia cola.';
 }
 
-export function SnakeGame({ onClose }: { onClose: () => void }) {
+export function SnakeGame({ onClose, onBack }: { onClose: () => void; onBack?: () => void }) {
   const [game, setGame] = useState(createSnakeGame);
   const dialog = useRef<HTMLDialogElement>(null);
   const board = useRef<HTMLDivElement>(null);
@@ -76,7 +76,13 @@ export function SnakeGame({ onClose }: { onClose: () => void }) {
   }
 
   function keyDown(event: KeyboardEvent<HTMLDialogElement>) {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.nativeEvent.isComposing
+    )
       return;
     const key = Object.hasOwn(directions, event.key) ? event.key : event.key.toLowerCase();
     const direction = Object.hasOwn(directions, key) ? directions[key] : undefined;
@@ -113,9 +119,22 @@ export function SnakeGame({ onClose }: { onClose: () => void }) {
           <h2 id={titleId}>Snake · GRAMMER</h2>
           <p>Encontraste el easter egg del ayudante.</p>
         </div>
-        <button type="button" className="icon-button" aria-label="Cerrar juego" onClick={onClose}>
-          <X size={20} aria-hidden="true" />
-        </button>
+        <div className="snake-header-actions">
+          {onBack && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Volver al menú"
+              title="Volver al menú"
+              onClick={onBack}
+            >
+              <ArrowLeft size={20} aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" className="icon-button" aria-label="Cerrar juego" onClick={onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
       </div>
       <div className="snake-game">
         <div className="snake-scoreboard">
@@ -149,9 +168,20 @@ export function SnakeGame({ onClose }: { onClose: () => void }) {
           {gameMessage(game)} Puntuación: {game.score}.
         </p>
         <div className="snake-actions">
-          <button ref={startButton} type="button" className="primary-button snake-primary" onClick={playPause}>
+          <button
+            ref={startButton}
+            type="button"
+            className="primary-button snake-primary"
+            onClick={playPause}
+          >
             {running ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {running ? 'Pausar' : game.status === 'paused' ? 'Continuar' : finished ? 'Volver a jugar' : 'Iniciar juego'}
+            {running
+              ? 'Pausar'
+              : game.status === 'paused'
+                ? 'Continuar'
+                : finished
+                  ? 'Volver a jugar'
+                  : 'Iniciar juego'}
           </button>
           <button
             type="button"

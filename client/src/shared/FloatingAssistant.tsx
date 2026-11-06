@@ -104,12 +104,12 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
     if (!gameOpen || Game) return;
     let active = true;
     setGameError('');
-    void import('./SnakeGame')
+    void import('./ArcadeGames')
       .then((module) => {
-        if (active) setGame(() => module.SnakeGame);
+        if (active) setGame(() => module.ArcadeGames);
       })
       .catch(() => {
-        if (active) setGameError('No se pudo cargar el minijuego. Puedes volver a intentarlo.');
+        if (active) setGameError('No se pudieron cargar los minijuegos. Puedes volver a intentarlo.');
       });
     return () => {
       active = false;
@@ -394,7 +394,7 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
         (Game ? (
           <Game onClose={() => setGameOpen(false)} />
         ) : (
-          <RecordDialog title="Snake · GRAMMER" subtitle="Easter egg" onClose={() => setGameOpen(false)}>
+          <RecordDialog title="GRAMMER Arcade" subtitle="Easter egg" onClose={() => setGameOpen(false)}>
             <div className="record-body">
               {gameError ? (
                 <>
@@ -408,7 +408,7 @@ export function FloatingAssistant({ moduleKey }: { moduleKey: ModuleKey }) {
                   </button>
                 </>
               ) : (
-                <p role="status">Preparando Snake…</p>
+                <p role="status">Preparando juegos…</p>
               )}
             </div>
           </RecordDialog>

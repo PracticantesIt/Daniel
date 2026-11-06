@@ -10,6 +10,7 @@
 .workspace .snake-heading { padding: 14px 18px; }
 .workspace .snake-heading h2 { font-size: 20px; }
 .workspace .snake-heading .icon-button { width: 44px; height: 44px; }
+.workspace .snake-header-actions { display: flex; flex-shrink: 0; gap: 4px; }
 .workspace .snake-game { padding: 16px 18px 18px; }
 .workspace .snake-scoreboard { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #466c88; font-size: 12px; }
 .workspace .snake-score { color: #00558c; font-family: ui-monospace, monospace; font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; }
