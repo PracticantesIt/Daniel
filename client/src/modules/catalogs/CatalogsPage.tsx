@@ -131,11 +131,26 @@ export function CatalogsPage({ session, onExpired }: { session: Session; onExpir
           onClick={() => setPriceTab(true)}
         >
           <span>Precios</span>
-          <strong>MXN</strong>
+          <strong>MXN / USD</strong>
         </button>
       </div>
       {priceTab ? (
-        <PricesPanel models={catalogs.data?.models ?? []} session={session} onExpired={onExpired} />
+        <PricesPanel
+          models={catalogs.data?.models ?? []}
+          brands={catalogs.data?.brands ?? []}
+          session={session}
+          onExpired={onExpired}
+          onModelAdded={(model) =>
+            catalogs.setData((current) =>
+              current
+                ? {
+                    ...current,
+                    models: [...current.models.filter((item) => item.id !== model.id), model],
+                  }
+                : current,
+            )
+          }
+        />
       ) : (
         <>
           <div className="data-panel">

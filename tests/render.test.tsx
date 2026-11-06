@@ -5,7 +5,11 @@ import { Children, isValidElement } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { MarkdownContent } from '../client/src/modules/knowledge/MarkdownContent';
 import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor';
-import { entityId } from '../client/src/shared/types';
+import { entityId, parseOptionCreated } from '../client/src/shared/types';
+import { choiceLabel, resolveChoice } from '../client/src/shared/catalogChoices';
+import { CatalogChoiceField } from '../client/src/shared/CatalogChoiceField';
+import { ModelEditor } from '../client/src/modules/catalogs/ModelEditor';
+import { PriceEditor, PricesPanel } from '../client/src/modules/catalogs/PricesPanel';
 import type { DeviceType, Session } from '../client/src/shared/types';
 import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
@@ -232,6 +236,12 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   );
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));
+  for (const field of ['equipment-model', 'equipment-area', 'equipment-location']) {
+    assert(html.includes('list="' + field + '-choices"'));
+  }
+  assert(
+    html.includes('Agregar área') && html.includes('Agregar ubicación') && html.includes('Nuevo modelo'),
+  );
   assert(html.includes('<input class="form-input" id="equipment-responsible"'));
   assert(html.includes('value="Usuario de prueba"'));
   assert(!html.includes('Registrar responsable nuevo') && !html.includes('equipment-new-responsible'));
@@ -269,6 +279,101 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     { responsibleId: first.id, responsibleName: null },
   );
   assert.throws(() => responsibleDestination('a'.repeat(181), []), /180/);
+});
+test('Captura libre: las sugerencias conservan Ids, distinguen homónimos y reutilizan nombres escritos', () => {
+  const first = { id: sampleId, name: 'Ingeniería', active: true, version: 'original', code: null };
+  const second = { ...first, id: entityId('9007199254740994') };
+  assert.equal(resolveChoice('  ingenieri\u0301a  ', [first])?.id, sampleId);
+  assert.equal(resolveChoice('INGENIERIA', [first])?.version, 'original');
+  assert.equal(resolveChoice('', [first]), null);
+  assert.equal(resolveChoice('Área nueva', [first]), null);
+  assert.equal(resolveChoice('Área inventada · Id ' + sampleId, [first]), null);
+  assert.equal(resolveChoice('Ingeniería', [first, second], second.id)?.id, second.id);
+  assert.equal(resolveChoice(choiceLabel(second), [first, second], first.id)?.id, second.id);
+  assert.throws(() => resolveChoice('Ingeniería', [first, second]), /sugerencias/);
+  assert.equal(resolveChoice('IT/Producción', [{ ...first, name: 'IT-Producción' }]), null);
+  const models = [
+    { ...first, name: 'Modelo común', detail: 'Marca A' },
+    { ...second, name: 'Modelo común', detail: 'Marca B' },
+  ];
+  assert.throws(() => resolveChoice('Modelo común', models), /varias/);
+  assert.equal(resolveChoice(choiceLabel(models[1]), models)?.id, second.id);
+});
+test('Captura libre: el formulario ofrece escritura y altas sin enviar el equipo al pulsar Agregar', () => {
+  let typed = '',
+    created = 0;
+  const choice = { id: sampleId, name: 'M'.repeat(150), detail: 'B'.repeat(100) };
+  const field = CatalogChoiceField({
+    id: 'test-choice',
+    label: 'Modelo',
+    value: '',
+    choices: [choice],
+    onChange: (value) => {
+      typed = value;
+    },
+    nameLimit: 150,
+    onCreate: () => {
+      created++;
+    },
+    createLabel: 'Nuevo modelo',
+    hint: 'Escribe o agrega.',
+  });
+  const input = elements(field, 'input')[0] as ReactElement<{
+    onChange: (event: { target: { value: string } }) => void;
+  }>;
+  input.props.onChange({ target: { value: 'Modelo nuevo' } });
+  assert.equal(typed, 'Modelo nuevo');
+  const button = elements(field, 'button')[0];
+  button.props.onClick?.({ stopPropagation() {} });
+  assert.equal(created, 1);
+  const html = renderToStaticMarkup(field);
+  assert(
+    html.includes('type="button"') &&
+      html.includes('list="test-choice-choices"') &&
+      html.includes('for="test-choice"'),
+  );
+  assert(
+    html.includes('aria-describedby="test-choice-hint"') &&
+      html.includes('maxLength="' + choiceLabel(choice).length + '"'),
+  );
+  const option = { id: '1', name: 'Área nueva', code: 'AREA-X', active: true, version: 'fixture' };
+  assert.equal(parseOptionCreated({ option, created: true }).option.name, 'Área nueva');
+  assert.equal(
+    parseOptionCreated({ option: { ...option, active: false }, created: false }).option.active,
+    false,
+  );
+  assert.throws(() => parseOptionCreated({ option: { ...option, id: 1 }, created: true }));
+});
+test('Captura libre: modelos nuevos precargan el texto y la captura de precios funciona sin catálogo previo', () => {
+  const session: Session = {
+    user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
+    csrfToken: 'fixture',
+  };
+  const html = renderToStaticMarkup(
+    <ModelEditor
+      brands={[]}
+      session={session}
+      initialType="PC"
+      initialName="Modelo nuevo / versión 2"
+      onClose={() => {}}
+      onSaved={() => {}}
+      onExpired={() => {}}
+    />,
+  );
+  assert(html.includes('value="Modelo nuevo / versión 2"') && html.includes('escribe una nueva marca'));
+  const emptyPrice = renderToStaticMarkup(
+    <PriceEditor
+      price={null}
+      models={[]}
+      session={session}
+      onExpired={() => {}}
+      onClose={() => {}}
+      onSaved={() => {}}
+    />,
+  );
+  assert(emptyPrice.includes('list="price-model-choices"') && emptyPrice.includes('Nuevo modelo'));
+  const panel = renderToStaticMarkup(<PricesPanel models={[]} session={session} onExpired={() => {}} />);
+  assert(!panel.includes('class="primary-button compact-button" disabled=""'));
 });
 test('PDF: hoja de resguardo válida, precios exactos e integridad de la plantilla', async () => {
   const fonts = {

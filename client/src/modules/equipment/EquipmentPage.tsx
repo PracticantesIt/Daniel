@@ -11,7 +11,7 @@ import {
   typeLabels,
 } from '../../shared/records';
 import type { EquipmentRecord } from '../../shared/records';
-import type { CatalogModel, DeviceType, Session } from '../../shared/types';
+import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
@@ -66,6 +66,19 @@ export function EquipmentPage({
             catalogs: {
               ...current.catalogs,
               models: [...current.catalogs.models.filter((item) => item.id !== model.id), model],
+            },
+          }
+        : current,
+    );
+  }
+  function optionAdded(kind: 'areas' | 'locations', option: CatalogOption) {
+    options.setData((current) =>
+      current
+        ? {
+            ...current,
+            catalogs: {
+              ...current.catalogs,
+              [kind]: [...current.catalogs[kind].filter((item) => item.id !== option.id), option],
             },
           }
         : current,
@@ -267,6 +280,7 @@ export function EquipmentPage({
           onExpired={onExpired}
           onClose={() => setEditor(null)}
           onModelAdded={modelAdded}
+          onOptionAdded={optionAdded}
           onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
           onSaved={(result, generatePdf) => {
             setEditor(null);

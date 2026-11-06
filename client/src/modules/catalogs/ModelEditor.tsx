@@ -11,6 +11,7 @@ interface Props {
   initialType: DeviceType;
   model?: CatalogModel;
   fixedType?: DeviceType;
+  initialName?: string;
   onClose: () => void;
   onSaved: (created: boolean, model: CatalogModel) => void;
   onExpired: () => void;
@@ -21,12 +22,13 @@ export function ModelEditor({
   initialType,
   model,
   fixedType,
+  initialName = '',
   onClose,
   onSaved,
   onExpired,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [name, setName] = useState(model?.name ?? '');
+  const [name, setName] = useState(model?.name ?? initialName);
   const [brand, setBrand] = useState(model?.brand ?? '');
   const [type, setType] = useState<DeviceType>(model?.type ?? fixedType ?? initialType);
   const [active, setActive] = useState(model?.active ?? true);

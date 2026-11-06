@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, FileDown, Plus } from 'lucide-react';
+import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { RecordDialog } from '../../shared/RecordsUI';
-import { errorMessage } from '../../shared/types';
-import type { CatalogModel, DeviceType, Session } from '../../shared/types';
+import { errorMessage, parseOptionCreated } from '../../shared/types';
+import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
 import { parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
 import { responsibleDestination, responsibleLabel } from '../../shared/responsibles';
+import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
+import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 
 interface Props {
   record: EquipmentRecord | null;
@@ -19,6 +21,7 @@ interface Props {
   onExpired: () => void;
   onSaved: (result: ReturnType<typeof parseEquipmentSaved>, generatePdf?: boolean) => void;
   onModelAdded: (model: CatalogModel) => void;
+  onOptionAdded?: (kind: 'areas' | 'locations', option: CatalogOption) => void;
   onRetire?: () => void;
 }
 export function EquipmentEditor({
@@ -30,11 +33,13 @@ export function EquipmentEditor({
   onExpired,
   onSaved,
   onModelAdded,
+  onOptionAdded,
   onRetire,
 }: Props) {
   const [code, setCode] = useState(record?.code ?? '');
   const [serial, setSerial] = useState(record?.serial ?? '');
-  const [modelId, setModelId] = useState<string>(record?.modelId ?? '');
+  const [modelId, setModelId] = useState(record?.modelId ?? null);
+  const [modelText, setModelText] = useState(record?.model ?? '');
   const [stateId, setStateId] = useState<string>(
     record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? '',
   );
@@ -45,25 +50,128 @@ export function EquipmentEditor({
   const [imei2, setImei2] = useState(record?.imeis.find((i) => i.slot === 2)?.value ?? '');
   const [line, setLine] = useState(record?.line ?? '');
   const [assign, setAssign] = useState(Boolean(record?.areaId));
-  const [areaId, setAreaId] = useState<string>(record?.areaId ?? '');
-  const [locationId, setLocationId] = useState<string>(record?.locationId ?? '');
+  const [areaId, setAreaId] = useState(record?.areaId ?? null);
+  const [locationId, setLocationId] = useState(record?.locationId ?? null);
+  const [areaText, setAreaText] = useState(record?.area ?? '');
+  const [locationText, setLocationText] = useState(record?.location ?? '');
+  const [addedAreas, setAddedAreas] = useState<CatalogOption[]>([]);
+  const [addedLocations, setAddedLocations] = useState<CatalogOption[]>([]);
   const [responsibleName, setResponsibleName] = useState(record?.responsible ?? '');
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [addingModel, setAddingModel] = useState(false);
+  const [creatingOption, setCreatingOption] = useState<'areas' | 'locations' | null>(null);
+  const locked = busy || creatingOption !== null;
   const retired = options.states.find((state) => state.id === stateId)?.code === 'BAJA';
   const models = options.catalogs.models.filter(
     (model) => model.type === type && (model.active || model.id === record?.modelId),
   );
+  const modelChoices = models.map((model) => ({ ...model, detail: model.brand }));
+  const areas = [
+    ...options.catalogs.areas.filter((o) => !addedAreas.some((a) => a.id === o.id)),
+    ...addedAreas,
+  ].filter((o) => o.active || o.id === record?.areaId);
+  const locations = [
+    ...options.catalogs.locations.filter((o) => !addedLocations.some((a) => a.id === o.id)),
+    ...addedLocations,
+  ].filter((o) => o.active || o.id === record?.locationId);
+  function modelName(): string {
+    try {
+      return resolveChoice(modelText, modelChoices, modelId || null)?.name ?? modelText.trim();
+    } catch {
+      return modelText.trim();
+    }
+  }
+  function changeModel(value: string) {
+    setModelText(value);
+    try {
+      const selected = resolveChoice(value, modelChoices, modelId);
+      if (selected) setModelId(selected.id);
+    } catch {
+      /* Keep the draft while a name is incomplete or ambiguous. */
+    }
+  }
+  function changeDestination(kind: 'areas' | 'locations', value: string) {
+    if (kind === 'areas') setAreaText(value);
+    else setLocationText(value);
+    try {
+      const selected = resolveChoice(
+        value,
+        kind === 'areas' ? areas : locations,
+        kind === 'areas' ? areaId : locationId,
+      );
+      if (selected) {
+        if (kind === 'areas') setAreaId(selected.id);
+        else setLocationId(selected.id);
+      }
+    } catch {
+      /* Explain ambiguous choices when the user saves. */
+    }
+  }
+  async function createOption(kind: 'areas' | 'locations') {
+    if (locked) return;
+    setCreatingOption(kind);
+    setError('');
+    try {
+      const value = kind === 'areas' ? areaText : locationText;
+      const choices = kind === 'areas' ? areas : locations;
+      const match = resolveChoice(value, choices, (kind === 'areas' ? areaId : locationId) || null);
+      const name = value.normalize('NFC').trim().replace(/\s+/gu, ' ');
+      if (!match && (!name || Array.from(name).length > (kind === 'areas' ? 120 : 160)))
+        throw new Error(
+          kind === 'areas'
+            ? 'Escribe un área de hasta 120 caracteres.'
+            : 'Escribe una ubicación de hasta 160 caracteres.',
+        );
+      const option =
+        match ??
+        parseOptionCreated(
+          await api('/catalogs/' + kind, { method: 'POST', body: { name }, csrf: session.csrfToken }),
+        ).option;
+      if (option.active === false)
+        throw new Error(
+          'Ese registro está inactivo. Puedes reactivarlo en Configuraciones o escribir otro nombre.',
+        );
+      // Keep newly created choices in the draft even if the equipment save fails later.
+      const saved = option;
+      if (kind === 'areas') {
+        setAddedAreas((items) => [...items.filter((o) => o.id !== saved.id), saved]);
+        setAreaId(saved.id);
+        setAreaText(choiceLabel(saved));
+      } else {
+        setAddedLocations((items) => [...items.filter((o) => o.id !== saved.id), saved]);
+        setLocationId(saved.id);
+        setLocationText(choiceLabel(saved));
+      }
+      onOptionAdded?.(kind, saved);
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setError(errorMessage(failure));
+    } finally {
+      setCreatingOption(null);
+    }
+  }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (locked) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const generatePdf = submitter instanceof HTMLButtonElement && submitter.value === 'pdf';
     setBusy(true);
     setError('');
     try {
+      const model = resolveChoice(modelText, modelChoices, modelId || null);
+      if (!model) throw new Error('Selecciona un modelo sugerido o agrégalo con Nuevo modelo.');
+      const area = assign && !retired ? resolveChoice(areaText, areas, areaId || null) : null;
+      const location = assign && !retired ? resolveChoice(locationText, locations, locationId || null) : null;
+      if (assign && !retired && !area)
+        throw new Error(
+          'Selecciona un área sugerida o usa Agregar área para guardar el nombre que escribiste.',
+        );
+      if (assign && !retired && !location)
+        throw new Error(
+          'Selecciona una ubicación sugerida o usa Agregar ubicación para guardar el nombre que escribiste.',
+        );
       const imeis = [
         { value: imei1.trim(), slot: 1 },
         { value: imei2.trim(), slot: 2 },
@@ -72,7 +180,7 @@ export function EquipmentEditor({
         type,
         code: code.trim() || null,
         serial: serial.trim() || null,
-        modelId,
+        modelId: model.id,
         stateId,
         hostname: hostname.trim() || null,
         description: description.trim() || null,
@@ -83,8 +191,8 @@ export function EquipmentEditor({
         destination:
           assign && !retired
             ? {
-                areaId,
-                locationId,
+                areaId: area!.id,
+                locationId: location!.id,
                 ...responsibleDestination(responsibleName, options.responsibles, {
                   id: record?.responsibleId ?? null,
                   name: record?.responsible ?? null,
@@ -116,11 +224,11 @@ export function EquipmentEditor({
         title={record ? 'Editar equipo' : 'Agregar equipo'}
         subtitle={record ? 'Id numérico ' + record.id : 'El Id numérico se genera al guardar.'}
         onClose={onClose}
-        busy={busy}
+        busy={locked}
         wide
       >
         <form onSubmit={save}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={locked}>
             <div className="form-grid">
               <h3 className="form-section-title">Identificación del equipo</h3>
               {record && (
@@ -155,30 +263,21 @@ export function EquipmentEditor({
                   autoComplete="off"
                 />
               </div>
-              <div className="field">
-                <div className="field-label-action">
-                  <label htmlFor="equipment-model">Modelo</label>
-                  <button type="button" className="text-button" onClick={() => setAddingModel(true)}>
-                    <Plus size={13} />
-                    Nuevo modelo
-                  </button>
-                </div>
-                <select
-                  className="form-input"
-                  id="equipment-model"
-                  required
-                  value={modelId}
-                  onChange={(e) => setModelId(e.target.value)}
-                >
-                  <option value="">Selecciona un modelo</option>
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.brand} · {model.name}
-                      {model.active ? '' : ' (inactivo)'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <CatalogChoiceField
+                id="equipment-model"
+                label="Modelo"
+                value={modelText}
+                onChange={changeModel}
+                choices={modelChoices}
+                required
+                nameLimit={150}
+                onCreate={() => {
+                  setError('');
+                  setAddingModel(true);
+                }}
+                createLabel="Nuevo modelo"
+                hint="Escribe para buscar. Si falta el modelo, créalo aquí con su marca sin perder la captura."
+              />
               <div className="field">
                 <label htmlFor="equipment-state">Estado</label>
                 <select
@@ -304,46 +403,32 @@ export function EquipmentEditor({
               </div>
               {assign && !retired && (
                 <>
-                  <div className="field">
-                    <label htmlFor="equipment-area">Área</label>
-                    <select
-                      className="form-input"
-                      id="equipment-area"
-                      required
-                      value={areaId}
-                      onChange={(e) => setAreaId(e.target.value)}
-                    >
-                      <option value="">Selecciona un área</option>
-                      {options.catalogs.areas
-                        .filter((a) => a.active || a.id === record?.areaId)
-                        .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                            {a.active ? '' : ' (inactiva)'}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor="equipment-location">Ubicación</label>
-                    <select
-                      className="form-input"
-                      id="equipment-location"
-                      required
-                      value={locationId}
-                      onChange={(e) => setLocationId(e.target.value)}
-                    >
-                      <option value="">Selecciona una ubicación</option>
-                      {options.catalogs.locations
-                        .filter((a) => a.active || a.id === record?.locationId)
-                        .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                            {a.active ? '' : ' (inactiva)'}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
+                  <CatalogChoiceField
+                    id="equipment-area"
+                    label="Área"
+                    value={areaText}
+                    onChange={(value) => changeDestination('areas', value)}
+                    choices={areas}
+                    required
+                    nameLimit={120}
+                    onCreate={() => void createOption('areas')}
+                    createLabel={creatingOption === 'areas' ? 'Guardando área…' : 'Agregar área'}
+                    hint="Escribe un área existente o guarda un nombre nuevo con Agregar área."
+                  />
+                  <CatalogChoiceField
+                    id="equipment-location"
+                    label="Ubicación"
+                    value={locationText}
+                    onChange={(value) => changeDestination('locations', value)}
+                    choices={locations}
+                    required
+                    nameLimit={160}
+                    onCreate={() => void createOption('locations')}
+                    createLabel={
+                      creatingOption === 'locations' ? 'Guardando ubicación…' : 'Agregar ubicación'
+                    }
+                    hint="Escribe una ubicación existente o guarda un nombre nuevo con Agregar ubicación."
+                  />
                   <div className="field">
                     <label htmlFor="equipment-responsible">Responsable</label>
                     <input
@@ -401,20 +486,20 @@ export function EquipmentEditor({
               <button
                 type="button"
                 className="secondary-button equipment-remove-button"
-                disabled={busy}
+                disabled={locked}
                 onClick={onRetire}
               >
                 <Archive size={16} />
                 Eliminar equipo
               </button>
             )}
-            <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+            <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
               Cancelar
             </button>
-            <button className="primary-button" disabled={busy}>
-              {busy ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
+            <button className="primary-button" disabled={locked}>
+              {locked ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
             </button>
-            <button type="submit" name="action" value="pdf" className="secondary-button" disabled={busy}>
+            <button type="submit" name="action" value="pdf" className="secondary-button" disabled={locked}>
               <FileDown size={16} />
               {record ? 'Actualizar y PDF' : 'Guardar y PDF'}
             </button>
@@ -427,11 +512,18 @@ export function EquipmentEditor({
           session={session}
           initialType={type}
           fixedType={type}
+          initialName={modelName()}
           onClose={() => setAddingModel(false)}
           onExpired={onExpired}
           onSaved={(_created, model) => {
+            if (!model.active)
+              throw new Error(
+                'Ese modelo está inactivo. Reactívalo en Configuraciones o utiliza otro modelo.',
+              );
             onModelAdded(model);
             setModelId(model.id);
+            setModelText(choiceLabel({ ...model, detail: model.brand }));
+            setError('');
             setAddingModel(false);
           }}
         />

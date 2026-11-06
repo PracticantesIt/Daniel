@@ -166,3 +166,18 @@ export function parseCatalogs(value: unknown): Catalogs {
     locations: options(data.locations),
   };
 }
+export function parseOptionCreated(value: unknown): { option: CatalogOption; created: boolean } {
+  const row = object(value);
+  const option = object(row.option);
+  if (typeof row.created !== 'boolean' || typeof option.active !== 'boolean') return invalid();
+  return {
+    created: row.created,
+    option: {
+      id: entityId(option.id),
+      name: text(option.name),
+      code: nullableText(option.code),
+      active: option.active,
+      version: text(option.version),
+    },
+  };
+}
