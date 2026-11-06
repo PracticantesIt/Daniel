@@ -1,0 +1,68 @@
+/* Catálogos: opciones visibles y escritura libre en el mismo campo. */
+.workspace .catalog-choice-field { min-width: 0; }
+.workspace .catalog-choice-control { position: relative; min-width: 0; }
+.workspace .catalog-choice-input { padding-right: 56px; }
+.workspace .catalog-choice-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 45px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid #d8e6f1;
+  border-radius: 0 9px 9px 0;
+  background: #f2f8fd;
+  color: #24628f;
+  cursor: pointer;
+}
+.workspace .catalog-choice-toggle:hover:not(:disabled) { background: #e5f1fb; }
+.workspace .catalog-choice-toggle:focus-visible { outline: 3px solid #4b91c1; outline-offset: -3px; }
+.workspace .catalog-choice-toggle:disabled,
+.workspace fieldset[disabled] .catalog-choice-toggle { cursor: default; opacity: .55; }
+.workspace .catalog-choice-popup {
+  position: relative;
+  z-index: 2;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 5px;
+  padding: 4px;
+  border: 1px solid #c6ddeb;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 5px 15px #193d5b0d;
+}
+.workspace fieldset[disabled] .catalog-choice-popup { display: none; }
+.workspace .catalog-choice-list,
+.workspace .catalog-choice-list > li { margin: 0; padding: 0; list-style: none; }
+.workspace .catalog-choice-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-height: 46px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #234b68;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.workspace .catalog-choice-option:hover,
+.workspace .catalog-choice-option.is-active { background: #eaf4fc; }
+.workspace .catalog-choice-option[aria-selected='true'] { color: #00558c; background: #edf6fd; }
+.workspace .catalog-choice-option:focus-visible { outline: 2px solid #4b91c1; outline-offset: -2px; }
+.workspace .catalog-choice-name { font-size: 14px; line-height: 1.5; }
+.workspace .catalog-choice-detail { font-size: 11px; line-height: 1.5; color: #52728a; }
+.workspace .catalog-choice-empty { margin: 0; padding: 12px; color: #52728a; font-size: 13px; line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) {
+  .workspace .catalog-choice-field * { scroll-behavior: auto !important; }
+}

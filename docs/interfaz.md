@@ -15,3 +15,7 @@ El cambio no requiere SQL y conserva las APIs, permisos, datos y formatos de res
 Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran serie, nombre de equipo y especificaciones; Teléfonos utiliza número e IMEI; Otros separa el nombre de la descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
 
 Los campos históricos ocultos conservan sus valores al actualizar un registro. Área y ubicación siguen disponibles al registrar un destino. El icono de la pestaña utiliza la mascota pixelada de GRAMMER desde la misma carpeta del despliegue.
+
+Los campos de Área, Ubicación y Modelo tienen un desplegable visible. Al enfocar el campo o abrir su flecha se muestran todas las opciones recibidas del catálogo, incluso si ya hay un valor escrito. Escribir filtra por nombre, detalle o Id sin distinguir mayúsculas ni acentos. Se mantiene la entrada libre y el botón para agregar una opción nueva desde la captura; las opciones homónimas conservan su Id.
+
+Las flechas recorren las opciones y Enter confirma la opción activa; Escape cierra la lista y Tab continúa por el formulario. Abrir la lista conserva el borrador. Los campos bloqueados, incluidos los que están dentro de un formulario ocupado, no permiten cambiar la selección.

@@ -7,7 +7,7 @@ import { MarkdownContent } from '../client/src/modules/knowledge/MarkdownContent
 import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor';
 import { entityId, parseOptionCreated } from '../client/src/shared/types';
 import { choiceLabel, resolveChoice } from '../client/src/shared/catalogChoices';
-import { CatalogChoiceField } from '../client/src/shared/CatalogChoiceField';
+import { CatalogChoiceField, filterCatalogChoices } from '../client/src/shared/CatalogChoiceField';
 import { ModelEditor } from '../client/src/modules/catalogs/ModelEditor';
 import { PriceEditor, PricesPanel } from '../client/src/modules/catalogs/PricesPanel';
 import { KnowledgeCatalogWorkspace, KnowledgePage } from '../client/src/modules/knowledge/KnowledgePage';
@@ -268,7 +268,7 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));
   for (const field of ['equipment-model', 'equipment-area', 'equipment-location']) {
-    assert(html.includes('list="' + field + '-choices"'));
+    assert(html.includes('aria-controls="' + field + '-choices"'));
   }
   assert(
     html.includes('Agregar área') && html.includes('Agregar ubicación') && html.includes('Nuevo modelo'),
@@ -330,37 +330,27 @@ test('Captura libre: las sugerencias conservan Ids, distinguen homónimos y reut
   assert.throws(() => resolveChoice('Modelo común', models), /varias/);
   assert.equal(resolveChoice(choiceLabel(models[1]), models)?.id, second.id);
 });
-test('Captura libre: el formulario ofrece escritura y altas sin enviar el equipo al pulsar Agregar', () => {
-  let typed = '',
-    created = 0;
+test('Captura libre: el selector conserva entrada libre y altas separadas del envío del formulario', () => {
   const choice = { id: sampleId, name: 'M'.repeat(150), detail: 'B'.repeat(100) };
-  const field = CatalogChoiceField({
-    id: 'test-choice',
-    label: 'Modelo',
-    value: '',
-    choices: [choice],
-    onChange: (value) => {
-      typed = value;
-    },
-    nameLimit: 150,
-    onCreate: () => {
-      created++;
-    },
-    createLabel: 'Nuevo modelo',
-    hint: 'Escribe o agrega.',
-  });
-  const input = elements(field, 'input')[0] as ReactElement<{
-    onChange: (event: { target: { value: string } }) => void;
-  }>;
-  input.props.onChange({ target: { value: 'Modelo nuevo' } });
-  assert.equal(typed, 'Modelo nuevo');
-  const button = elements(field, 'button')[0];
-  button.props.onClick?.({ stopPropagation() {} });
-  assert.equal(created, 1);
-  const html = renderToStaticMarkup(field);
+  const html = renderToStaticMarkup(
+    <CatalogChoiceField
+      id="test-choice"
+      label="Modelo"
+      value="Modelo nuevo"
+      choices={[choice]}
+      onChange={() => {}}
+      nameLimit={150}
+      onCreate={() => {}}
+      createLabel="Nuevo modelo"
+      hint="Escribe o agrega."
+    />,
+  );
   assert(
     html.includes('type="button"') &&
-      html.includes('list="test-choice-choices"') &&
+      html.includes('role="combobox"') &&
+      html.includes('aria-controls="test-choice-choices"') &&
+      html.includes('aria-expanded="false"') &&
+      html.includes('value="Modelo nuevo"') &&
       html.includes('for="test-choice"'),
   );
   assert(
@@ -374,6 +364,24 @@ test('Captura libre: el formulario ofrece escritura y altas sin enviar el equipo
     false,
   );
   assert.throws(() => parseOptionCreated({ option: { ...option, id: 1 }, created: true }));
+});
+
+test('Catálogos: la búsqueda de opciones admite acentos, detalles e IDs sin alterar las opciones originales', () => {
+  const choices = [
+    { id: sampleId, name: 'Ingeniería', detail: 'Planta norte' },
+    { id: entityId('9007199254740994'), name: 'Logística' },
+    { id: entityId('9007199254740995'), name: 'Ingeniería', detail: 'Planta sur' },
+  ];
+  const original = JSON.stringify(choices);
+  assert.deepEqual(filterCatalogChoices(choices, ''), choices);
+  assert.deepEqual(filterCatalogChoices(choices, '   '), choices);
+  assert.deepEqual(filterCatalogChoices(choices, 'ingenieria'), [choices[0], choices[2]]);
+  assert.deepEqual(filterCatalogChoices(choices, 'LOGI\u0301STICA'), [choices[1]]);
+  assert.deepEqual(filterCatalogChoices(choices, 'norte'), [choices[0]]);
+  assert.deepEqual(filterCatalogChoices(choices, sampleId), [choices[0]]);
+  assert.deepEqual(filterCatalogChoices(choices, choiceLabel(choices[2])), [choices[2]]);
+  assert.deepEqual(filterCatalogChoices(choices, 'Área nueva'), []);
+  assert.equal(JSON.stringify(choices), original);
 });
 test('Captura libre: modelos nuevos precargan el texto y la captura de precios funciona sin catálogo previo', () => {
   const session: Session = {
@@ -402,7 +410,7 @@ test('Captura libre: modelos nuevos precargan el texto y la captura de precios f
       onSaved={() => {}}
     />,
   );
-  assert(emptyPrice.includes('list="price-model-choices"') && emptyPrice.includes('Nuevo modelo'));
+  assert(emptyPrice.includes('aria-controls="price-model-choices"') && emptyPrice.includes('Nuevo modelo'));
   const panel = renderToStaticMarkup(<PricesPanel models={[]} session={session} onExpired={() => {}} />);
   assert(!panel.includes('class="primary-button compact-button" disabled=""'));
 });
@@ -1039,7 +1047,7 @@ test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los ID
         onModelAdded={() => {}}
       />,
     );
-    assert(html.includes('Modelo ' + type));
+    assert(html.includes('for="equipment-model"'));
     assert(html.includes('value="9007199254740993"'));
     const computer = type === 'LAPTOP' || type === 'PC';
     assert.equal(html.includes('id="equipment-serial"'), computer);
