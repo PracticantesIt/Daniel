@@ -43,7 +43,7 @@ export function EquipmentEditor({
   const [stateId] = useState<string>(
     record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? '',
   );
-  const [hostname, setHostname] = useState(record?.hostname ?? '');
+  const [hostname] = useState(record?.hostname ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
   const [notes, setNotes] = useState(record?.notes ?? '');
   const [imei1, setImei1] = useState(record?.imeis.find((i) => i.slot === 1)?.value ?? '');
@@ -282,33 +282,18 @@ export function EquipmentEditor({
                 hint="Escribe para buscar. Si falta el modelo, créalo aquí con su marca sin perder la captura."
               />
               {(computer || type === 'OTRO') && (
-                <>
-                  <div className="field">
-                    <label htmlFor="equipment-hostname">Nombre del equipo</label>
-                    <input
-                      className="form-input"
-                      id="equipment-hostname"
-                      value={hostname}
-                      onChange={(e) => setHostname(e.target.value)}
-                      maxLength={100}
-                      placeholder={
-                        computer ? 'Nombre de red o nombre interno' : 'Nombre del dispositivo'
-                      }
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="equipment-description">
-                      {computer ? 'Especificaciones' : 'Descripción'}
-                    </label>
-                    <input
-                      className="form-input"
-                      id="equipment-description"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      maxLength={255}
-                    />
-                  </div>
-                </>
+                <div className="field">
+                  <label htmlFor="equipment-description">
+                    {computer ? 'Especificaciones' : 'Descripción'}
+                  </label>
+                  <input
+                    className="form-input"
+                    id="equipment-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={255}
+                  />
+                </div>
               )}
               {type === 'TELEFONO' && (
                 <>

@@ -12,7 +12,7 @@ Las transiciones son breves y se desactivan con la preferencia de movimiento red
 
 El cambio no requiere SQL y conserva las APIs, permisos, datos y formatos de resguardo existentes. Las pruebas cubren las instrucciones, permisos de inicio, almacenamiento de preferencias, precarga, selección de tablas, formularios, generación de documentos y CRUD existentes.
 
-Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran serie, nombre de equipo y especificaciones; Teléfonos utiliza número e IMEI; Otros separa el nombre de la descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
+Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran modelo, serie y especificaciones; Teléfonos utiliza modelo, número e IMEI; Otros muestra modelo y descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
 
 Los campos históricos ocultos conservan sus valores al actualizar un registro. Área y ubicación siguen disponibles al registrar un destino. El icono de la pestaña utiliza la mascota pixelada de GRAMMER desde la misma carpeta del despliegue.
 
@@ -21,3 +21,5 @@ Los campos de Área, Ubicación y Modelo tienen un desplegable visible. Al enfoc
 Las flechas recorren las opciones y Enter confirma la opción activa; Escape cierra la lista y Tab continúa por el formulario. Abrir la lista conserva el borrador. Los campos bloqueados, incluidos los que están dentro de un formulario ocupado, no permiten cambiar la selección.
 
 El estado del equipo se conserva internamente y ya no aparece como columna, filtro ni campo de captura. Los equipos nuevos mantienen el estado operativo predeterminado. La baja, la asignación y el histórico siguen utilizando los valores reales registrados.
+
+El nombre del equipo tampoco se solicita ni se muestra en tablas o detalles: se utiliza el modelo para reconocer el dispositivo. Los nombres históricos se conservan al actualizar, junto con el resto de datos importados.

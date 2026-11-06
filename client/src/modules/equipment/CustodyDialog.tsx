@@ -97,17 +97,16 @@ export function CustodyDialog({
           <p>
             {record.type === 'TELEFONO'
               ? 'Se conserva el Word proporcionado, incluidos el destinatario, IMEI, línea y firmantes originales. Solo cambian la fecha, el precio y el modelo. Revisa estos datos fijos antes de utilizar el documento.'
-              : 'Se utiliza tu formato de resguardo de cómputo. El responsable, la serie, el nombre, las especificaciones, el estado y los accesorios se completan con los datos del equipo seleccionado. Los datos sin registrar quedan en blanco.'}
+              : 'Se utiliza tu formato de resguardo de cómputo con el modelo y los datos registrados del equipo seleccionado. Los campos sin datos quedan en blanco.'}
           </p>
         </div>
         {record.type !== 'TELEFONO' && (
           <p className="field-hint">
             {'Responsable: ' +
               (record.responsible || 'Sin asignar') +
-              ' · Serie: ' +
-              (record.serial || 'Sin registrar') +
-              ' · Nombre: ' +
-              (record.hostname || 'Sin registrar')}
+              (record.type === 'LAPTOP' || record.type === 'PC'
+                ? ' · Serie: ' + (record.serial || 'Sin registrar')
+                : '')}
           </p>
         )}
         <fieldset disabled={busy} className="form-grid">

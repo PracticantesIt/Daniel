@@ -18,10 +18,10 @@ import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
 import { CustodyDialog } from './CustodyDialog';
 
 const searchPrompts: Record<DeviceType, string> = {
-  LAPTOP: 'Id, serie, nombre del equipo o usuario',
-  PC: 'Id, serie, nombre del equipo o usuario',
+  LAPTOP: 'Id, serie, modelo o usuario',
+  PC: 'Id, serie, modelo o usuario',
   TELEFONO: 'Id, IMEI, número, modelo o usuario',
-  OTRO: 'Id, nombre del equipo, modelo o usuario',
+  OTRO: 'Id, modelo o usuario',
 };
 const identificationNotes: Record<DeviceType, string> = {
   LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',

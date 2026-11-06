@@ -37,14 +37,13 @@ export function equipmentColumns(type: DeviceType): Column[] {
   if (type === 'OTRO')
     return [
       ...identity,
-      { key: 'hostname', label: 'Nombre del equipo', width: 180, value: (r) => r.hostname || r.model },
+      { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
       { key: 'description', label: 'Descripción', width: 230, value: (r) => r.description },
       { key: 'quantity', label: 'Cantidad', width: 100, value: () => '1' },
     ];
   return [
     ...identity,
     { key: 'location', label: 'Lugar', width: 150, value: (r) => r.location },
-    { key: 'hostname', label: 'Nombre del equipo', width: 155, value: (r) => r.hostname ?? r.description },
     { key: 'serial', label: 'No. de serie', width: 150, value: (r) => r.serial },
     { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
     { key: 'brand', label: 'Marca', width: 95, value: (r) => r.brand },

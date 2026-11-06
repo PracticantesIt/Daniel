@@ -91,7 +91,6 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     'Usuario',
     'Área',
     'Lugar',
-    'Nombre del equipo',
     'No. de serie',
     'Modelo',
     'Marca',
@@ -102,7 +101,7 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     LAPTOP: computerColumns,
     PC: computerColumns,
     TELEFONO: ['Id', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
-    OTRO: ['Id', 'Usuario', 'Área', 'Nombre del equipo', 'Descripción', 'Cantidad'],
+    OTRO: ['Id', 'Usuario', 'Área', 'Modelo', 'Descripción', 'Cantidad'],
   };
   for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
     const columns = equipmentColumns(type);
@@ -121,7 +120,7 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     );
     assert(html.includes('Usuario de prueba'));
     assert.equal(html.includes('000ABC123'), computer);
-    assert.equal(html.includes('GRAMMER-01'), type !== 'TELEFONO');
+    assert(!html.includes('GRAMMER-01') && !html.includes('Nombre del equipo'));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'));
     assert.equal(html.includes('000000000000001'), type === 'TELEFONO');
     assert.equal(html.includes('+524421111111'), type === 'TELEFONO');
@@ -131,7 +130,7 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     if (type === 'OTRO') {
       assert(html.includes('Cada fila representa una unidad de inventario.'));
       assert.equal(columns.find((column) => column.key === 'quantity')?.value(sampleRecord), '1');
-      assert.equal(columns.find((column) => column.key === 'hostname')?.value({ ...sampleRecord, hostname: null }), sampleRecord.model);
+      assert.equal(columns.find((column) => column.key === 'model')?.value(sampleRecord), sampleRecord.model);
     }
   }
 });
@@ -261,9 +260,9 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   assert(html.toLowerCase().includes('readonly=""'));
   assert(
     html.includes('value="000ABC123"') &&
-      html.includes('value="GRAMMER-01"') &&
       html.includes('value="LAP1"'),
   );
+  assert(!html.includes('id="equipment-hostname"') && !html.includes('value="GRAMMER-01"'));
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));
   for (const field of ['equipment-model', 'equipment-area', 'equipment-location']) {
@@ -839,6 +838,7 @@ test('Precios y resguardos: moneda explícita y datos del equipo para cómputo',
     />,
   );
   assert(html.includes('Precio (USD)') && html.includes('Usuario de prueba') && html.includes('000ABC123'));
+  assert(!html.includes('GRAMMER-01') && !html.includes(' · Nombre:'));
   assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
   assert(!html.includes('incluidos el destinatario, IMEI'));
   const price = parsePrice({
@@ -1053,7 +1053,7 @@ test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los ID
     assert.equal(html.includes('id="equipment-imei1"'), type === 'TELEFONO');
     assert.equal(html.includes('id="equipment-imei2"'), type === 'TELEFONO');
     assert.equal(html.includes('id="equipment-line"'), type === 'TELEFONO');
-    assert.equal(html.includes('id="equipment-hostname"'), type !== 'TELEFONO');
+    assert(!html.includes('id="equipment-hostname"'));
     assert.equal(html.includes('id="equipment-description"'), type !== 'TELEFONO');
     assert.equal(html.includes('Especificaciones'), computer);
     assert.equal(html.includes('id="equipment-parent"'), type === 'OTRO');

@@ -62,13 +62,13 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
-  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Id, serie, nombre del equipo o responsable'),
-  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Id, serie, nombre del equipo o responsable'),
+  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Id, serie, modelo o responsable'),
+  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Id, serie, modelo o responsable'),
   telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN', 'Id, IMEI, número, modelo o responsable'),
   otros: equipmentGuide(
     'Trabaja con otros dispositivos',
     'USD',
-    'Id, nombre del equipo, modelo o responsable',
+    'Id, modelo o responsable',
   ),
   conocimiento: {
     title: 'Administra los datos del inventario',
