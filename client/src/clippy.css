@@ -1,0 +1,191 @@
+/* Clippy: una ayuda local que acompaña sin bloquear la captura. */
+.workspace .section-guide-toggle { max-width: 100%; flex-wrap: wrap; text-align: left; }
+.workspace .section-guide-clippy { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px; background: #edf6fd; color: #527089; font-size: 11px; line-height: 1.5; white-space: nowrap; }
+.workspace .clippy-assistant {
+  position: fixed;
+  z-index: 18;
+  width: 96px;
+  height: 132px;
+  color: var(--ui-ink, #173b58);
+  font: inherit;
+  pointer-events: none;
+  transition: left 180ms ease-out, top 180ms ease-out;
+}
+
+.workspace .clippy-assistant button {
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.workspace .clippy-assistant button:disabled { cursor: default; opacity: .48; }
+.workspace .clippy-assistant button:focus-visible { outline: 3px solid #4b91c1; outline-offset: 3px; }
+.workspace .clippy-assistant .clippy-launcher {
+  position: relative;
+  display: block;
+  width: 96px;
+  height: 88px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  isolation: isolate;
+}
+.workspace .clippy-launcher::before {
+  position: absolute;
+  content: '';
+  left: 22px;
+  right: 22px;
+  bottom: 13px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1c5a8621;
+  filter: blur(3px);
+  z-index: -1;
+}
+.workspace .clippy-sprite {
+  display: block;
+  width: 80px;
+  height: 80px;
+  margin: 0 auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: 50% 86%;
+  animation: clippy-arrive 380ms ease-out both, clippy-idle 4.8s ease-in-out 380ms infinite;
+}
+.workspace .clippy-launcher-label {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  display: block;
+  padding: 3px 4px;
+  border: 1px solid #d4e5f2;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #235f89;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 2px 7px #173b5809;
+}
+.workspace .clippy-launcher:hover .clippy-launcher-label,
+.workspace .clippy-launcher[aria-expanded='true'] .clippy-launcher-label { border-color: #7fb1d4; background: #edf6fd; }
+.workspace .clippy-assistant .clippy-move {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 96px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #426b89;
+  font-size: 11px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.workspace .clippy-assistant .clippy-move:hover { background: #e8f2fbea; }
+.workspace .clippy-assistant[data-dragging='true'] .clippy-move,
+.workspace .clippy-assistant[data-dragging='true'] .clippy-panel-move { cursor: grabbing; }
+
+.workspace .clippy-panel {
+  position: fixed;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  border: 1px solid #c7deef;
+  border-radius: 16px;
+  background: #ffffff;
+  color: var(--ui-ink, #173b58);
+  box-shadow: 0 12px 40px #153d6026, 0 2px 8px #153d600d;
+  pointer-events: auto;
+}
+.workspace .clippy-panel-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; background: #ffffff; box-shadow: 0 6px 0 #ffffff; }
+.workspace .clippy-panel-header > div:not(.clippy-panel-tools) { min-width: 0; flex: 1; padding-top: 5px; }
+.workspace .clippy-panel-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+.workspace .clippy-panel-header h2 { margin: 0; color: #174e78; font-size: 16px; line-height: 1.45; font-weight: 650; }
+.workspace .clippy-panel-header p { margin: 4px 0 0; color: #526f86; font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+.workspace .clippy-assistant .clippy-close,
+.workspace .clippy-assistant .clippy-panel-move {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #dce7f0;
+  border-radius: 9px;
+  background: #f3f8fc;
+  color: #426b89;
+}
+.workspace .clippy-assistant .clippy-close:hover,
+.workspace .clippy-assistant .clippy-panel-move:hover { background: #e6f1fa; border-color: #9ac1dc; }
+.workspace .clippy-assistant .clippy-panel-move { cursor: grab; touch-action: none; user-select: none; }
+.workspace .clippy-progress { display: flex; align-items: center; gap: 10px; margin: 18px 0 16px; color: #526f86; font-size: 12px; }
+.workspace .clippy-progress > span { flex-shrink: 0; }
+.workspace .clippy-progress progress { min-width: 0; width: 100%; height: 6px; border: 0; border-radius: 6px; background: #e1edf6; accent-color: #00558c; }
+.workspace .clippy-progress progress::-webkit-progress-bar { background: #e1edf6; border-radius: 6px; }
+.workspace .clippy-progress progress::-webkit-progress-value { background: #3b85b5; border-radius: 6px; }
+.workspace .clippy-progress progress::-moz-progress-bar { background: #3b85b5; border-radius: 6px; }
+.workspace .clippy-step { padding: 15px; border-radius: 11px; background: #edf6fd; }
+.workspace .clippy-step h3 { margin: 0 0 8px; color: #235f89; font-size: 14px; line-height: 1.5; }
+.workspace .clippy-step p { margin: 0; color: #365b76; font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.workspace .clippy-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 15px; }
+.workspace .clippy-step-actions button,
+.workspace .clippy-panel-footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #ccdeed;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #315f82;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.workspace .clippy-step-actions button { flex: 1 1 105px; }
+.workspace .clippy-step-actions button:last-child { background: #00558c; border-color: #00558c; color: #ffffff; }
+.workspace .clippy-step-actions button:hover:not(:disabled),
+.workspace .clippy-panel-footer button:hover:not(:disabled) { border-color: #92bbd9; background: #edf6fd; }
+.workspace .clippy-step-actions button:last-child:hover:not(:disabled) { border-color: #064975; background: #064975; }
+.workspace .clippy-panel-footer { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid #e5edf5; }
+.workspace .clippy-panel-footer button { flex: 1 1 118px; }
+.workspace .clippy-panel-footer .clippy-animation-toggle[aria-pressed='true'] { background: #edf6fd; border-color: #92bbd9; }
+.workspace .clippy-caption { margin: 13px 0 0; color: #526f86; font-size: 11px; line-height: 1.65; }
+.workspace .clippy-instructions { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.workspace .clippy-assistant[data-paused='true'] .clippy-sprite,
+.workspace .clippy-assistant[data-dragging='true'] .clippy-sprite { animation: none; transform: none; }
+.workspace .clippy-assistant[data-paused='true'],
+.workspace .clippy-assistant[data-dragging='true'],
+.workspace .clippy-assistant[data-paused='true'] *,
+.workspace .clippy-assistant[data-dragging='true'] * { transition: none; }
+@keyframes clippy-arrive { from { opacity: 0; transform: translateY(7px) rotate(-5deg); } to { opacity: 1; transform: translateY(0) rotate(0); } }
+@keyframes clippy-idle { 0%, 100% { transform: translateY(0) rotate(0); } 45% { transform: translateY(-4px) rotate(-2deg); } 65% { transform: translateY(-3px) rotate(1deg); } }
+@media (max-width: 420px) {
+  .workspace .clippy-panel { padding: 15px; border-radius: 13px; }
+  .workspace .clippy-step { padding: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace .clippy-assistant,
+  .workspace .clippy-assistant *,
+  .workspace .clippy-assistant *::before,
+  .workspace .clippy-assistant *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media print { .workspace .clippy-assistant { display: none !important; } }

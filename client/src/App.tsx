@@ -7,6 +7,7 @@ import { Brand } from './shared/UI';
 import { currentModule, equipmentTypes, modules } from './shared/modules';
 import type { ModuleKey } from './shared/modules';
 import { SectionGuide } from './shared/SectionGuide';
+import { FloatingAssistant } from './shared/FloatingAssistant';
 import { createPagePreloader, readTableDensity, saveTableDensity } from './shared/experience';
 import type { TableDensity } from './shared/experience';
 import { Login } from './modules/auth/Login';
@@ -231,7 +232,10 @@ export function App() {
               {error}
             </div>
           )}
-          <SectionGuide moduleKey={moduleKey} />
+          <SectionGuide
+            moduleKey={moduleKey}
+            onOpenAssistant={() => window.dispatchEvent(new Event('grammer:open-help'))}
+          />
           <Suspense
             fallback={
               <div className="section-loading" role="status" aria-live="polite">
@@ -265,6 +269,7 @@ export function App() {
           </Suspense>
         </main>
       </div>
+      <FloatingAssistant moduleKey={moduleKey === 'admins' && !administrator ? 'home' : moduleKey} />
     </div>
   );
 }

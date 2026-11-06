@@ -76,6 +76,22 @@ function SectionGuideContent({ moduleKey }: { moduleKey: ModuleKey }) {
   );
 }
 
-export function SectionGuide({ moduleKey }: { moduleKey: ModuleKey }) {
+export function SectionGuide({
+  moduleKey,
+  onOpenAssistant,
+}: {
+  moduleKey: ModuleKey;
+  onOpenAssistant?: () => void;
+}) {
+  if (onOpenAssistant)
+    return (
+      <div className="section-guide">
+        <button type="button" className="section-guide-toggle" onClick={onOpenAssistant}>
+          <BookOpen size={17} aria-hidden="true" />
+          Cómo usar esta sección
+          <span className="section-guide-clippy">con Clippy</span>
+        </button>
+      </div>
+    );
   return <SectionGuideContent key={moduleKey} moduleKey={moduleKey} />;
 }

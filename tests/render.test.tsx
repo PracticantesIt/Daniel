@@ -14,6 +14,19 @@ import { KnowledgeCatalogWorkspace, KnowledgePage } from '../client/src/modules/
 import { inactiveModelBody, KnowledgeModelTable } from '../client/src/modules/knowledge/KnowledgeModelPanel';
 import { getSectionGuide } from '../client/src/shared/sectionGuides';
 import { SectionGuide } from '../client/src/shared/SectionGuide';
+import { FloatingAssistant } from '../client/src/shared/FloatingAssistant';
+import {
+  assistantDefaultSettings,
+  assistantLauncherSize,
+  assistantPanelMaxHeight,
+  assistantPanelPosition,
+  assistantPixels,
+  assistantSettingsKey,
+  moveAssistantWithKey,
+  normalizeAssistantPosition,
+  readAssistantSettings,
+  saveAssistantSettings,
+} from '../client/src/shared/assistantState';
 import { InventoryHome } from '../client/src/modules/InventoryHome';
 import { modules } from '../client/src/shared/modules';
 import { createPagePreloader, readTableDensity, saveTableDensity } from '../client/src/shared/experience';
@@ -566,6 +579,145 @@ test('Interfaz: densidad personal recuperable y almacenamiento bloqueado no impi
     }),
   );
 });
+test('Clippy: recuerda solo sus preferencias y tolera datos corruptos o almacenamiento bloqueado', () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+  };
+  assert.deepEqual(readAssistantSettings(storage), assistantDefaultSettings);
+  const settings = { position: { x: 0.25, y: 0.75 }, paused: true };
+  const settingsWithExtraFields = { ...settings, ignored: 'No guardar' };
+  saveAssistantSettings(settingsWithExtraFields, storage);
+  assert.deepEqual(readAssistantSettings(storage), settings);
+  assert.deepEqual(JSON.parse(values.get(assistantSettingsKey)!), settings);
+  for (const corrupt of [
+    '{',
+    'null',
+    '[]',
+    '{}',
+    '{"position":{"x":"0.5","y":0.5}}',
+    '{"position":{"x":-1,"y":2}}',
+    '{"position":{"x":1e999,"y":0}}',
+  ]) {
+    assert.deepEqual(
+      readAssistantSettings({ getItem: () => corrupt }).position,
+      assistantDefaultSettings.position,
+    );
+  }
+  assert.equal(readAssistantSettings({ getItem: () => '{"paused":"true"}' }).paused, false);
+  assert.deepEqual(
+    readAssistantSettings({
+      getItem: () => {
+        throw new Error('blocked');
+      },
+    }),
+    assistantDefaultSettings,
+  );
+  assert.doesNotThrow(() =>
+    saveAssistantSettings(settings, {
+      setItem: () => {
+        throw new Error('blocked');
+      },
+    }),
+  );
+});
+
+test('Clippy: al redimensionar conserva la posición y mantiene mascota y panel dentro de la pantalla', () => {
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 320, height: 568 },
+    { width: 320, height: 180 },
+  ]) {
+    for (const position of [
+      { x: 0, y: 0 },
+      { x: 0.4, y: 0.6 },
+      { x: 1, y: 1 },
+    ]) {
+      const point = assistantPixels(position, viewport);
+      assert(point.x >= 12 && point.y >= 12);
+      assert(point.x + assistantLauncherSize.width <= viewport.width - 12);
+      assert(point.y + assistantLauncherSize.height <= viewport.height - 12);
+      const recovered = normalizeAssistantPosition(point, viewport);
+      assert(Math.abs(recovered.x - position.x) < 1e-10 && Math.abs(recovered.y - position.y) < 1e-10);
+      const panel = {
+        width: Math.min(340, viewport.width - 24),
+        height: Math.min(360, assistantPanelMaxHeight(point, viewport)),
+      };
+      const popup = assistantPanelPosition(point, viewport, panel);
+      assert(popup.x >= 12 && popup.y >= 12);
+      assert(popup.x + panel.width <= viewport.width - 12);
+      assert(popup.y + panel.height <= viewport.height - 12);
+      if (viewport.height >= 568)
+        assert(
+          popup.y + panel.height <= point.y - 12 + 1e-10 ||
+            popup.y >= point.y + assistantLauncherSize.height + 12 - 1e-10,
+          'con altura suficiente el panel deja accesible el botón Mover de la mascota',
+        );
+    }
+  }
+  const viewport = { width: 320, height: 568 };
+  assert.deepEqual(normalizeAssistantPosition({ x: -10000, y: 10000 }, viewport), { x: 0, y: 1 });
+  const tiny = { width: 80, height: 100 };
+  const point = assistantPixels(
+    normalizeAssistantPosition({ x: Number.NaN, y: Number.POSITIVE_INFINITY }, tiny),
+    tiny,
+  );
+  assert(Number.isFinite(point.x) && Number.isFinite(point.y) && point.x >= 0 && point.y >= 0);
+  const popup = assistantPanelPosition(point, tiny, {
+    width: 340,
+    height: 360,
+  });
+  assert(Number.isFinite(popup.x) && Number.isFinite(popup.y) && popup.x >= 0 && popup.y >= 0);
+});
+
+test('Clippy: se mueve con el teclado sin salir de los límites y Home lo devuelve a la esquina', () => {
+  const viewport = { width: 1280, height: 800 },
+    position = { x: 0.5, y: 0.5 };
+  const original = assistantPixels(position, viewport);
+  for (const [key, expectedX, expectedY] of [
+    ['ArrowLeft', -24, 0],
+    ['ArrowRight', 24, 0],
+    ['ArrowUp', 0, -24],
+    ['ArrowDown', 0, 24],
+  ] as const) {
+    const moved = moveAssistantWithKey(position, key, viewport);
+    assert(moved);
+    const point = assistantPixels(moved, viewport);
+    assert(Math.abs(point.x - original.x - expectedX) < 1e-10);
+    assert(Math.abs(point.y - original.y - expectedY) < 1e-10);
+  }
+  assert.deepEqual(moveAssistantWithKey(position, 'Home', viewport), assistantDefaultSettings.position);
+  assert.equal(moveAssistantWithKey(position, 'Tab', viewport), null);
+  assert.equal(moveAssistantWithKey(position, 'Escape', viewport), null);
+  assert.deepEqual(moveAssistantWithKey({ x: 0, y: 0 }, 'ArrowLeft', viewport), { x: 0, y: 0 });
+  assert.deepEqual(moveAssistantWithKey({ x: 1, y: 1 }, 'ArrowDown', viewport), { x: 1, y: 1 });
+  assert.deepEqual(position, { x: 0.5, y: 0.5 }, 'el movimiento no modifica la posición entregada');
+});
+
+test('Clippy: inicia minimizado, con sprite local y control de movimiento descrito para teclado', () => {
+  const html = renderToStaticMarkup(<FloatingAssistant moduleKey="telefonos" />);
+  assert(html.includes('src="/Daniel/inventarioIt/clippy-pixel.png"'));
+  assert(html.includes('aria-label="Abrir ayuda de Clippy"') && html.includes('aria-expanded="false"'));
+  assert(html.includes('aria-label="Mover a Clippy"') && html.includes('draggable="false"'));
+  assert(!html.includes('<aside') && !html.includes('Clippy · Tu ayudante'));
+  const instructionsId = html.match(/aria-describedby="([^"]+)"/)?.[1];
+  assert(instructionsId && html.includes('id="' + instructionsId + '"'));
+  assert(html.includes('usa las flechas') && html.includes('Inicio me devuelve a la esquina'));
+  assert(!html.includes('autofocus') && !html.includes('<dialog'));
+  let opened = 0;
+  const trigger = SectionGuide({
+    moduleKey: 'telefonos',
+    onOpenAssistant: () => {
+      opened++;
+    },
+  });
+  elements(trigger, 'button')[0].props.onClick?.({ stopPropagation() {} });
+  assert.equal(opened, 1, 'el acceso a la ayuda abre un solo ayudante');
+});
+
 test('Interfaz: la precarga reutiliza una descarga concurrente y permite reintentar tras un fallo', async () => {
   let calls = 0;
   const preload = createPagePreloader(async () => {
