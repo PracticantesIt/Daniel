@@ -29,7 +29,6 @@ declare global {
 export interface ZebraSettings {
   printer: ZebraPrinter;
   dpi: LabelDpi;
-  autoPrint: boolean;
 }
 
 const settingsKey = 'grammer.zebra.label.v1';
@@ -68,11 +67,11 @@ export function readZebraSettings(): ZebraSettings | null {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(settingsKey) ?? 'null');
     if (!value || typeof value !== 'object') return null;
-    const { printer, dpi, autoPrint } = value as Record<string, unknown>;
+    const { printer, dpi } = value as Record<string, unknown>;
     const device = readPrinter(printer);
     const resolution = labelDpis.find((item) => item === dpi);
-    if (!device || !resolution || typeof autoPrint !== 'boolean') return null;
-    return { printer: device, dpi: resolution, autoPrint };
+    if (!device || !resolution) return null;
+    return { printer: device, dpi: resolution };
   } catch {
     return null;
   }

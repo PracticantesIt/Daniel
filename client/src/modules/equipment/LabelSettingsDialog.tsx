@@ -26,14 +26,13 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
   const [printers, setPrinters] = useState<ZebraPrinter[]>(saved ? [saved.printer] : []);
   const [selection, setSelection] = useState(saved ? zebraPrinterKey(saved.printer) : '');
   const [dpi, setDpi] = useState<LabelDpi>(saved?.dpi ?? 203);
-  const [autoPrint, setAutoPrint] = useState(saved?.autoPrint ?? true);
   const [preview, setPreview] = useState('');
   const [previewError, setPreviewError] = useState(false);
   const [working, setWorking] = useState<'search' | 'test' | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const printer = printers.find((item) => zebraPrinterKey(item) === selection);
-  const settings = printer ? { printer, dpi, autoPrint } : null;
+  const settings = printer ? { printer, dpi } : null;
 
   useEffect(() => {
     let active = true;
@@ -181,17 +180,9 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
             ))}
           </select>
         </div>
-        <label className="checkbox-field">
-          <input
-            type="checkbox"
-            checked={autoPrint}
-            disabled={working !== null}
-            onChange={(event) => setAutoPrint(event.target.checked)}
-          />
-          Imprimir una etiqueta al registrar o actualizar un equipo
-        </label>
         <p className="field-hint">
-          La selección se guarda en este navegador. El QR contiene el ID del equipo.
+          La selección se guarda en este navegador. Usa «Imprimir etiqueta» en la fila del equipo.
+          El QR contiene el ID del equipo.
         </p>
         {error && (
           <div className="message error" role="alert">

@@ -111,7 +111,8 @@ export function EquipmentPage({
         : current,
     );
   }
-  function printLabel(record: EquipmentRecord, settings = readZebraSettings()) {
+  function printLabel(record: EquipmentRecord) {
+    const settings = readZebraSettings();
     if (!settings) {
       setLabelSettings(true);
       return;
@@ -366,8 +367,6 @@ export function EquipmentPage({
             list.reload();
             options.reload();
             if (generatePdf) void openPdf(result.item);
-            const settings = readZebraSettings();
-            if (settings?.autoPrint) printLabel(result.item, settings);
           }}
         />
       )}
