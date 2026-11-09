@@ -6,6 +6,7 @@ import {
   Monitor,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   Smartphone,
@@ -19,6 +20,7 @@ import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../sha
 import { ModelEditor } from './ModelEditor';
 import { OptionEditor } from './OptionEditor';
 import { PricesPanel } from './PricesPanel';
+import { LabelSettingsDialog } from '../equipment/LabelSettingsDialog';
 import type { OptionKind } from './OptionEditor';
 type CatalogKey = 'models' | OptionKind;
 const labels: Record<CatalogKey, string> = {
@@ -46,6 +48,7 @@ export function CatalogsPage({ session, onExpired }: { session: Session; onExpir
   const catalogs = useResource('/catalogs', parseCatalogs, onExpired);
   const writer = canEdit(session.user.roles);
   const [priceTab, setPriceTab] = useState(false);
+  const [labelSettings, setLabelSettings] = useState(false);
   const [tab, setTab] = useState<CatalogKey>('models');
   const [type, setType] = useState<DeviceType | 'all'>('all');
   const [query, setQuery] = useState('');
@@ -97,17 +100,26 @@ export function CatalogsPage({ session, onExpired }: { session: Session; onExpir
           <h1>Catálogos del inventario</h1>
           <p>Agrega modelos, marcas, áreas, ubicaciones y precios para tu inventario.</p>
         </div>
-        {writer && !priceTab && (
-          <button
-            className="primary-button action-button"
-            disabled={catalogs.loading || !catalogs.data}
-            onClick={add}
-          >
-            <Plus size={17} />
-            Agregar {singular[tab]}
-          </button>
+        {writer && (
+          <div className="zebra-heading-actions">
+            <button type="button" className="secondary-button" onClick={() => setLabelSettings(true)}>
+              <Printer size={17} />
+              Impresión Zebra
+            </button>
+            {!priceTab && (
+              <button
+                className="primary-button action-button"
+                disabled={catalogs.loading || !catalogs.data}
+                onClick={add}
+              >
+                <Plus size={17} />
+                Agregar {singular[tab]}
+              </button>
+            )}
+          </div>
         )}
       </header>
+      {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
       {notice && (
         <div className="message success" role="status">
           {notice}

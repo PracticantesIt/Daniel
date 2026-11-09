@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive } from 'lucide-react';
+import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive, Printer } from 'lucide-react';
 import { api } from '../../shared/api';
 import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
@@ -16,6 +16,10 @@ import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
 import { CustodyDialog } from './CustodyDialog';
+import { LabelSettingsDialog } from './LabelSettingsDialog';
+import { equipmentLabel } from '../../shared/equipmentLabel';
+import { readZebraSettings, sendZebraLabel } from '../../shared/zebraPrint';
+import { errorMessage } from '../../shared/types';
 
 const searchPrompts: Record<DeviceType, string> = {
   LAPTOP: 'Id, serie, modelo o usuario',
@@ -53,6 +57,13 @@ export function EquipmentPage({
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
+  const [labelSettings, setLabelSettings] = useState(false);
+  const [printing, setPrinting] = useState<{
+    record: EquipmentRecord;
+    printer: string;
+    pending: boolean;
+    error?: string;
+  } | null>(null);
   const list = useResource(
     '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page) }),
     parseEquipmentPage,
@@ -100,6 +111,21 @@ export function EquipmentPage({
         : current,
     );
   }
+  function printLabel(record: EquipmentRecord, settings = readZebraSettings()) {
+    if (!settings) {
+      setLabelSettings(true);
+      return;
+    }
+    const job = { record, printer: settings.printer.name, pending: true };
+    setPrinting(job);
+    void sendZebraLabel(settings, equipmentLabel(record)).then(
+      () => setPrinting((current) => (current === job ? { ...job, pending: false } : current)),
+      (failure: unknown) =>
+        setPrinting((current) =>
+          current === job ? { ...job, pending: false, error: errorMessage(failure) } : current,
+        ),
+    );
+  }
   function exportPage() {
     if (!list.data) return;
     const columns = equipmentColumns(type);
@@ -140,6 +166,34 @@ export function EquipmentPage({
               Hoja de resguardo del equipo {lastSaved.id}
             </button>
           )}
+          {lastSaved?.type === type && (
+            <button
+              type="button"
+              className="text-button"
+              disabled={printing?.pending}
+              onClick={() => printLabel(lastSaved)}
+            >
+              <Printer size={15} />
+              Imprimir etiqueta
+            </button>
+          )}
+        </div>
+      )}
+      {printing && (
+        <div
+          className={'message' + (printing.error ? ' error' : printing.pending ? '' : ' success')}
+          role={printing.error ? 'alert' : 'status'}
+        >
+          {printing.pending
+            ? 'Enviando etiqueta del equipo ' + printing.record.id + '…'
+            : printing.error
+              ? 'Etiqueta del equipo ' + printing.record.id + '. ' + printing.error
+              : 'Etiqueta del equipo ' + printing.record.id + ' enviada a ' + printing.printer + '.'}
+          {printing.error && (
+            <button type="button" className="text-button" onClick={() => printLabel(printing.record)}>
+              Reintentar impresión
+            </button>
+          )}
         </div>
       )}
       {options.error && (
@@ -174,6 +228,17 @@ export function EquipmentPage({
               <Search size={17} />
             </button>
           </form>
+          {writer && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Configurar impresión Zebra"
+              title="Configurar impresión Zebra"
+              onClick={() => setLabelSettings(true)}
+            >
+              <Printer size={17} />
+            </button>
+          )}
           <button
             className="icon-button"
             aria-label="Exportar página CSV"
@@ -235,6 +300,16 @@ export function EquipmentPage({
                     Resguardo
                   </button>
                   <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={'Imprimir etiqueta del equipo ' + record.id}
+                    title="Imprimir etiqueta"
+                    disabled={printing?.pending}
+                    onClick={() => printLabel(record)}
+                  >
+                    <Printer size={15} />
+                  </button>
+                  <button
                     className="icon-button"
                     aria-label={'Editar equipo ' + record.id}
                     title="Editar equipo"
@@ -291,6 +366,8 @@ export function EquipmentPage({
             list.reload();
             options.reload();
             if (generatePdf) void openPdf(result.item);
+            const settings = readZebraSettings();
+            if (settings?.autoPrint) printLabel(result.item, settings);
           }}
         />
       )}
@@ -401,6 +478,7 @@ export function EquipmentPage({
           onClose={() => setCustody(null)}
         />
       )}
+      {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
       {retiring && (
         <Confirmation
           title="Eliminar equipo del inventario activo"

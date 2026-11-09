@@ -920,3 +920,37 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.zebra-heading-actions,
+.zebra-printer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.zebra-printer-row select {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+.zebra-preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #eef5fb;
+  color: var(--muted);
+  font-size: 12px;
+}
+.zebra-preview img {
+  display: block;
+  width: min(100%, 244px);
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: 7px;
+  box-shadow: 0 2px 8px #163e5d26;
+}
+.zebra-settings .dialog-actions {
+  flex-wrap: wrap;
+}
