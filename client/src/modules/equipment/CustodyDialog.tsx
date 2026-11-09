@@ -96,19 +96,17 @@ export function CustodyDialog({
           <FileText size={20} />
           <p>
             {record.type === 'TELEFONO'
-              ? 'Se conserva el Word proporcionado, incluidos el destinatario, IMEI, línea y firmantes originales. Solo cambian la fecha, el precio y el modelo. Revisa estos datos fijos antes de utilizar el documento.'
+              ? 'El formato de teléfono toma el responsable registrado, junto con la fecha, el precio y el modelo indicados. El IMEI y la línea proceden de la plantilla.'
               : 'Se utiliza tu formato de resguardo de cómputo con el modelo y los datos registrados del equipo seleccionado. Los campos sin datos quedan en blanco.'}
           </p>
         </div>
-        {record.type !== 'TELEFONO' && (
-          <p className="field-hint">
-            {'Responsable: ' +
-              (record.responsible || 'Sin asignar') +
-              (record.type === 'LAPTOP' || record.type === 'PC'
-                ? ' · Serie: ' + (record.serial || 'Sin registrar')
-                : '')}
-          </p>
-        )}
+        <p className="field-hint">
+          {'Responsable · ' +
+            (record.responsible || 'Sin asignar') +
+            (record.type === 'LAPTOP' || record.type === 'PC'
+              ? ' · Serie ' + (record.serial || 'Sin registrar')
+              : '')}
+        </p>
         <fieldset disabled={busy} className="form-grid">
           <div className="field">
             <label htmlFor="custody-date">Fecha</label>

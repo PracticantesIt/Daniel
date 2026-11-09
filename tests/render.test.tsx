@@ -986,14 +986,14 @@ test('PDF cómputo: conserva datos completos y continúa las firmas cuando crece
   assert.equal((await PDFDocument.load(await renderCustodyPdf(template, expanded, fonts))).getPageCount(), 2);
   await assert.rejects(() => renderCustodyPdf(template, { ...snapshot, currency: 'MXN' }, fonts), /USD/);
 });
-test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala los campos fijos', () => {
+test('Resguardo de teléfono: muestra al responsable guardado y admite precio manual', () => {
   const session: Session = {
     user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
     csrfToken: 'fixture',
   };
   const html = renderToStaticMarkup(
     <CustodyDialog
-      record={{ ...sampleRecord, type: 'TELEFONO' }}
+      record={{ ...sampleRecord, type: 'TELEFONO', responsible: 'Ana Núñez' }}
       models={[]}
       session={session}
       onClose={() => {}}
@@ -1004,7 +1004,7 @@ test('Resguardo: solo fecha, modelo y precio, permite captura manual y señala l
     assert(html.includes('id="' + field + '"'));
   assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
   assert(html.includes('Generar y descargar PDF') && html.includes('Descargar Word'));
-  assert(html.includes('destinatario, IMEI, línea y firmantes originales'));
+  assert(html.includes('Responsable · Ana Núñez') && html.includes('El IMEI y la línea proceden de la plantilla.'));
   assert(!html.includes('id="custody-imei"') && !html.includes('id="custody-responsible"'));
 });
 test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los IDs grandes', () => {

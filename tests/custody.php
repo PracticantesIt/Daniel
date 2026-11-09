@@ -15,7 +15,9 @@ try {
         check(hash('sha256',$result)===$fixture['data']['sourceSha256'],'hash idéntico');
     });
     scenario('Resguardo: solo cambian los nodos autorizados y se conservan todos los otros miembros',function()use($fixture){
-        $fields=Inventory\CustodyFields::parse(['date'=>'2027-09-30','amount'=>'123456.78','model'=>'Modelo <azul> & "64GB"']);
+        $base=Inventory\CustodyFields::parse(['date'=>'2027-09-30','amount'=>'123456.78','model'=>'Modelo <azul> & "64GB"']);
+        $recipient=new Inventory\CustodyEquipment('TELEFONO','Ana María Núñez & Díaz','','','','','','');
+        $fields=new Inventory\CustodyFields($base->date,$base->amount,$base->model,$recipient);
         $result=$fixture['template']->render($fields);$target=$fixture['dir'].'/result.docx';file_put_contents($target,$result);
         $a=new ZipArchive();$b=new ZipArchive();$a->open($fixture['source']);$b->open($target);
         try{
@@ -24,7 +26,8 @@ try {
             $original=$a->getFromName('word/document.xml');$changed=$b->getFromName('word/document.xml');
             check(substr_count($changed,'123,456.78')===1&&str_contains($changed,'<w:t xml:space="preserve">1</w:t>')&&str_contains($changed,'23,456.78'),'mismo precio en ambas ubicaciones');
             check(str_contains($changed,'SEPTIEMBRE')&&str_contains($changed,'Modelo &lt;azul&gt; &amp; &quot;64GB&quot;'),'fecha y XML escapado');
-            $allowed=[];foreach($fixture['data']['slots']as$slots)foreach($slots as$slot)$allowed[$slot['index']]=true;
+            check(substr_count($changed,'Ana María Núñez &amp; Díaz')===2,'responsable escapado en entrega y firma');
+            $allowed=[];foreach(array_merge($fixture['data']['slots'],$fixture['data']['dataSlots'])as$slots)foreach($slots as$slot)$allowed[$slot['index']]=true;
             $normalize=static function(string$xml)use($allowed):string{$index=0;return preg_replace_callback('/(<w:t(?:\s[^>]*)?>)(.*?)(<\/w:t>)/s',static function(array$m)use(&$index,$allowed):string{$editable=isset($allowed[$index++]);return$m[1].($editable?'[VARIABLE]':$m[2]).$m[3];},$xml);};
             check($normalize($original)===$normalize($changed),'todo el XML restante idéntico');
         }finally{$a->close();$b->close();}
@@ -48,6 +51,13 @@ try {
         file_put_contents($dir.'/resguardo-celular-base.pdf',$pdf);file_put_contents($dir.'/resguardo-celular-pdf-layout.json',$layout);
         file_put_contents($dir.'/resguardo-celular-pdf-manifest.json',json_encode(['pdfSha256'=>hash('sha256',$pdf),'layoutSha256'=>hash('sha256',$layout),'sourceWordSha256'=>str_repeat('a',64)],JSON_THROW_ON_ERROR));
         $template=new Inventory\CustodyPdfTemplate($dir);$data=$template->payload();check(base64_decode($data['pdf'])===$pdf&&$data['layout']['synthetic']===true,'datos íntegros');
+        $namedPdf='%PDF-fixture-with-recipient';$namedLayout='{"synthetic":true,"recipient":true}';
+        file_put_contents($dir.'/resguardo-celular-responsable-base.pdf',$namedPdf);
+        file_put_contents($dir.'/resguardo-celular-responsable-pdf-layout.json',$namedLayout);
+        file_put_contents($dir.'/resguardo-celular-responsable-pdf-manifest.json',json_encode(['pdfSha256'=>hash('sha256',$namedPdf),'layoutSha256'=>hash('sha256',$namedLayout),'sourceWordSha256'=>str_repeat('a',64)],JSON_THROW_ON_ERROR));
+        $named=$template->payload('TELEFONO',str_repeat('a',64),true);
+        check(base64_decode($named['pdf'])===$namedPdf&&$named['layout']['recipient']===true,'variante de responsable por hash');
+        check(base64_decode($template->payload('TELEFONO',str_repeat('a',64))['pdf'])===$pdf,'fondo histórico');
         file_put_contents($dir.'/resguardo-celular-base.pdf',$pdf.'altered');
         try{$template->payload();throw new RuntimeException('alteración no detectada');}catch(RuntimeException$e){check($e->getMessage()==='CUSTODY_PDF_TEMPLATE_INTEGRITY','integridad');}
     });

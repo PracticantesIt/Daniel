@@ -39,10 +39,10 @@ export async function downloadCustodyPdf(
   type: DeviceType = 'TELEFONO',
 ): Promise<void> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
+  const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
+  if ((existing ? existing.equipment?.type : type) === 'TELEFONO') templateQuery.set('recipient', '1');
   const [template, resources, render] = await Promise.all([
-    api('/custody/pdf-template?' + (existing ? 'hash=' + existing.templateHash : 'type=' + type)).then(
-      parseCustodyPdfTemplate,
-    ),
+    api('/custody/pdf-template?' + templateQuery).then(parseCustodyPdfTemplate),
     fonts(),
     import('./pdfRender'),
   ]);

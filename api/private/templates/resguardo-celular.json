@@ -78,6 +78,20 @@
       }
     ]
   },
+  "dataSlots": {
+    "recipient": [
+      {
+        "index": 11,
+        "expectedSha256": "1c790d7c70a39ec6f2c3997036c58fae1d4fcddbe35c7763861c55359e1db9ae"
+      }
+    ],
+    "recipientSignature": [
+      {
+        "index": 91,
+        "expectedSha256": "1c790d7c70a39ec6f2c3997036c58fae1d4fcddbe35c7763861c55359e1db9ae"
+      }
+    ]
+  },
   "monthPadding": [22, 19, 22, 22, 22, 22, 22, 22, 14, 19, 15, 17],
   "defaults": {
     "date": "2026-08-03",

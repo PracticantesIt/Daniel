@@ -81,7 +81,7 @@ trait ManagesCustody
             if (!$unit) { throw new HttpFailure(404,'Equipo no encontrado.'); }
             if ($unit['actualizado_en']!==$version) { throw new HttpFailure(409,'El equipo cambió. Vuelve a abrirlo antes de generar el resguardo.'); }
             $template=$template->forEquipmentType($unit['tipo']);$currency=$template->currency();
-            $equipmentData=$template->isComputer()?CustodyEquipment::fromRecord($this->equipment($equipment)):null;
+            $equipmentData=CustodyEquipment::fromRecord($this->equipment($equipment));
             $fields=new CustodyFields($fields->date,$fields->amount,$fields->model,$equipmentData);
             // A single locked snapshot supplies both Word and PDF; no live data is read on re-download.
             $bytes=$template->render($fields);
@@ -97,7 +97,7 @@ trait ManagesCustody
                 if ($createdPrice) { $this->changeAudit('PRECIO_CREADO','precios_modelo',$priceId->value,$actor,null,$this->priceRecord($p),$requestId); }
             }
             $this->query('INSERT INTO resguardos(equipo_id,modelo_id,modelo_texto,fecha,precio_id,precio_mxn,precio_monto,moneda,datos_equipo,plantilla_sha256,archivo_sha256,archivo,generado_por)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$currency===Currency::MXN?$fields->amount->value:null,$fields->amount->value,$currency->value,$equipmentData===null?null:json_encode($equipmentData,JSON_THROW_ON_ERROR),$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
+                [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$currency===Currency::MXN?$fields->amount->value:null,$fields->amount->value,$currency->value,json_encode($equipmentData,JSON_THROW_ON_ERROR),$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
             $id=(string)$this->connection()->lastInsertId();
             $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>$currency->value,'priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
             return new DocumentDownload($bytes,'resguardo-'.$id.'.docx',$id);
@@ -134,7 +134,15 @@ function handleCustody(string $method,string $path,array $query,array $body,Cust
     } elseif (preg_match('#^/prices/([1-9][0-9]{0,19})$#D',$path,$m)) {
         if ($method==='PATCH') { return [200,$repo->savePrice($actor,new EntityId($m[1]),$body,$requestId)]; }
     } elseif ($path==='/custody/pdf-template') {
-        if ($method==='GET') { queryFields($query,['type','hash']);$type=queryText($query,'type',20,'TELEFONO');if(EquipmentType::tryFrom($type)===null)throw new HttpFailure(400,'Tipo inválido.');$hash=isset($query['hash'])?queryText($query,'hash',64):null;return [200,(new CustodyPdfTemplate())->payload($type,$hash)]; }
+        if ($method==='GET') {
+            queryFields($query,['type','hash','recipient']);
+            $type=queryText($query,'type',20,'TELEFONO');
+            if (EquipmentType::tryFrom($type)===null) { throw new HttpFailure(400,'Tipo inválido.'); }
+            $hash=isset($query['hash'])?queryText($query,'hash',64):null;
+            $recipient=queryText($query,'recipient',1,'0');
+            if (!in_array($recipient,['0','1'],true)) { throw new HttpFailure(400,'Opción de responsable inválida.'); }
+            return [200,(new CustodyPdfTemplate())->payload($type,$hash,$recipient==='1')];
+        }
     } elseif ($path==='/custody/preview') {
         if ($method==='POST') { exactFields($body,['date','amount','model']);return [200,new DocumentDownload((new CustodyTemplate())->render(CustodyFields::parse($body)),'vista-previa-resguardo.docx')]; }
     } elseif (preg_match('#^/equipment/([1-9][0-9]{0,19})/custody$#D',$path,$m)) {

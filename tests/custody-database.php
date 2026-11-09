@@ -9,7 +9,7 @@ $repo=new Inventory\DatabaseRepository(['host'=>getenv('TEST_DB_HOST'),'port'=>$
 $session=callApi($repo,'/auth/login',['username'=>'modules-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.99']);check($session['status']===200,'sesión');
 $actor=new Inventory\UserId($session['body']['user']['id']);
 $fixture=custodyFixture();$price=null;$document=null;
-$phone=$pdo->query("SELECT e.id,e.modelo_id,e.actualizado_en FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='TELEFONO' ORDER BY e.id LIMIT 1")->fetch();
+$phone=$pdo->query("SELECT e.id,e.modelo_id,e.actualizado_en FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE t.codigo='TELEFONO' AND e.codigo_inventario='TEL-PRUEBA-01'")->fetch();
 $equipment=new Inventory\EntityId((string)$phone['id']);
 $body=['date'=>'2026-11-05','amount'=>'6999.50','model'=>'Modelo de prueba','priceId'=>null,'savePrice'=>false,'priceLabel'=>null,'version'=>$phone['actualizado_en']];
 function custodyApi(string$method,string$path,array$body=[],array$query=[]):array{global$repo,$session;return callApi($repo,$path,$body,$session,['method'=>$method,'query'=>$query]);}
@@ -24,7 +24,8 @@ try{
         $price=custodyJson(custodyApi('PATCH','/prices/'.$price['id'],$edit));check(custodyApi('PATCH','/prices/'.$price['id'],$edit)['status']===409,'versión obsoleta');
         foreach([['amount'=>10],['amount'=>'-1'],['amount'=>'1.001'],['modelId'=>'999999999']]as$change){check(custodyApi('POST','/prices',array_replace($input,$change))['status']===400,'validación');}
     });
-    scenario('MariaDB resguardos: instantánea inmutable y descarga privada idéntica',function()use(&$document,$repo,$actor,$equipment,$body,$fixture,$price){
+    scenario('MariaDB resguardos: instantánea inmutable y descarga privada idéntica',function()use(&$document,$repo,$actor,$equipment,$body,$fixture,$price,$pdo){
+        $record=$repo->equipment($equipment)->jsonSerialize();
         $request=array_replace($body,['priceId'=>$price['id'],'amount'=>$price['amount']]);
         $generated=$repo->generateCustody($actor,$equipment,$request,$fixture['template'],'custody-fixture');
         $list=$repo->custodyList($equipment);$document=$list[0];check($document['amount']==='7100.00','precio capturado');check($generated->documentId===$document['id'],'Id del documento para PDF');
@@ -34,6 +35,15 @@ try{
         custodyJson(custodyApi('PATCH','/prices/'.$price['id'],['label'=>$price['label'],'amount'=>'999.00','active'=>false,'version'=>$price['version']]));
         check($repo->custodyDownload(new Inventory\EntityId($document['id']))->bytes===$generated->bytes,'catálogo editado no cambia documento');
         $snapshot=custodyJson(custodyApi('GET','/custody/'.$document['id'].'/pdf-data'));check($snapshot['amount']==='7100.00'&&$snapshot['model']==='Modelo de prueba'&&$snapshot['templateHash']===$fixture['data']['sourceSha256'],'PDF usa la instantánea inmutable');
+        check($record['responsibleId']!==null&&$record['responsible']!==''&&$snapshot['equipment']['type']==='TELEFONO'&&$snapshot['equipment']['recipient']===$record['responsible'],'responsable del teléfono capturado');
+        $rename=$pdo->prepare('UPDATE responsables SET nombre=? WHERE id=?');
+        $rename->execute(['Nombre posterior de prueba',$record['responsibleId']]);
+        try {
+            check($repo->equipment($equipment)->jsonSerialize()['responsible']==='Nombre posterior de prueba','nombre actualizado en inventario');
+            check($repo->custodySnapshot(new Inventory\EntityId($document['id']))===$snapshot,'nombre histórico en el resguardo');
+        } finally {
+            $rename->execute([$record['responsible'],$record['responsibleId']]);
+        }
     });
     scenario('MariaDB resguardos: rechaza precio desactivado, precio alterado, versión y modelo ajeno',function()use($repo,$actor,$equipment,$body,$fixture,$price,$pdo){
         $count=(int)$pdo->query('SELECT COUNT(*) FROM resguardos')->fetchColumn();
@@ -73,8 +83,8 @@ try{
             $pdo->prepare('UPDATE equipos SET nombre_equipo=?,descripcion=? WHERE id=?')->execute(['PC-CAMBIADO','Datos modificados después',$id->value]);
             check($repo->custodySnapshot($doc)===$snapshot&&$repo->custodyDownload($doc)->bytes===$generated->bytes,'equipo editado conserva Word y PDF');
             $legacy=$pdo->query("SELECT id FROM resguardos WHERE moneda='MXN' LIMIT 1")->fetchColumn();
-            $pdo->prepare('UPDATE resguardos SET precio_monto=NULL WHERE id=?')->execute([$legacy]);
-            $old=$repo->custodySnapshot(new Inventory\EntityId((string)$legacy));check($old['currency']==='MXN'&&$old['amount']!=='','lectura de importe histórico');
+            $pdo->prepare('UPDATE resguardos SET precio_monto=NULL,datos_equipo=NULL WHERE id=?')->execute([$legacy]);
+            $old=$repo->custodySnapshot(new Inventory\EntityId((string)$legacy));check($old['currency']==='MXN'&&$old['amount']!==''&&$old['equipment']===null,'lectura de resguardo histórico');
         }finally{removeCustodyFixture($f);}
     });
 }finally{removeCustodyFixture($fixture);}

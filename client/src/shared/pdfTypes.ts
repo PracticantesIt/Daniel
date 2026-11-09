@@ -1,5 +1,5 @@
 import { entityId, invalid, object, text } from './types';
-import type { EntityId } from './types';
+import type { DeviceType, EntityId } from './types';
 import { parseCurrency } from './custody';
 import type { Currency } from './custody';
 export interface PdfRun {
@@ -36,9 +36,13 @@ export interface CustodyPdfLayout {
     lineHeight: number;
   };
   observation: { x: number; baseline: number; size: number };
+  recipient?: {
+    intro: Omit<CustodyPdfLayout['paragraph'], 'runs'> & { prefix: string; suffix: string };
+    signature: { center: number; baseline: number; width: number; size: number };
+  };
 }
 export interface CustodyEquipmentData {
-  type: 'LAPTOP' | 'PC' | 'OTRO';
+  type: DeviceType;
   recipient: string;
   serial: string;
   hostname: string;
@@ -109,7 +113,7 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
   let equipment: CustodyEquipmentData | null = null;
   if (r.equipment !== null) {
     const e = object(r.equipment);
-    if (e.type !== 'LAPTOP' && e.type !== 'PC' && e.type !== 'OTRO') return invalid();
+    if (e.type !== 'LAPTOP' && e.type !== 'PC' && e.type !== 'OTRO' && e.type !== 'TELEFONO') return invalid();
     equipment = {
       type: e.type,
       recipient: text(e.recipient),
@@ -122,8 +126,8 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
     };
   }
   const currency = parseCurrency(r.currency);
-  if ((equipment !== null && currency !== 'USD') || (equipment === null && currency !== 'MXN'))
-    return invalid();
+  const computer = equipment !== null && equipment.type !== 'TELEFONO';
+  if (currency !== (computer ? 'USD' : 'MXN')) return invalid();
   return {
     id: entityId(r.id),
     date,
@@ -207,6 +211,30 @@ export function parseCustodyPdfTemplate(value: unknown): CustodyPdfTemplate {
         baseline: number(o.baseline),
         size: number(o.size),
       },
+      recipient: l.recipient === undefined ? undefined : parsePhoneRecipient(l.recipient),
+    },
+  };
+}
+function parsePhoneRecipient(value: unknown): NonNullable<CustodyPdfLayout['recipient']> {
+  const recipient = object(value);
+  const intro = object(recipient.intro);
+  const signature = object(recipient.signature);
+  return {
+    intro: {
+      x: number(intro.x),
+      baseline: number(intro.baseline),
+      width: number(intro.width),
+      size: number(intro.size),
+      lineHeight: number(intro.lineHeight),
+      originalLines: number(intro.originalLines),
+      prefix: text(intro.prefix),
+      suffix: text(intro.suffix),
+    },
+    signature: {
+      center: number(signature.center),
+      baseline: number(signature.baseline),
+      width: number(signature.width),
+      size: number(signature.size),
     },
   };
 }

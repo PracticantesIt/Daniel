@@ -42,6 +42,10 @@ final class CustodyEquipment implements \JsonSerializable
     }
     public function values(array $manifest): array
     {
+        if ($this->type==='TELEFONO') {
+            $recipient=$this->recipient!==''?$this->recipient:'Sin asignar';
+            return ['recipient'=>[$recipient],'recipientSignature'=>[$recipient]];
+        }
         $lines=self::wrap($this->specifications,$manifest['specWidths']??[],162);$spec=[];
         foreach([2,1,1,1,1]as$count){$spec[]=implode(' ',array_splice($lines,0,$count));}$spec[]=implode(' ',$lines);
         $nameWidth=0.0;foreach(preg_split('//u',$this->recipient,-1,PREG_SPLIT_NO_EMPTY)as$c)$nameWidth+=(float)($manifest['specWidths'][$c]??5)*1.2;

@@ -2,7 +2,7 @@
 
 En cada tabla, **Resguardo** abre el panel de fecha, modelo y precio. El precio se elige entre los guardados para ese modelo y moneda, o se introduce manualmente. **Guardar este precio para próximos resguardos** lo agrega al catálogo con una etiqueta. También se administran en **Configuraciones → Precios**.
 
-El formato de teléfonos conserva MXN y los campos fijos del Word entregado inicialmente. El formato de cómputo utiliza USD, sin convertir importes, y completa responsable, serie, nombre, descripción/especificaciones, estado y accesorios desde el equipo seleccionado. Los datos desconocidos quedan vacíos, incluido el cargo del receptor. PC y otros dispositivos usan frases correspondientes a su tipo.
+El formato de teléfonos usa MXN y toma el nombre del responsable registrado para el texto de entrega y la firma. El formato de cómputo utiliza USD, sin convertir importes, y completa responsable, serie, nombre, descripción/especificaciones, estado y accesorios desde el equipo seleccionado. Los datos desconocidos quedan vacíos, incluido el cargo del receptor. PC y otros dispositivos usan frases correspondientes a su tipo.
 
 **Guardar y PDF** y **Actualizar y PDF** guardan primero el equipo y después abren su resguardo. El responsable admite escritura libre con sugerencias: reutiliza una coincidencia única y permite distinguir homónimos mediante su Id. Un nombre nuevo registra una persona responsable, sin crear una cuenta de acceso.
 
@@ -12,7 +12,7 @@ Cada generación archiva el Word completo y una instantánea de importe, moneda 
 
 La migración aditiva `004_resguardo_computo.sql` se aplica una sola vez después de 003. No reimportar 001 ni desactivar las llaves foráneas. Mantiene las filas y los archivos anteriores; agrega moneda, importe general y datos del equipo. El campo histórico `precio_mxn` sigue disponible para los documentos antiguos.
 
-Las plantillas Word, fondos PDF y archivos de composición con campos de las referencias se guardan exclusivamente en `api/private/templates`, bloqueado mediante `.htaccess`. Los archivos privados están excluidos de Git y se instalan mediante FTPS verificado; el deploy ordinario conserva esos archivos. Los manifiestos versionados verifican sus hashes. Mantener ambos juegos `resguardo-celular` y `resguardo-computo` para permitir las descargas anteriores.
+Las plantillas Word, fondos PDF y archivos de composición con campos de las referencias se guardan exclusivamente en `api/private/templates`, bloqueado mediante `.htaccess`. Los archivos privados están excluidos de Git y se instalan mediante FTPS verificado; el deploy ordinario conserva esos archivos. Los manifiestos versionados verifican sus hashes. El fondo `resguardo-celular-responsable` corresponde a las instantáneas con destinatario. Los fondos `resguardo-celular` y `resguardo-computo` permiten volver a descargar sus formatos.
 
 El servidor requiere PHP 8.1 o posterior con `pdo_mysql` y `zip`. El PDF se genera en el navegador del operador; no requiere Word, LibreOffice ni un servicio Node.js en Hostinger. Las fuentes Liberation Sans y Serif se distribuyen sin modificar con su licencia SIL Open Font License. Administradores y técnicos pueden generar/descargar resguardos; lectores solo consultan precios. Las escrituras quedan auditadas.
 

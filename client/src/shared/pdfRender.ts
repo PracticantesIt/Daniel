@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import type { CustodyPdfTemplate, CustodySnapshot, PdfRun } from './pdfTypes';
+import type { CustodyPdfLayout, CustodyPdfTemplate, CustodySnapshot, PdfRun } from './pdfTypes';
 export interface PdfFonts {
   regular: Uint8Array;
   bold: Uint8Array;
@@ -88,16 +88,37 @@ export async function renderCustodyPdf(
     const { renderComputerCustodyPdf } = await import('./pdfComputer');
     return renderComputerCustodyPdf(template.pdf, template.layout, snapshot, fonts);
   }
-  if (snapshot.currency !== 'MXN' || snapshot.equipment !== null)
+  const equipment = snapshot.equipment;
+  if (snapshot.currency !== 'MXN' || (equipment !== null && equipment.type !== 'TELEFONO'))
     throw new Error('La moneda o el equipo no corresponden al formato de teléfono.');
+  const l = template.layout;
+  const recipientLayout = l.recipient;
+  if ((equipment !== null) !== (recipientLayout !== undefined))
+    throw new Error('La plantilla del teléfono no corresponde a este resguardo.');
+  const recipient = equipment?.recipient.replace(/\s+/gu, ' ').trim() || 'Sin asignar';
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const normal = await doc.embedFont(fonts.regular, { subset: true }),
     bold = await doc.embedFont(fonts.bold, { subset: true });
   const source = await PDFDocument.load(template.pdf);
   if (source.getPageCount() !== 1) throw new Error('La plantilla PDF no es válida.');
-  const l = template.layout,
-    page = doc.addPage([l.pageWidth, l.pageHeight]);
+  const page = doc.addPage([l.pageWidth, l.pageHeight]);
+  const intro = recipientLayout
+    ? richLines(
+        [
+          { text: recipientLayout.intro.prefix, bold: false, underline: false },
+          { text: recipient + ',', bold: true, underline: true },
+          { text: recipientLayout.intro.suffix, bold: false, underline: false },
+        ],
+        normal,
+        bold,
+        recipientLayout.intro.size,
+        recipientLayout.intro.width,
+      )
+    : [];
+  const introDelta = recipientLayout
+    ? Math.max(0, intro.length - recipientLayout.intro.originalLines) * recipientLayout.intro.lineHeight
+    : 0;
   const amount = documentAmount(snapshot.amount);
   const paragraph = richLines(
     l.paragraph.runs.map((run) => ({
@@ -118,8 +139,10 @@ export async function renderCustodyPdf(
   );
   const priceDelta = Math.max(0, paragraph.length - l.paragraph.originalLines) * l.paragraph.lineHeight;
   const modelDelta = Math.max(0, model.length - 1) * l.model.lineHeight;
-  if (priceDelta + modelDelta > 42)
-    throw new Error('Acorta la descripción del modelo para que el resguardo conserve una sola página.');
+  const tableDelta = introDelta + priceDelta;
+  const totalDelta = tableDelta + modelDelta;
+  if (totalDelta > 42)
+    throw new Error('Los datos exceden el espacio de una página. Descarga el resguardo en Word.');
   async function section(top: number, bottom: number, delta: number, left = 0, right = l.pageWidth) {
     const embedded = await doc.embedPage(source.getPage(0), {
       left,
@@ -135,10 +158,10 @@ export async function renderCustodyPdf(
     });
   }
   await section(0, l.priceSplit, 0);
-  await section(l.priceSplit, l.modelSplit, priceDelta);
-  await section(l.modelSplit, l.modelBottom, priceDelta, 0, 179.6);
-  await section(l.modelSplit, l.modelBottom, priceDelta + modelDelta, 179.6);
-  await section(l.modelBottom, l.footerSplit, priceDelta + modelDelta);
+  await section(l.priceSplit, l.modelSplit, tableDelta);
+  await section(l.modelSplit, l.modelBottom, tableDelta, 0, 179.6);
+  await section(l.modelSplit, l.modelBottom, totalDelta, 179.6);
+  await section(l.modelBottom, l.footerSplit, totalDelta);
   await section(l.footerSplit, l.pageHeight, 0);
   const [year, month, day] = snapshot.date.split('-');
   const months = [
@@ -162,63 +185,83 @@ export async function renderCustodyPdf(
     font: bold,
     size: l.date.size,
   });
-  paragraph.forEach((line, index) => {
-    let x = l.paragraph.x;
-    const baseline = l.pageHeight - l.paragraph.baseline - index * l.paragraph.lineHeight;
-    const spaces = line.filter((t) => t.space).length;
-    const additional =
-      index < paragraph.length - 1 && spaces
-        ? (l.paragraph.width - line.reduce((n, t) => n + t.width, 0)) / spaces
-        : 0;
-    for (const token of line) {
-      if (!token.space) {
-        page.drawText(token.text, {
-          x,
-          y: baseline,
-          font: token.bold ? bold : normal,
-          size: l.paragraph.size,
-        });
+  function drawParagraph(
+    lines: Token[][],
+    layout: Omit<CustodyPdfLayout['paragraph'], 'runs'>,
+    delta: number,
+  ) {
+    lines.forEach((line, index) => {
+      let x = layout.x;
+      const baseline = l.pageHeight - layout.baseline - delta - index * layout.lineHeight;
+      const spaces = line.filter((token) => token.space).length;
+      const additional =
+        index < lines.length - 1 && spaces
+          ? (layout.width - line.reduce((width, token) => width + token.width, 0)) / spaces
+          : 0;
+      for (const token of line) {
+        const advance = token.width + (token.space ? additional : 0);
+        if (!token.space) {
+          page.drawText(token.text, {
+            x,
+            y: baseline,
+            font: token.bold ? bold : normal,
+            size: layout.size,
+          });
+        }
         if (token.underline)
           page.drawLine({
             start: { x, y: baseline - 1.25 },
-            end: { x: x + token.width, y: baseline - 1.25 },
+            end: { x: x + advance, y: baseline - 1.25 },
             thickness: 0.6,
           });
+        x += advance;
       }
-      x += token.width + (token.space ? additional : 0);
-    }
-  });
+    });
+  }
+  if (recipientLayout) drawParagraph(intro, recipientLayout.intro, 0);
+  drawParagraph(paragraph, l.paragraph, introDelta);
   model.forEach((line, index) =>
     page.drawText(line.map((t) => t.text).join(''), {
       x: l.model.x,
-      y: l.pageHeight - l.model.baseline - priceDelta - index * l.model.lineHeight,
+      y: l.pageHeight - l.model.baseline - tableDelta - index * l.model.lineHeight,
       font: bold,
       size: l.model.size,
     }),
   );
   for (const x of l.borders)
     page.drawLine({
-      start: { x, y: l.pageHeight - l.tableTop - priceDelta },
-      end: { x, y: l.pageHeight - l.modelBottom - priceDelta - modelDelta },
+      start: { x, y: l.pageHeight - l.tableTop - tableDelta },
+      end: { x, y: l.pageHeight - l.modelBottom - tableDelta - modelDelta },
       thickness: 0.355,
     });
   page.drawLine({
     start: {
       x: Math.min(...l.borders),
-      y: l.pageHeight - l.tableTop - priceDelta,
+      y: l.pageHeight - l.tableTop - tableDelta,
     },
     end: {
       x: Math.max(...l.borders),
-      y: l.pageHeight - l.tableTop - priceDelta,
+      y: l.pageHeight - l.tableTop - tableDelta,
     },
     thickness: 0.355,
   });
   page.drawText('$' + amount + (snapshot.amount.endsWith('.00') ? '.-' : ''), {
     x: l.observation.x,
-    y: l.pageHeight - l.observation.baseline - priceDelta - modelDelta,
+    y: l.pageHeight - l.observation.baseline - tableDelta - modelDelta,
     font: normal,
     size: l.observation.size,
   });
+  if (recipientLayout) {
+    const signature = recipientLayout.signature;
+    const measured = normal.widthOfTextAtSize(recipient, signature.size);
+    const size = signature.size * Math.min(1, signature.width / measured);
+    page.drawText(recipient, {
+      x: signature.center - normal.widthOfTextAtSize(recipient, size) / 2,
+      y: l.pageHeight - signature.baseline - totalDelta,
+      size,
+      font: normal,
+    });
+  }
   doc.setTitle('Resguardo de teléfono celular');
   doc.setAuthor('GRAMMER');
   doc.setSubject('Resguardo ' + snapshot.id);

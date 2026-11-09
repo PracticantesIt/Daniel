@@ -46,7 +46,6 @@ final class CustodyTemplate
     public function __construct(private ?string $source = null, private ?string $manifestPath = null) {}
     public function sourceHash(): string { return $this->manifest()['sourceSha256']; }
     public function currency(): Currency { return Currency::parse($this->manifest()['defaults']['currency']??'MXN'); }
-    public function isComputer(): bool { return ($this->manifest()['version']??'')==='resguardo-computo-v1'; }
     public function forEquipmentType(string $type): self
     {
         if($this->source!==null||$this->manifestPath!==null||$type==='TELEFONO')return$this;
