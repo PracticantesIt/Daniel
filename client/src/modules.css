@@ -932,6 +932,11 @@
   min-width: 0;
   flex: 1 1 180px;
 }
+.zebra-settings .zebra-install-note {
+  display: block;
+  margin: 0 0 16px;
+  background: #eef5fb;
+}
 .zebra-preview {
   display: grid;
   justify-items: center;

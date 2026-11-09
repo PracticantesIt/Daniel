@@ -110,6 +110,20 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
           }
         }}
       >
+        <div className="message zebra-install-note" role="note">
+          <strong>Instala Zebra Browser Print antes de buscar impresoras.</strong>
+          <p>
+            Déjalo abierto en esta computadora.{' '}
+            <a
+              className="text-button"
+              href="https://www.zebra.com/la/es/support-downloads/software/printer-software/browser-print.html"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Descargar desde Zebra
+            </a>
+          </p>
+        </div>
         <figure className="zebra-preview">
           {previewError ? (
             <p role="alert">No se pudo cargar la vista previa.</p>
@@ -150,7 +164,6 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
               {working === 'search' ? 'Buscando…' : 'Buscar impresoras'}
             </button>
           </div>
-          <p className="field-hint">Conecta la Zebra y abre Browser Print en esta computadora.</p>
         </div>
         <div className="field">
           <label htmlFor="zebra-dpi">Resolución del cabezal</label>
