@@ -95,6 +95,10 @@
 .workspace .nav-footer { padding: 24px 13px 0; color: var(--ui-secondary); font-size: 11px; line-height: 1.7; }
 .workspace .workspace-main { padding: 32px clamp(20px, 3vw, 48px) 52px; }
 .workspace .module-page { max-width: 1380px; animation: ui-section-in 160ms ease-out both; }
+.workspace .module-page.equipment-page { max-width: none; }
+@media screen {
+  .workspace .workspace-main:has(> .equipment-page) { padding-inline: clamp(12px, 1.6vw, 30px); }
+}
 .workspace .module-heading { margin-bottom: 26px; gap: 20px; }
 .workspace .module-heading h1 { color: var(--ui-ink); font-size: clamp(25px, 2.1vw, 32px); font-weight: 650; letter-spacing: -.7px; line-height: 1.25; }
 .workspace .eyebrow { color: var(--ui-secondary); font-size: 11px; letter-spacing: 1px; font-weight: 600; }
@@ -126,8 +130,19 @@
 .workspace .status-pill.active { color: #32734f; background: #eaf5ef; }
 .workspace .status-pill.inactive, .workspace .status-pill.legacy { color: #4c6579; background: #edf2f6; }
 .workspace .edit-button { font-size: 12px; min-height: 31px; padding: 6px 10px; border-color: #d7e5f0; border-radius: 7px; white-space: nowrap; }
-.workspace .inventory-grid-scroll { max-height: min(67vh, 740px); border-top: 1px solid var(--ui-border); }
-.workspace .data-table.inventory-grid { font-family: inherit; }
+.workspace .inventory-grid-scroll { max-height: min(67vh, 740px); border-top: 1px solid var(--ui-border); scrollbar-gutter: auto; }
+.workspace .data-table.inventory-grid {
+  --inventory-actions-width: 268px;
+  font-family: inherit;
+}
+.workspace .inventory-actions-column { width: var(--inventory-actions-width); }
+.workspace .inventory-grid .inventory-actions-cell {
+  position: sticky;
+  right: 0;
+  box-shadow: -2px 0 5px #234b6a18;
+}
+.workspace .inventory-grid td.inventory-actions-cell { background: inherit; z-index: 1; }
+.workspace .inventory-grid th.inventory-actions-cell { z-index: 4; text-align: left; }
 .workspace .data-table.inventory-grid th { height: 43px; padding: 9px 10px; font-size: 12px; background: #edf5fc; }
 .workspace .data-table.inventory-grid td { height: 40px; padding: 7px 10px; font-size: 13px; border-right-color: #edf2f7; }
 .workspace .inventory-grid .grid-cell { line-height: 23px; }
@@ -269,6 +284,25 @@
 .workspace[data-density='compact'] .knowledge-catalog-table td { padding: 7px 9px; }
 @keyframes ui-section-in { from { opacity: .85; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
+@media (max-width: 1440px), (pointer: coarse) {
+  .workspace .data-table.inventory-grid { --inventory-actions-width: 194px; }
+  .workspace .inventory-grid .row-actions .edit-button {
+    flex: 0 0 30px;
+    justify-content: center;
+    padding: 0;
+  }
+  .workspace .inventory-grid .inventory-action-label { display: none; }
+}
+@media (pointer: coarse) {
+  .workspace .data-table.inventory-grid { --inventory-actions-width: 222px; }
+  .workspace .inventory-grid .row-actions .edit-button { flex-basis: 36px; min-height: 36px; }
+}
+@media (max-width: 650px) {
+  .workspace .data-table.inventory-grid { --inventory-actions-width: 146px; }
+  .workspace .inventory-grid .row-actions { flex-wrap: wrap; }
+  .workspace .inventory-grid th:first-child { left: auto; }
+  .workspace .inventory-grid td:first-child { position: static; }
+}
 @media (max-width: 1450px) and (min-width: 1251px) {
   .workspace .knowledge-catalog-actions svg { display: none; }
 }

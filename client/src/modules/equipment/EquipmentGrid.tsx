@@ -71,16 +71,18 @@ export function EquipmentGrid({
   selectedId?: EquipmentRecord['id'];
 }) {
   const columns = equipmentColumns(type);
+  const preferredWidth = columns.reduce((total, column) => total + column.width, 0);
+  const minimumWidth = Math.round(preferredWidth * 0.58);
   return (
     <div
       className="table-scroll inventory-grid-scroll"
       aria-busy={loading}
       tabIndex={0}
-      aria-label="Tabla de inventario; desplázate horizontalmente para ver todas las columnas"
+      aria-label="Tabla de inventario"
     >
       <table
         className="data-table inventory-grid"
-        style={{ minWidth: columns.reduce((total, c) => total + c.width, 236) }}
+        style={{ minWidth: 'calc(' + minimumWidth + 'px + var(--inventory-actions-width))' }}
       >
         <caption
           className={type === 'OTRO' ? 'inventory-grid-hint' : 'sr-only'}
@@ -92,9 +94,9 @@ export function EquipmentGrid({
         </caption>
         <colgroup>
           {columns.map((c) => (
-            <col key={c.key} style={{ width: c.width }} />
+            <col key={c.key} style={{ width: (c.width * 100) / preferredWidth + '%' }} />
           ))}
-          <col style={{ width: 236 }} />
+          <col className="inventory-actions-column" />
         </colgroup>
         <thead>
           <tr>
@@ -103,7 +105,7 @@ export function EquipmentGrid({
                 {c.label}
               </th>
             ))}
-            <th scope="col">Acciones</th>
+            <th className="inventory-actions-cell" scope="col">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -142,7 +144,9 @@ export function EquipmentGrid({
                     </td>
                   );
                 })}
-                <td onClick={(event) => event.stopPropagation()}>{actions(record)}</td>
+                <td className="inventory-actions-cell" onClick={(event) => event.stopPropagation()}>
+                  {actions(record)}
+                </td>
               </tr>
             ))
           )}

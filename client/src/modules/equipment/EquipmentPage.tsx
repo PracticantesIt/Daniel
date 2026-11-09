@@ -136,7 +136,7 @@ export function EquipmentPage({
     );
   }
   return (
-    <section className="module-page">
+    <section className="module-page equipment-page">
       <header className="module-heading">
         <div>
           <p className="eyebrow">INVENTARIO DE EQUIPOS</p>
@@ -297,7 +297,7 @@ export function EquipmentPage({
                     onClick={() => void openPdf(record)}
                   >
                     <FileDown size={15} />
-                    Resguardo
+                    <span className="inventory-action-label">Resguardo</span>
                   </button>
                   <button
                     type="button"
