@@ -72,7 +72,7 @@ export function EquipmentGrid({
 }) {
   const columns = equipmentColumns(type);
   const preferredWidth = columns.reduce((total, column) => total + column.width, 0);
-  const minimumWidth = Math.round(preferredWidth * 0.58);
+  const minimumWidth = Math.round(preferredWidth * 0.57);
   return (
     <div
       className="table-scroll inventory-grid-scroll"
