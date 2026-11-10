@@ -16,7 +16,7 @@ final class CustodyEquipment implements \JsonSerializable
 {
     public function __construct(public readonly string $type,public readonly string $recipient,public readonly string $serial,
         public readonly string $hostname,public readonly string $specifications,public readonly string $condition,
-        public readonly string $accessories,public readonly string $accessoryCount) {}
+        public readonly string $accessories,public readonly string $accessoryCount,public readonly string $jobTitle='') {}
     public static function fromRecord(EquipmentRecord $record): self
     {
         $r=$record->jsonSerialize();$groups=[];
@@ -24,16 +24,33 @@ final class CustodyEquipment implements \JsonSerializable
         $names=[];foreach($groups as$name=>$count){$names[]=($count>1?$count.' x ':'').$name;}
         $accessories=implode('; ',$names);$quantity=count($r['components'])===0?'':(string)count($r['components']);
         if($accessories===''&&is_string($r['notes'])&&preg_match('/^Equipo adicional informado:\s*(.+)$/im',$r['notes'],$m)){$accessories=trim($m[1]);}
-        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity);
+        $area=$r['area']??'';
+        $jobTitle=empty($r['responsible'])||$area==='Sin área registrada'?'':$area;
+        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle);
     }
-    public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount]; }
+    public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'jobTitle'=>$this->jobTitle,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount]; }
     public function devicePhrase(): string { return match($this->type){'LAPTOP'=>' cómputo portátil (Laptop) para','PC'=>' cómputo de escritorio (PC) para',default=>' cómputo o dispositivo para'}; }
     public function receiptPhrase(): string { return match($this->type){'LAPTOP'=>'Resguardo el siguiente equipo de computo portátil recibido:','PC'=>'Resguardo el siguiente equipo de cómputo de escritorio recibido:',default=>'Resguardo el siguiente dispositivo recibido:'}; }
+    private static function textWidth(string $text,array $widths): float
+    {
+        $width=0.0;
+        foreach (preg_split('//u',$text,-1,PREG_SPLIT_NO_EMPTY) as $character) {
+            $width += (float)($widths[$character]??5);
+        }
+        return $width;
+    }
+
+    private static function signaturePadding(string $text,array $widths): string
+    {
+        if ($text==='') { return ''; }
+        return str_repeat(' ',max(0,(int)floor((427.37-324.01-self::textWidth($text,$widths)*0.6)/3.35)));
+    }
+
     /** @return list<string> */
     private static function wrap(string $text,array $widths,float $maximum): array
     {
         $words=preg_split('/\s+/u',trim($text),-1,PREG_SPLIT_NO_EMPTY);$lines=[];$line='';$used=0.0;
-        foreach($words as$word){$length=0.0;foreach(preg_split('//u',$word,-1,PREG_SPLIT_NO_EMPTY)as$c)$length+=(float)($widths[$c]??5);
+        foreach($words as$word){$length=self::textWidth($word,$widths);
             $space=$line===''?0:(float)($widths[' ']??2.78);
             if($line!==''&&$used+$space+$length>$maximum){$lines[]=$line;$line='';$used=0;$space=0;}
             $line.=($line===''?'':' ').$word;$used+=$space+$length;
@@ -42,16 +59,19 @@ final class CustodyEquipment implements \JsonSerializable
     }
     public function values(array $manifest): array
     {
+        $widths=$manifest['specWidths']??[];
+        $titleLines=self::wrap($this->jobTitle,$widths,150);
         if ($this->type==='TELEFONO') {
             $recipient=$this->recipient!==''?$this->recipient:'Sin asignar';
-            return ['recipient'=>[$recipient],'recipientSignature'=>[$recipient]];
+            return ['recipient'=>[$recipient],'recipientHeader'=>['Recibido por:'],'recipientSignature'=>[$recipient],
+                'jobTitle'=>[implode("\n",$titleLines)],'jobTitlePadding'=>array_fill(0,7,'')];
         }
-        $lines=self::wrap($this->specifications,$manifest['specWidths']??[],162);$spec=[];
+        $lines=self::wrap($this->specifications,$widths,162);$spec=[];
         foreach([2,1,1,1,1]as$count){$spec[]=implode(' ',array_splice($lines,0,$count));}$spec[]=implode(' ',$lines);
-        $nameWidth=0.0;foreach(preg_split('//u',$this->recipient,-1,PREG_SPLIT_NO_EMPTY)as$c)$nameWidth+=(float)($manifest['specWidths'][$c]??5)*1.2;
-        $padding=max(0,(int)floor((427.37-324.01-$nameWidth/2)/3.35));
-        return ['recipient'=>[$this->recipient],'recipientSignature'=>[$this->recipient],'signaturePadding'=>[str_repeat(' ',$padding),'',''],
-            'jobTitle'=>[''],'jobTitlePadding'=>['','',''],'serial'=>[$this->serial,''],'hostname'=>[$this->hostname],'condition'=>[$this->condition],
+        return ['recipient'=>[$this->recipient],'recipientHeader'=>['Recibido por:'],'recipientSignature'=>[$this->recipient],
+            'signaturePadding'=>[self::signaturePadding($this->recipient,$widths),'',''],
+            'jobTitle'=>[implode("\n",$titleLines)],'jobTitlePadding'=>['','',''],
+            'serial'=>[$this->serial,''],'hostname'=>[$this->hostname],'condition'=>[$this->condition],
             'accessories'=>[$this->accessories,''],'accessoryCount'=>[$this->accessoryCount],'accessoryCondition'=>[''],
             'devicePhrase'=>[$this->devicePhrase()],'receiptPhrase'=>[$this->receiptPhrase()],
             'spec1'=>array_merge([$spec[0]],array_fill(0,7,'')),'spec2'=>array_merge([$spec[1]],array_fill(0,3,'')),

@@ -288,14 +288,17 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     responsibleName: 'Nombre Nuevo',
   });
   assert.deepEqual(responsibleDestination(' josé pérez ', [first]), {
-    responsibleId: first.id,
-    responsibleName: null,
+    responsibleId: null,
+    responsibleName: 'josé pérez',
   });
   assert.deepEqual(responsibleDestination('', [first]), {
     responsibleId: null,
     responsibleName: null,
   });
-  assert.throws(() => responsibleDestination('José Pérez', [first, other]), /varios responsables/);
+  assert.deepEqual(responsibleDestination('José Pérez', [first, other]), {
+    responsibleId: null,
+    responsibleName: 'José Pérez',
+  });
   assert.deepEqual(responsibleDestination(responsibleLabel(other), [first, other]), {
     responsibleId: other.id,
     responsibleName: null,
@@ -1001,7 +1004,7 @@ test('Resguardo de teléfono: muestra al responsable guardado y admite precio ma
     assert(html.includes('id="' + field + '"'));
   assert(html.includes('Introducir precio manual') && html.includes('Guardar este precio'));
   assert(html.includes('Generar y descargar PDF') && html.includes('Descargar Word'));
-  assert(html.includes('Responsable · Ana Núñez') && html.includes('El IMEI y la línea proceden de la plantilla.'));
+  assert(html.includes('Responsable · Ana Núñez') && html.includes('Área en la firma · Ingeniería'));
   assert(!html.includes('id="custody-imei"') && !html.includes('id="custody-responsible"'));
 });
 test('Equipos: los cuatro tipos muestran los campos adecuados y conservan los IDs grandes', () => {

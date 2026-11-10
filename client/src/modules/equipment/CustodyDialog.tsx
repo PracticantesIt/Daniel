@@ -96,7 +96,7 @@ export function CustodyDialog({
           <FileText size={20} />
           <p>
             {record.type === 'TELEFONO'
-              ? 'El formato de teléfono toma el responsable registrado, junto con la fecha, el precio y el modelo indicados. El IMEI y la línea proceden de la plantilla.'
+              ? 'La firma usa el nombre y el área del responsable. La fecha, el precio y el modelo se completan aquí.'
               : 'Se utiliza tu formato de resguardo de cómputo con el modelo y los datos registrados del equipo seleccionado. Los campos sin datos quedan en blanco.'}
           </p>
         </div>
@@ -107,6 +107,9 @@ export function CustodyDialog({
               ? ' · Serie ' + (record.serial || 'Sin registrar')
               : '')}
         </p>
+        {record.responsible && record.area && record.area !== 'Sin área registrada' && (
+          <p className="field-hint">Área en la firma · {record.area}</p>
+        )}
         <fieldset disabled={busy} className="form-grid">
           <div className="field">
             <label htmlFor="custody-date">Fecha</label>

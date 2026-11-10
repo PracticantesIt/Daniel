@@ -10,7 +10,7 @@ function custodyFixture(string $kind='celular'): array
     $texts=array_fill(0,$manifest['textNodeCount'],'Texto fijo de prueba');
     foreach($manifest['slots']as$slots){foreach($slots as$slot){$texts[$slot['index']]=$slot['expected'];}}
     if(isset($manifest['dataSlots']))foreach($manifest['dataSlots']as$key=>&$slots){foreach($slots as&$slot){$slot['expected']='Original sintético '.$key;unset($slot['expectedSha256']);$texts[$slot['index']]=$slot['expected'];}unset($slot);}unset($slots);
-    $xml='<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>';
+    $xml='<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>';
     foreach($texts as$t){$xml.='<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">'.htmlspecialchars($t,ENT_XML1|ENT_QUOTES,'UTF-8').'</w:t></w:r>';}
     $xml.='</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>';
     $zip=new ZipArchive();check($zip->open($dir.'/source.docx',ZipArchive::CREATE|ZipArchive::OVERWRITE)===true,'fixture ZIP');

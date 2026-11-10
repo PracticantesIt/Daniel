@@ -17,15 +17,7 @@ export function responsibleDestination(
   if (label) return { responsibleId: label.id, responsibleName: null };
   if (current?.id && current.name && normalize(current.name) === normalize(name))
     return { responsibleId: current.id, responsibleName: null };
-  const matches = people.filter((person) => normalize(person.name) === normalize(name));
-  if (matches.length > 1)
-    throw new Error(
-      'Hay varios responsables con ese nombre. Selecciona una de las sugerencias que muestran su Id.',
-    );
   if (Array.from(name).length > 180)
     throw new Error('El nombre del responsable admite un máximo de 180 caracteres.');
-  const match = matches[0];
-  return match
-    ? { responsibleId: match.id, responsibleName: null }
-    : { responsibleId: null, responsibleName: name };
+  return { responsibleId: null, responsibleName: name };
 }

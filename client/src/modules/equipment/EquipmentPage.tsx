@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
+import { Download, Eye, History, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { api } from '../../shared/api';
 import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
@@ -21,6 +21,7 @@ import { equipmentLabel } from '../../shared/equipmentLabel';
 import { readZebraSettings, sendZebraLabel } from '../../shared/zebraPrint';
 import { errorMessage } from '../../shared/types';
 import { assetHref } from '../assets/assetModel';
+import { equipmentTypes, modules } from '../../shared/modules';
 
 const searchPrompts: Record<DeviceType, string> = {
   LAPTOP: 'Id, serie, modelo o usuario',
@@ -52,7 +53,8 @@ export function EquipmentPage({
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
-  } | null>(null);
+    revision: number;
+  }>({ record: null, revision: 0 });
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
@@ -72,9 +74,13 @@ export function EquipmentPage({
   );
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
+  function selectEquipment(record: EquipmentRecord | null, reveal = false) {
+    setEditor(({ revision }) => ({ record, revision: revision + 1 }));
+    if (reveal) window.requestAnimationFrame(() => document.getElementById('equipment-capture-title')?.focus());
+  }
   function openRecord(record: EquipmentRecord) {
     setNotice('');
-    if (writer) setEditor({ record });
+    if (writer) selectEquipment(record, true);
     else setView(record);
   }
   function openPdf(record: EquipmentRecord) {
@@ -145,20 +151,14 @@ export function EquipmentPage({
           <h1>{typeLabels[type]}</h1>
           <p>Consulta, asigna y administra cada unidad de tu inventario.</p>
         </div>
-        {writer && (
-          <button
-            className="primary-button action-button"
-            disabled={!options.data || options.loading}
-            onClick={() => {
-              setNotice('');
-              setEditor({ record: null });
-            }}
-          >
-            <Plus size={17} />
-            Agregar equipo
-          </button>
-        )}
       </header>
+      <nav className="equipment-tabs" aria-label="Tipos de equipo">
+        {modules.filter((module) => module.group === 'Equipos').map((module) => (
+          <a key={module.key} href={'#' + module.key} aria-current={equipmentTypes[module.key] === type ? 'page' : undefined}>
+            <module.icon size={16} aria-hidden="true" /> {module.label}
+          </a>
+        ))}
+      </nav>
       {notice && (
         <div className="message success" role="status">
           {notice}
@@ -206,6 +206,36 @@ export function EquipmentPage({
           </button>
         </div>
       )}
+      {writer && options.data && (
+        <EquipmentEditor
+          key={editor.revision}
+          record={editor.record}
+          type={type}
+          options={options.data}
+          session={session}
+          onExpired={onExpired}
+          onClose={() => { setNotice(''); selectEquipment(null, true); }}
+          onModelAdded={modelAdded}
+          onOptionAdded={optionAdded}
+          onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
+          onCustody={editor.record ? () => { if (editor.record) openPdf(editor.record); } : undefined}
+          onSaved={(result, generatePdf) => {
+            selectEquipment(result.item);
+            setNotice(
+              result.created
+                ? 'Equipo registrado correctamente.'
+                : (editor.record ? 'Equipo actualizado.' : 'Se actualizó el equipo existente con Id ' + result.item.id + '.') +
+                  (result.reassigned ? ' Se guardó la nueva asignación.' : ''),
+            );
+            setLastSaved(result.item);
+            if (result.created) setPage(1);
+            list.reload();
+            options.reload();
+            if (generatePdf) void openPdf(result.item);
+          }}
+        />
+      )}
+      {writer && options.loading && !options.data && <p role="status">Cargando los campos del equipo…</p>}
       <div className="data-panel">
         <div className="list-toolbar">
           <form
@@ -269,7 +299,7 @@ export function EquipmentPage({
         )}
         <p className="inventory-grid-hint">
           {writer
-            ? 'Haz clic en cualquier fila para editar y actualizar el equipo.'
+            ? 'Selecciona una fila para cargar el equipo en el formulario de arriba.'
             : 'Haz clic en cualquier fila para consultar el equipo.'}
         </p>
         <EquipmentGrid
@@ -279,7 +309,7 @@ export function EquipmentPage({
           hint={query ? 'Prueba otra búsqueda.' : 'Agrega el primer equipo de esta sección.'}
           onOpen={openRecord}
           openLabel={writer ? 'Editar' : 'Ver'}
-          selectedId={editor?.record?.id ?? view?.id}
+          selectedId={editor.record?.id ?? view?.id}
           actions={(record) => (
             <div className="row-actions">
               <button
@@ -344,52 +374,6 @@ export function EquipmentPage({
         />
       </div>
       <p className="module-note">{identificationNotes[type]}</p>
-      {editor && options.data && (
-        <EquipmentEditor
-          key={editor.record?.id ?? 'new'}
-          record={editor.record}
-          type={type}
-          options={options.data}
-          session={session}
-          onExpired={onExpired}
-          onClose={() => setEditor(null)}
-          onModelAdded={modelAdded}
-          onOptionAdded={optionAdded}
-          onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
-          onSaved={(result, generatePdf) => {
-            setEditor(null);
-            setNotice(
-              result.created
-                ? 'Equipo registrado correctamente.'
-                : 'Equipo actualizado.' + (result.reassigned ? ' Se guardó la nueva asignación.' : ''),
-            );
-            setLastSaved(result.item);
-            if (result.created) setPage(1);
-            list.reload();
-            options.reload();
-            if (generatePdf) void openPdf(result.item);
-          }}
-        />
-      )}
-      {editor && !options.data && (
-        <RecordDialog
-          title={editor.record ? 'Editar equipo ' + editor.record.id : 'Agregar equipo'}
-          onClose={() => setEditor(null)}
-        >
-          <div className="record-body">
-            {options.error ? (
-              <div className="message error" role="alert">
-                {options.error}
-                <button type="button" className="text-button" onClick={options.reload}>
-                  Reintentar
-                </button>
-              </div>
-            ) : (
-              <p role="status">Cargando los campos del equipo…</p>
-            )}
-          </div>
-        </RecordDialog>
-      )}
       {view && (
         <RecordDialog
           title={'Equipo ' + view.id}
@@ -462,8 +446,8 @@ export function EquipmentPage({
                   className="primary-button compact-button"
                   disabled={!options.data}
                   onClick={() => {
-                    setEditor({ record: view });
                     setView(null);
+                    selectEquipment(view, true);
                   }}
                 >
                   Editar equipo
@@ -507,7 +491,7 @@ export function EquipmentPage({
             });
             setNotice('Equipo dado de baja. Su histórico se conserva.');
             setLastSaved(null);
-            setEditor((current) => (current?.record?.id === retiring.id ? null : current));
+            if (editor.record?.id === retiring.id) selectEquipment(null);
             setView((current) => (current?.id === retiring.id ? null : current));
             list.reload();
             options.reload();

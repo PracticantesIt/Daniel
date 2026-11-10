@@ -85,11 +85,26 @@
         "expectedSha256": "1c790d7c70a39ec6f2c3997036c58fae1d4fcddbe35c7763861c55359e1db9ae"
       }
     ],
+    "recipientHeader": [
+      { "index": 89, "expected": "Recibido por:" }
+    ],
     "recipientSignature": [
       {
         "index": 91,
         "expectedSha256": "1c790d7c70a39ec6f2c3997036c58fae1d4fcddbe35c7763861c55359e1db9ae"
       }
+    ],
+    "jobTitlePadding": [
+      { "index": 92, "expected": " " },
+      { "index": 93, "expected": " " },
+      { "index": 94, "expected": "                      " },
+      { "index": 95, "expected": " " },
+      { "index": 96, "expected": "         " },
+      { "index": 97, "expected": "   " },
+      { "index": 98, "expected": "  " }
+    ],
+    "jobTitle": [
+      { "index": 99, "expected": "TECNICO IT" }
     ]
   },
   "monthPadding": [22, 19, 22, 22, 22, 22, 22, 22, 14, 19, 15, 17],

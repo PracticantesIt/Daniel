@@ -44,6 +44,7 @@ export interface CustodyPdfLayout {
 export interface CustodyEquipmentData {
   type: DeviceType;
   recipient: string;
+  jobTitle?: string;
   serial: string;
   hostname: string;
   specifications: string;
@@ -117,6 +118,7 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
     equipment = {
       type: e.type,
       recipient: text(e.recipient),
+      jobTitle: e.jobTitle === undefined ? undefined : text(e.jobTitle),
       serial: text(e.serial),
       hostname: text(e.hostname),
       specifications: text(e.specifications),

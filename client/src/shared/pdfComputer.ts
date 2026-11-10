@@ -150,6 +150,12 @@ export async function renderComputerCustodyPdf(
     l.signature.size,
     l.signature.width,
   );
+  if (e.jobTitle) {
+    signature.push(...richLines(
+      [{ text: e.jobTitle.toLocaleUpperCase('es-MX'), bold: true, underline: false }],
+      normal, bold, l.signature.size, l.signature.width,
+    ));
+  }
   const notesDelta = Math.max(0, signature.length - 2) * l.signature.lineHeight;
   const continued = l.signature.notesBottom + totalDelta + notesDelta > l.footerSplit - 8;
   await section(page, 0, l.introSplit, 0);

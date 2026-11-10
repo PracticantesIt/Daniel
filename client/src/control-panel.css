@@ -143,6 +143,57 @@
 .control-management-link strong { font-size: 13px; font-weight: 660; }
 .control-management-link small { color: var(--ui-secondary); font-size: 11px; line-height: 1.4; }
 .workspace .registry-page { max-width: 1480px; }
+.equipment-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.equipment-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: white;
+  color: #25587e;
+  font-weight: 600;
+  text-decoration: none;
+}
+.equipment-tabs a:hover { background: #f0f7fd; }
+.equipment-tabs a[aria-current='page'] { background: #e5f2fc; border-color: #a9cce6; color: #00558c; }
+.workspace .equipment-capture {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+  padding: 15px 18px;
+  margin-bottom: 15px;
+}
+.equipment-capture-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 13px; }
+.equipment-capture-heading h2 { font-size: 19px; scroll-margin-top: calc(var(--ui-header-height) + 16px); }
+.equipment-capture-heading p { color: var(--ui-secondary); margin-top: 3px; }
+.equipment-capture fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.equipment-capture .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 14px; }
+.equipment-capture .field { margin-bottom: 3px; }
+.equipment-capture .field label { margin-bottom: 5px; }
+.equipment-capture .form-textarea { min-height: 55px; }
+.equipment-capture .dialog-actions { padding: 12px 0 0; margin-top: 12px; }
+.equipment-capture .inline-note { margin-top: 8px; }
+@media (min-width: 981px) {
+  .equipment-capture .form-grid { grid-auto-flow: dense; }
+  .equipment-capture .field:has(#equipment-responsible) { grid-area: 1 / 1; }
+  .equipment-capture .field:has(#equipment-area) { grid-area: 2 / 1; }
+  .equipment-capture .field:has(#equipment-location) { grid-area: 3 / 1; }
+}
+@media (max-width: 980px) {
+  .equipment-capture .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 570px) {
+  .equipment-capture .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace .equipment-capture { padding: 13px; }
+}
 .registry-actions, .registry-detail-tools, .registry-section-heading {
   display: flex;
   flex-wrap: wrap;

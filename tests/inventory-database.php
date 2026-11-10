@@ -67,6 +67,33 @@ scenario('MariaDB líneas: transferencia conserva historia y cambia la versión 
     $phone2=moduleData(moduleApi('POST','/equipment',$body),201)['item'];$phone=moduleData(moduleApi('GET','/equipment/'.$phone['id']));
     check($phone['line']===null&&$phone2['line']==='+524421111111'&&$phone['version']!==$before,'transferencia consistente');
 });
+scenario('MariaDB responsables: reutiliza nombres por área y conserva el IMEI primario al actualizar por el secundario',function()use($pdo,$repo){
+    $name='Responsable homónimo de prueba';
+    $first=destination($name);
+    $phoneBody=equipmentBody('TELEFONO',[
+        'imeis'=>[['value'=>'000000000000081','slot'=>1],['value'=>'000000000000082','slot'=>2]],
+        'destination'=>$first,
+    ]);
+    $original=moduleData(moduleApi('POST','/equipment',$phoneBody),201)['item'];
+    $samePerson=moduleData(moduleApi('POST','/equipment',equipmentBody('PC',['destination'=>$first])),201)['item'];
+    check($samePerson['responsibleId']===$original['responsibleId'],'reutiliza persona por nombre');
+
+    $pdo->prepare("INSERT INTO responsables(codigo,nombre) VALUES ('HOMONIMO-PRUEBA',?)")->execute([$name]);
+    $other=(string)$pdo->lastInsertId();
+    $second=array_replace($first,['areaId'=>$repo->catalogs()->areas[1]->id,'responsibleName'=>null,'responsibleId'=>$other]);
+    moduleData(moduleApi('POST','/equipment',equipmentBody('PC',['destination'=>$second])),201);
+    $change=array_replace($second,['responsibleName'=>$name,'responsibleId'=>null]);
+    $updated=moduleData(moduleApi('POST','/equipment',array_replace($phoneBody,[
+        'imeis'=>[['value'=>'000000000000082','slot'=>1]],'destination'=>$change,
+    ])));
+    check(!$updated['created']&&$updated['item']['id']===$original['id'],'identidad física estable');
+    check($updated['item']['responsibleId']===$other&&$updated['reassigned'],'homónimo resuelto por área');
+    check($updated['item']['imeis']===$original['imeis'],'se conservan ambos IMEI y sus ranuras');
+    $groups=moduleData(moduleApi('GET','/tracking',[],'ADMIN',['mode'=>'names','q'=>$name]));
+    check($groups['total']===1&&$groups['items'][0]['count']===2,'dos identidades para revisar');
+    $review=moduleData(moduleApi('GET','/tracking/detail',[],'ADMIN',['mode'=>'names','key'=>$groups['items'][0]['key']]));
+    check(count(array_unique(array_column($review['items'],'responsibleId')))===2,'muestra los Id reales y sus asignaciones');
+});
 scenario('MariaDB accesorios: vínculo con equipo principal y rechazo de padre inválido',function()use(&$accessory,$laptop,$phone){
     $accessory=moduleData(moduleApi('POST','/equipment',equipmentBody('OTRO',['code'=>'DOCK-PRUEBA','serial'=>'DOCK-SERIAL-01','parentId'=>$laptop['id']])),201)['item'];
     check($accessory['parentId']===$laptop['id'],'padre correcto');$parent=moduleData(moduleApi('GET','/equipment/'.$laptop['id']));check(count($parent['components'])===1,'accesorio visible');

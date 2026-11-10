@@ -16,7 +16,7 @@ try {
     });
     scenario('Resguardo: solo cambian los nodos autorizados y se conservan todos los otros miembros',function()use($fixture){
         $base=Inventory\CustodyFields::parse(['date'=>'2027-09-30','amount'=>'123456.78','model'=>'Modelo <azul> & "64GB"']);
-        $recipient=new Inventory\CustodyEquipment('TELEFONO','Ana María Núñez & Díaz','','','','','','');
+        $recipient=new Inventory\CustodyEquipment('TELEFONO','Ana María Núñez & Díaz','','','','','','','Ingeniería & Diseño');
         $fields=new Inventory\CustodyFields($base->date,$base->amount,$base->model,$recipient);
         $result=$fixture['template']->render($fields);$target=$fixture['dir'].'/result.docx';file_put_contents($target,$result);
         $a=new ZipArchive();$b=new ZipArchive();$a->open($fixture['source']);$b->open($target);
@@ -27,9 +27,12 @@ try {
             check(substr_count($changed,'123,456.78')===1&&str_contains($changed,'<w:t xml:space="preserve">1</w:t>')&&str_contains($changed,'23,456.78'),'mismo precio en ambas ubicaciones');
             check(str_contains($changed,'SEPTIEMBRE')&&str_contains($changed,'Modelo &lt;azul&gt; &amp; &quot;64GB&quot;'),'fecha y XML escapado');
             check(substr_count($changed,'Ana María Núñez &amp; Díaz')===2,'responsable escapado en entrega y firma');
+            $break='</w:t><w:br/><w:t xml:space="preserve">';
+            check(str_contains($changed,$break.'Ingeniería &amp; Diseño')&&!str_contains($changed,'Original sintético jobTitle'),'puesto real en la línea de firma');
             $allowed=[];foreach(array_merge($fixture['data']['slots'],$fixture['data']['dataSlots'])as$slots)foreach($slots as$slot)$allowed[$slot['index']]=true;
             $normalize=static function(string$xml)use($allowed):string{$index=0;return preg_replace_callback('/(<w:t(?:\s[^>]*)?>)(.*?)(<\/w:t>)/s',static function(array$m)use(&$index,$allowed):string{$editable=isset($allowed[$index++]);return$m[1].($editable?'[VARIABLE]':$m[2]).$m[3];},$xml);};
-            check($normalize($original)===$normalize($changed),'todo el XML restante idéntico');
+            $column='</w:t><w:br w:type="column"/><w:t xml:space="preserve">';
+            check($normalize($original)===$normalize(str_replace([$break,$column],'',$changed)),'todo el XML restante idéntico');
         }finally{$a->close();$b->close();}
         check(hash_file('sha256',$fixture['source'])===$fixture['data']['sourceSha256'],'plantilla sin modificaciones');
     });
@@ -66,16 +69,17 @@ scenario('Resguardo de cómputo: moneda USD, datos seleccionados y campos descon
     $f=custodyFixture('computo');try{
         check($f['template']->currency()===Inventory\Currency::USD,'moneda del formato');
         check((new Inventory\Money('1645.28'))->documentText(Inventory\Currency::USD)==='1645.28','USD sin conversión');
-        $equipment=new Inventory\CustodyEquipment('PC','Persona seleccionada','SERIE-REAL','PC-REAL','','Operativo','','');
+        $equipment=new Inventory\CustodyEquipment('PC','Persona seleccionada','SERIE-REAL','PC-REAL','','Operativo','','','Logística');
         $result=$f['template']->render(new Inventory\CustodyFields('2026-11-05',new Inventory\Money('123.45'),'Modelo seleccionado',$equipment));
         file_put_contents($f['dir'].'/result.docx',$result);$z=new ZipArchive();$z->open($f['dir'].'/result.docx');$xml=$z->getFromName('word/document.xml');$z->close();
-        foreach(['Persona seleccionada','SERIE-REAL','PC-REAL','123.45','Modelo seleccionado','escritorio']as$text)check(str_contains($xml,$text),'dato de equipo: '.$text);
+        foreach(['Persona seleccionada','Logística','SERIE-REAL','PC-REAL','123.45','Modelo seleccionado','escritorio']as$text)check(str_contains($xml,$text),'dato de equipo: '.$text);
         check(substr_count($xml,'Persona seleccionada')===2&&substr_count($xml,'123.45')===2,'ambas ubicaciones');
         check(!str_contains($xml,'Original sintético'),'sin datos de ejemplo');
         $z=new ZipArchive();$z->open($f['source']);$original=$z->getFromName('word/document.xml');$z->close();
         $allowed=[];foreach(array_merge($f['data']['slots'],$f['data']['dataSlots'])as$slots)foreach($slots as$s)$allowed[$s['index']]=true;
         $normalize=static function($xml)use($allowed){$index=0;return preg_replace_callback('/(<w:t(?:\s[^>]*)?>)(.*?)(<\/w:t>)/s',static function($m)use(&$index,$allowed){return$m[1].(isset($allowed[$index++])?'[VARIABLE]':$m[2]).$m[3];},$xml);};
-        check($normalize($original)===$normalize($xml),'XML fijo idéntico');
+        $signatureFormatting=['</w:t><w:br w:type="column"/><w:t xml:space="preserve">','<w:jc w:val="center"/>'];
+        check($normalize($original)===$normalize(str_replace($signatureFormatting,'',$xml)),'XML fijo idéntico');
     }finally{removeCustodyFixture($f);}
 });
 echo "7 escenarios de documentos y seguridad aprobados.\n";

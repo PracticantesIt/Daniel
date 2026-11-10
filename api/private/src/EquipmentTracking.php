@@ -21,7 +21,7 @@ trait ReadsEquipmentTracking
     private function trackingMode(array $query): string
     {
         $mode = queryText($query, 'mode', 20, 'reassignments');
-        if (!in_array($mode, ['reassignments','shared','matches','lines'], true)) {
+        if (!in_array($mode, ['reassignments','shared','matches','names','lines'], true)) {
             throw new HttpFailure(400, 'Vista de coincidencias inválida.');
         }
         return $mode;
@@ -38,6 +38,11 @@ trait ReadsEquipmentTracking
                 FROM equipos WHERE numero_serie IS NOT NULL
                 UNION ALL
                 SELECT id, 'C', " . $this->trackingIdentifier('codigo_inventario') . " FROM equipos";
+    }
+
+    private function comparableResponsibleName(string $column): string
+    {
+        return "REGEXP_REPLACE($column,'[[:space:][:punct:]]+','') COLLATE utf8mb4_unicode_ci";
     }
 
     public function equipmentTracking(array $query): array
@@ -61,6 +66,10 @@ trait ReadsEquipmentTracking
                     COUNT(*) AS cantidad,MIN(e.creado_en) AS desde,MAX(e.actualizado_en) AS ultimo
                 FROM (" . $this->trackingIdentifiers() . ") n JOIN equipos e ON e.id=n.equipo_id
                 WHERE CHAR_LENGTH(n.valor)>=5 GROUP BY n.origen,n.valor HAVING COUNT(*)>1",
+            'names' => "SELECT MIN(r.id) AS clave,MIN(r.nombre) AS titulo,'Coincidencia de nombre' AS detalle,
+                    COUNT(*) AS cantidad,MIN(r.creado_en) AS desde,MAX(r.actualizado_en) AS ultimo
+                FROM responsables r WHERE r.activo=1 AND r.tipo='PERSONA'
+                GROUP BY " . $this->comparableResponsibleName('r.nombre') . ' HAVING COUNT(*)>1',
             'lines' => "SELECT l.id AS clave,l.numero_e164 AS titulo,'Historial de línea' AS detalle,
                     COUNT(DISTINCT el.equipo_id) AS cantidad,MIN(el.iniciada_en) AS desde,MAX(el.iniciada_en) AS ultimo
                 FROM equipo_lineas el JOIN lineas_telefonicas l ON l.id=el.linea_id
@@ -82,7 +91,7 @@ trait ReadsEquipmentTracking
     private function assignmentSelect(): string
     {
         return "SELECT a.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
-                    r.nombre AS responsable,ar.nombre AS area,u.nombre AS ubicacion,
+                    a.responsable_id,r.nombre AS responsable,ar.nombre AS area,u.nombre AS ubicacion,
                     a.iniciada_en AS desde,a.finalizada_en AS hasta,entrega.nombre_usuario AS entregado_por,
                     cierre.nombre_usuario AS cerrado_por
                 FROM asignaciones a JOIN v_inventario_actual i ON i.id=a.equipo_id
@@ -98,6 +107,7 @@ trait ReadsEquipmentTracking
             'id'=>(string)$row['movimiento_id'], 'equipmentId'=>(string)$row['equipo_id'],
             'code'=>$row['codigo_inventario'], 'model'=>$row['modelo'], 'type'=>$row['tipo'],
             'responsible'=>$row['responsable'], 'area'=>$row['area'], 'location'=>$row['ubicacion'],
+            'responsibleId'=>isset($row['responsable_id']) ? (string)$row['responsable_id'] : null,
             'from'=>$row['desde'], 'until'=>$row['hasta'],
             'deliveredBy'=>$row['entregado_por'], 'closedBy'=>$row['cerrado_por'],
         ];
@@ -125,6 +135,11 @@ trait ReadsEquipmentTracking
                         el.iniciada_en AS desde,el.finalizada_en AS hasta,
                         NULL AS entregado_por,NULL AS cerrado_por
                     FROM equipo_lineas el JOIN v_inventario_actual i ON i.id=el.equipo_id WHERE el.linea_id=?";
+            $parameters = [(new EntityId($key))->value];
+        } elseif ($mode === 'names') {
+            $select = $this->assignmentSelect() . " JOIN responsables referencia ON referencia.id=?
+                WHERE r.activo=1 AND r.tipo='PERSONA' AND " .
+                $this->comparableResponsibleName('r.nombre') . '=' . $this->comparableResponsibleName('referencia.nombre');
             $parameters = [(new EntityId($key))->value];
         } else {
             $select = $this->assignmentSelect() . ($mode === 'shared'

@@ -1044,6 +1044,9 @@
         "expectedSha256": "b22df095236d6b1b54a978c6ea47e5bce13dd9fe5ada907e21c409d7c6740e47"
       }
     ],
+    "recipientHeader": [
+      { "index": 88, "expected": "Recibido por:" }
+    ],
     "recipientSignature": [
       {
         "index": 93,

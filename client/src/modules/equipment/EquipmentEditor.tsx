@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
-import { RecordDialog } from '../../shared/RecordsUI';
 import { errorMessage, parseOptionCreated } from '../../shared/types';
 import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
@@ -23,6 +22,7 @@ interface Props {
   onModelAdded: (model: CatalogModel) => void;
   onOptionAdded?: (kind: 'areas' | 'locations', option: CatalogOption) => void;
   onRetire?: () => void;
+  onCustody?: () => void;
 }
 export function EquipmentEditor({
   record,
@@ -35,6 +35,7 @@ export function EquipmentEditor({
   onModelAdded,
   onOptionAdded,
   onRetire,
+  onCustody,
 }: Props) {
   const [code, setCode] = useState(record?.code ?? '');
   const [serial, setSerial] = useState(record?.serial ?? '');
@@ -49,7 +50,6 @@ export function EquipmentEditor({
   const [imei1, setImei1] = useState(record?.imeis.find((i) => i.slot === 1)?.value ?? '');
   const [imei2, setImei2] = useState(record?.imeis.find((i) => i.slot === 2)?.value ?? '');
   const [line, setLine] = useState(record?.line ?? '');
-  const [assign, setAssign] = useState(Boolean(record?.areaId));
   const [areaId, setAreaId] = useState(record?.areaId ?? null);
   const [locationId, setLocationId] = useState(record?.locationId ?? null);
   const [areaText, setAreaText] = useState(record?.area ?? '');
@@ -65,6 +65,7 @@ export function EquipmentEditor({
   const locked = busy || creatingOption !== null;
   const computer = type === 'LAPTOP' || type === 'PC';
   const retired = options.states.find((state) => state.id === stateId)?.code === 'BAJA';
+  const assign = !retired && [areaText, locationText, responsibleName].some((value) => value.trim() !== '');
   const models = options.catalogs.models.filter(
     (model) => model.type === type && (model.active || model.id === record?.modelId),
   );
@@ -163,13 +164,13 @@ export function EquipmentEditor({
     try {
       const model = resolveChoice(modelText, modelChoices, modelId || null);
       if (!model) throw new Error('Selecciona un modelo sugerido o agrégalo con Nuevo modelo.');
-      const area = assign && !retired ? resolveChoice(areaText, areas, areaId || null) : null;
-      const location = assign && !retired ? resolveChoice(locationText, locations, locationId || null) : null;
-      if (assign && !retired && !area)
+      const area = assign ? resolveChoice(areaText, areas, areaId || null) : null;
+      const location = assign ? resolveChoice(locationText, locations, locationId || null) : null;
+      if (assign && !area)
         throw new Error(
           'Selecciona un área sugerida o usa Agregar área para guardar el nombre que escribiste.',
         );
-      if (assign && !retired && !location)
+      if (assign && !location)
         throw new Error(
           'Selecciona una ubicación sugerida o usa Agregar ubicación para guardar el nombre que escribiste.',
         );
@@ -190,10 +191,10 @@ export function EquipmentEditor({
         line: line.trim() || null,
         parentId: type === 'OTRO' && parentId ? parentId : null,
         destination:
-          assign && !retired
+          area && location
             ? {
-                areaId: area!.id,
-                locationId: location!.id,
+                areaId: area.id,
+                locationId: location.id,
                 ...responsibleDestination(responsibleName, options.responsibles, {
                   id: record?.responsibleId ?? null,
                   name: record?.responsible ?? null,
@@ -221,19 +222,63 @@ export function EquipmentEditor({
   }
   return (
     <>
-      <RecordDialog
-        title={record ? 'Editar equipo' : 'Agregar equipo'}
-        subtitle={record ? 'Id numérico ' + record.id : 'El Id numérico se genera al guardar.'}
-        onClose={onClose}
-        busy={locked}
-        wide
-      >
+      <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title">
+        <div className="equipment-capture-heading">
+          <div>
+            <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
+            <p>{record ? 'Id numérico ' + record.id : 'Captura el equipo y su responsable.'}</p>
+          </div>
+          <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
+            {record ? 'Nuevo equipo' : 'Limpiar'}
+          </button>
+        </div>
         <form onSubmit={save}>
           <fieldset disabled={locked}>
             <div className="form-grid">
-              <h3 className="form-section-title">Identificación del equipo</h3>
+              {!retired && (
+                <>
+                  <div className="field">
+                    <label htmlFor="equipment-responsible">Responsable</label>
+                    <input
+                      className="form-input"
+                      id="equipment-responsible"
+                      list="equipment-responsibles"
+                      value={responsibleName}
+                      onChange={(e) => setResponsibleName(e.target.value)}
+                      placeholder="Escribe el nombre"
+                      maxLength={220}
+                      autoComplete="off"
+                    />
+                    <datalist id="equipment-responsibles">
+                      {options.responsibles.map((person) => (
+                        <option key={person.id} value={responsibleLabel(person)} label={person.area ?? undefined} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <CatalogChoiceField
+                    id="equipment-area"
+                    label="Área"
+                    value={areaText}
+                    onChange={(value) => changeDestination('areas', value)}
+                    choices={areas}
+                    nameLimit={120}
+                    onCreate={() => void createOption('areas')}
+                    createLabel={creatingOption === 'areas' ? 'Guardando área…' : 'Agregar área'}
+                  />
+                  <CatalogChoiceField
+                    id="equipment-location"
+                    label="Lugar"
+                    value={locationText}
+                    onChange={(value) => changeDestination('locations', value)}
+                    choices={locations}
+                    nameLimit={160}
+                    onCreate={() => void createOption('locations')}
+                    createLabel={creatingOption === 'locations' ? 'Guardando ubicación…' : 'Agregar ubicación'}
+                  />
+                </>
+              )}
               {record && (
-                <div className="field form-span">
+                <div className="field">
                   <label htmlFor="equipment-id">Id numérico</label>
                   <input className="form-input" id="equipment-id" value={record.id} readOnly />
                   <p className="field-hint">Identificador único del equipo, asignado automáticamente.</p>
@@ -363,75 +408,6 @@ export function EquipmentEditor({
                   </p>
                 </div>
               )}
-              <h3 className="form-section-title">Ubicación y responsable</h3>
-              <div className="form-span">
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={assign}
-                    disabled={retired}
-                    onChange={(e) => setAssign(e.target.checked)}
-                  />
-                  Registrar destino del equipo
-                </label>
-                <p className="field-hint">
-                  {record
-                    ? 'Al quitar el destino se cierra la asignación vigente y se conserva su histórico.'
-                    : 'Si el equipo ya existe y no indicas un destino nuevo, conserva su asignación.'}
-                </p>
-              </div>
-              {assign && !retired && (
-                <>
-                  <CatalogChoiceField
-                    id="equipment-area"
-                    label="Área"
-                    value={areaText}
-                    onChange={(value) => changeDestination('areas', value)}
-                    choices={areas}
-                    required
-                    nameLimit={120}
-                    onCreate={() => void createOption('areas')}
-                    createLabel={creatingOption === 'areas' ? 'Guardando área…' : 'Agregar área'}
-                    hint="Escribe un área existente o guarda un nombre nuevo con Agregar área."
-                  />
-                  <CatalogChoiceField
-                    id="equipment-location"
-                    label="Ubicación"
-                    value={locationText}
-                    onChange={(value) => changeDestination('locations', value)}
-                    choices={locations}
-                    required
-                    nameLimit={160}
-                    onCreate={() => void createOption('locations')}
-                    createLabel={
-                      creatingOption === 'locations' ? 'Guardando ubicación…' : 'Agregar ubicación'
-                    }
-                    hint="Escribe una ubicación existente o guarda un nombre nuevo con Agregar ubicación."
-                  />
-                  <div className="field">
-                    <label htmlFor="equipment-responsible">Responsable</label>
-                    <input
-                      className="form-input"
-                      id="equipment-responsible"
-                      list="equipment-responsibles"
-                      value={responsibleName}
-                      onChange={(e) => setResponsibleName(e.target.value)}
-                      placeholder="Escribe el nombre del responsable"
-                      maxLength={220}
-                      autoComplete="off"
-                    />
-                    <datalist id="equipment-responsibles">
-                      {options.responsibles.map((r) => (
-                        <option key={r.id} value={responsibleLabel(r)} label={r.area ?? undefined} />
-                      ))}
-                    </datalist>
-                    <p className="field-hint">
-                      Escribe un nombre nuevo o selecciona una sugerencia. Puedes dejarlo vacío si no hay
-                      responsable personal.
-                    </p>
-                  </div>
-                </>
-              )}
               <div className="field form-span">
                 <label htmlFor="equipment-notes">Observaciones</label>
                 <textarea
@@ -440,7 +416,7 @@ export function EquipmentEditor({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   maxLength={10000}
-                  rows={4}
+                  rows={2}
                 />
               </div>
             </div>
@@ -476,9 +452,11 @@ export function EquipmentEditor({
                 Eliminar equipo
               </button>
             )}
-            <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
-              Cancelar
-            </button>
+            {onCustody && (
+              <button type="button" className="secondary-button" disabled={locked} onClick={onCustody}>
+                <FileDown size={16} /> Hoja de resguardo
+              </button>
+            )}
             <button className="primary-button" disabled={locked}>
               {locked ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
             </button>
@@ -488,7 +466,7 @@ export function EquipmentEditor({
             </button>
           </div>
         </form>
-      </RecordDialog>
+      </section>
       {addingModel && (
         <ModelEditor
           brands={options.catalogs.brands}

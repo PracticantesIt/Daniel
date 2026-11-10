@@ -62,6 +62,7 @@ export const trackingModes = {
   reassignments: { label: 'Reasignaciones', count: 'Responsables', caption: 'Equipos con más de un responsable a lo largo del tiempo.' },
   shared: { label: 'Por responsable', count: 'Equipos vigentes', caption: 'Equipos que tiene a cargo cada persona. Abre su lista para revisar devoluciones.' },
   matches: { label: 'Posibles duplicados', count: 'Registros', caption: 'Códigos o series que coinciden al quitar separadores. Abre el grupo para revisar cada registro.' },
+  names: { label: 'Nombres repetidos', count: 'Responsables', caption: 'Compara los Id, las áreas y las asignaciones de responsables cuyos nombres coinciden.' },
   lines: { label: 'Líneas reutilizadas', count: 'Equipos', caption: 'Líneas telefónicas que han pasado por distintos equipos.' },
 } as const;
 
@@ -137,6 +138,7 @@ export interface AssignmentRow {
   model: string;
   type: DeviceType;
   responsible: string | null;
+  responsibleId: EntityId | null;
   area: string | null;
   location: string | null;
   from: string;
@@ -214,6 +216,7 @@ function parseAssignment(value: unknown): AssignmentRow {
   return {
     id: entityId(row.id), equipmentId: entityId(row.equipmentId), code: text(row.code), model: text(row.model),
     type: deviceType(row.type), responsible: nullableText(row.responsible), area: nullableText(row.area),
+      responsibleId: nullableId(row.responsibleId ?? null),
     location: nullableText(row.location), from: text(row.from), until: nullableText(row.until),
     deliveredBy: nullableText(row.deliveredBy), closedBy: nullableText(row.closedBy),
   };

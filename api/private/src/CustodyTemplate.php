@@ -63,6 +63,18 @@ final class CustodyTemplate
         if (!is_array($manifest) || !in_array($manifest['version']??'',['resguardo-celular-v1','resguardo-computo-v1'],true)) { throw new \RuntimeException('CUSTODY_MANIFEST'); }
         return $manifest;
     }
+
+    private function titleAlignmentOffset(string $xml,int $offset): int
+    {
+        $before=substr($xml,0,$offset);
+        $start=strrpos($before,'<w:pPr>');
+        if ($start===false || strrpos($before,'</w:p>')>$start ||
+            !preg_match('/<w:rPr(?=\s|>)|<w:sectPr(?=\s|>)|<\/w:pPr>/', $before, $match, PREG_OFFSET_CAPTURE,$start)) {
+            throw new \RuntimeException('CUSTODY_SIGNATURE_PARAGRAPH');
+        }
+        return $match[0][1];
+    }
+
     public function render(CustodyFields $fields): string
     {
         if (!class_exists(\ZipArchive::class)) { throw new \RuntimeException('ZIP_UNAVAILABLE'); }
@@ -103,6 +115,17 @@ final class CustodyTemplate
                     $decoded=html_entity_decode($text, ENT_XML1|ENT_QUOTES, 'UTF-8');
                     if(isset($slot['expectedSha256'])?!hash_equals($slot['expectedSha256'],hash('sha256',$decoded)):$decoded!==$slot['expected']) { throw new \RuntimeException('CUSTODY_SLOT'); }
                     $replacement = htmlspecialchars($values[$key][$position], ENT_XML1|ENT_QUOTES, 'UTF-8');
+                    if ($key === 'recipientHeader') {
+                        $replacement = '</w:t><w:br w:type="column"/><w:t xml:space="preserve">' . $replacement;
+                    }
+                    if ($key === 'jobTitle') {
+                        // The phone signature shares a paragraph with the title. Keep the title on its own line.
+                        $lines = $manifest['version'] === 'resguardo-celular-v1' ? "\n" . $replacement : $replacement;
+                        $replacement = str_replace("\n", '</w:t><w:br/><w:t xml:space="preserve">', $lines);
+                        if ($manifest['version'] === 'resguardo-computo-v1') {
+                            $edits[$this->titleAlignmentOffset($xml,$offset)] = [0,'<w:jc w:val="center"/>'];
+                        }
+                    }
                     if ($replacement !== $text) { $edits[$offset] = [strlen($text),$replacement]; }
                 }
             }

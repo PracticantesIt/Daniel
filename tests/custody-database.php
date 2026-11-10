@@ -36,6 +36,7 @@ try{
         check($repo->custodyDownload(new Inventory\EntityId($document['id']))->bytes===$generated->bytes,'catálogo editado no cambia documento');
         $snapshot=custodyJson(custodyApi('GET','/custody/'.$document['id'].'/pdf-data'));check($snapshot['amount']==='7100.00'&&$snapshot['model']==='Modelo de prueba'&&$snapshot['templateHash']===$fixture['data']['sourceSha256'],'PDF usa la instantánea inmutable');
         check($record['responsibleId']!==null&&$record['responsible']!==''&&$snapshot['equipment']['type']==='TELEFONO'&&$snapshot['equipment']['recipient']===$record['responsible'],'responsable del teléfono capturado');
+        check($snapshot['equipment']['jobTitle']===$record['area'],'área vigente capturada como puesto');
         $rename=$pdo->prepare('UPDATE responsables SET nombre=? WHERE id=?');
         $rename->execute(['Nombre posterior de prueba',$record['responsibleId']]);
         try {

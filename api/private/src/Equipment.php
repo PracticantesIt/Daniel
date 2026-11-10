@@ -152,6 +152,24 @@ trait ManagesEquipment
         if (count($matches)>1 || $target!==null && count($matches)===1 && (string)$matches[0]!==$target->value) { throw new HttpFailure(409,'El serial, IMEI o código corresponde a equipos distintos. Revisa sus identidades; no se unieron los registros.'); }
         return $matches===[]?null:(string)$matches[0];
     }
+    private function resolveResponsibleName(string $name, string $areaId): string
+    {
+        $matches=$this->query(
+            "SELECT r.id,EXISTS(SELECT 1 FROM asignaciones a WHERE a.responsable_id=r.id AND a.area_id=?) AS en_area
+             FROM responsables r WHERE r.nombre=? AND r.activo=1 AND r.tipo='PERSONA' ORDER BY r.id FOR UPDATE",
+            [$areaId,$name]
+        )->fetchAll();
+        if (count($matches)===1) { return (string)$matches[0]['id']; }
+        if ($matches!==[]) {
+            $inArea=array_values(array_filter($matches,static fn(array $row): bool => (bool)$row['en_area']));
+            if (count($inArea)===1) { return (string)$inArea[0]['id']; }
+            throw new HttpFailure(409,'Hay varios responsables con ese nombre. Selecciona la sugerencia con su Id.');
+        }
+        $this->query('INSERT INTO responsables (codigo,tipo,nombre) VALUES (?, ?, ?)',
+            ['RESP-'.strtoupper(bin2hex(random_bytes(8))),'PERSONA',$name]);
+        return (string)$this->connection()->lastInsertId();
+    }
+
     private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId): bool
     {
         $current=$this->query('SELECT * FROM asignaciones WHERE equipo_id=? AND vigente=1 FOR UPDATE',[$id])->fetch() ?: null;
@@ -167,8 +185,7 @@ trait ManagesEquipment
                 $r=$this->query('SELECT id FROM responsables WHERE id=? AND activo=1',[$destination->responsibleId->value])->fetch();
                 if (!$r) { throw new HttpFailure(400,'Responsable no disponible.'); } $responsible=(string)$r['id'];
             } elseif ($destination->responsibleName!==null) {
-                $this->query('INSERT INTO responsables (codigo,tipo,nombre) VALUES (?, ?, ?)', ['RESP-'.strtoupper(bin2hex(random_bytes(8))),'PERSONA',$destination->responsibleName]);
-                $responsible=$this->connection()->lastInsertId();
+                $responsible=$this->resolveResponsibleName($destination->responsibleName,$destination->areaId->value);
             }
             if ($current!==null && ($current['responsable_id']===null?null:(string)$current['responsable_id'])===$responsible && (string)$current['area_id']===$destination->areaId->value && (string)$current['ubicacion_id']===$destination->locationId->value) { return false; }
         }
@@ -251,6 +268,10 @@ trait ManagesEquipment
             }
             $imeis=$input->imeis;
             if ($preserve) {
+                $values=array_column($imeis,'value');
+                if (count($values)===1 && in_array($values[0],array_column($old['imeis'],'value'),true)) {
+                    $imeis=$old['imeis'];
+                }
                 $slots=array_column($imeis,'slot'); $values=array_column($imeis,'value');
                 foreach ($old['imeis'] as $imei) { if (!in_array($imei['slot'],$slots,true) && !in_array($imei['value'],$values,true)) { $imeis[]=$imei; } }
             }

@@ -143,7 +143,7 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
     steps: [
       { title: 'Revisa las fechas', description: 'Abre un equipo en Reasignaciones para ver quién lo recibió y cuándo se cerró cada asignación.' },
       { title: 'Consulta los equipos a cargo', description: 'Por responsable reúne las asignaciones vigentes de cada persona para facilitar la devolución.' },
-      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. Líneas reutilizadas muestra cada equipo que recibió una misma línea.' },
+      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. En Nombres repetidos puedes comparar las áreas y los Id de los responsables.' },
     ],
   },
   admins: {

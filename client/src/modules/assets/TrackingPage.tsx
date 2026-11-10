@@ -95,6 +95,7 @@ export function AssignmentHistory({ mode, groupKey, onExpired, linkAssets = fals
             {linkAssets ? <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>{item.code} · {item.model}<ArrowUpRight size={15} /></a> :
               <p>{item.code} · {item.model}</p>}
             <dl className="registry-facts">
+              {mode === 'names' && item.responsibleId && <div><dt>Id del responsable</dt><dd>{item.responsibleId}</dd></div>}
               <div><dt>{isMatch ? 'Registro' : 'Desde'}</dt><dd>{formatDate(item.from)}</dd></div>
               {!isMatch && <div><dt>Hasta</dt><dd>{item.until ? formatDate(item.until) : 'Vigente'}</dd></div>}
               {item.area && <div><dt>Área</dt><dd>{item.area}</dd></div>}

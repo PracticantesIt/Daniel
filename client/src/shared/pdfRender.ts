@@ -161,7 +161,16 @@ export async function renderCustodyPdf(
   await section(l.priceSplit, l.modelSplit, tableDelta);
   await section(l.modelSplit, l.modelBottom, tableDelta, 0, 179.6);
   await section(l.modelSplit, l.modelBottom, totalDelta, 179.6);
-  await section(l.modelBottom, l.footerSplit, totalDelta);
+  if (recipientLayout && equipment?.jobTitle !== undefined) {
+    const signature = recipientLayout.signature;
+    const top = signature.baseline + 4;
+    const bottom = signature.baseline + 18;
+    await section(l.modelBottom, top, totalDelta);
+    await section(top, bottom, totalDelta, 0, signature.center - signature.width / 2);
+    await section(bottom, l.footerSplit, totalDelta);
+  } else {
+    await section(l.modelBottom, l.footerSplit, totalDelta);
+  }
   await section(l.footerSplit, l.pageHeight, 0);
   const [year, month, day] = snapshot.date.split('-');
   const months = [
@@ -261,6 +270,22 @@ export async function renderCustodyPdf(
       size,
       font: normal,
     });
+    if (equipment?.jobTitle) {
+      const area = equipment.jobTitle.toLocaleUpperCase('es-MX');
+      const titleRun = [{ text: area, bold: true, underline: false }];
+      const textWidth = bold.widthOfTextAtSize(area, signature.size);
+      const titleSize = signature.size * Math.min(1, (2.5 * signature.width) / textWidth);
+      const titleLines = richLines(titleRun, normal, bold, titleSize, signature.width);
+      titleLines.forEach((tokens, index) => {
+        const title = tokens.map((token) => token.text).join('');
+        page.drawText(title, {
+          x: signature.center - bold.widthOfTextAtSize(title, titleSize) / 2,
+          y: l.pageHeight - signature.baseline - 13.83 - totalDelta - index * 10.5,
+          size: titleSize,
+          font: bold,
+        });
+      });
+    }
   }
   doc.setTitle('Resguardo de teléfono celular');
   doc.setAuthor('GRAMMER');
