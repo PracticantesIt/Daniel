@@ -249,7 +249,7 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
     renderToStaticMarkup(
       <EquipmentEditor
         record={record}
-        type="LAPTOP"
+        type={record.type}
         options={options}
         session={session}
         onClose={() => {}}
@@ -284,8 +284,18 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   const warehouse = render({ ...sampleRecord, stateId: entityId('3'), stateCode: 'ALMACEN', stateName: 'Almacén' });
   assert.match(warehouse, /<option value="3" selected="">Almacén<\/option>/);
   assert.match(warehouse, /<input[^>]*id="equipment-responsible"[^>]*disabled=""/);
-  const legacy = render({ ...sampleRecord, stateId: entityId('8'), stateCode: 'LEGADO_0', stateName: 'Estado anterior 0' });
-  assert.match(legacy, /<option value="8" disabled="" selected="">Estado anterior 0<\/option>/);
+  for (const [type, code, id, label] of [
+    ['LAPTOP', 'LEGADO_0', '3', 'Almacén'],
+    ['TELEFONO', 'LEGADO_0', '3', 'Almacén'],
+    ['OTRO', 'LEGADO_0', '8', 'Baja'],
+    ['PC', 'LEGADO_1', '1', 'Asignar'],
+    ['LAPTOP', 'LEGADO_2', '2', 'Mantenimiento'],
+    ['LAPTOP', 'LEGADO_3', '8', 'Baja'],
+  ] as const) {
+    const legacy = render({ ...sampleRecord, type, stateId: entityId('8'), stateCode: code, stateName: 'Estado anterior' });
+    assert(!legacy.includes('Estado anterior'));
+    assert.match(legacy, new RegExp('<option value="' + id + '"(?: disabled="")? selected="">' + label + '</option>'));
+  }
   assert(!html.includes('Registrar responsable nuevo') && !html.includes('equipment-new-responsible'));
   assert(
     !render({ ...sampleRecord, stateId: entityId('5'), stateCode: 'BAJA', stateName: 'Baja' }).includes('Eliminar equipo'),

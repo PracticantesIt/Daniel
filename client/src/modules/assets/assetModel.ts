@@ -1,4 +1,4 @@
-import { parsePage } from '../../shared/records';
+import { equipmentStatusCode, parsePage } from '../../shared/records';
 import { entityId, integer, invalid, nullableText, object, text } from '../../shared/types';
 import type { DeviceType, EntityId } from '../../shared/types';
 
@@ -231,12 +231,13 @@ export function outcomeLabel(type: MovementType, outcome: string): string {
 }
 export const assetPath = (ref: AssetRef) => '/assets/' + ref.kind + '/' + ref.id;
 export const assetHref = (ref: AssetRef) => '#activos?' + new URLSearchParams({ kind: ref.kind, id: ref.id });
-export function assetStatus(status: string) {
+export function assetStatus({ status, type }: Pick<AssetRecord, 'status' | 'type'>) {
   const labels: Record<string, string> = {
     ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',
     ALMACEN: 'Almacén', DANADO: 'Dañado', EXTRAVIADO: 'Extraviado', BAJA: 'Baja',
   };
-  return labels[status] ?? status;
+  const code = type ? equipmentStatusCode(type, status) : status;
+  return labels[code] ?? code;
 }
 export function calendarDate(value: string | null) {
   if (value === null) return '—';

@@ -5,17 +5,11 @@ import { api, ApiError } from '../../shared/api';
 import { errorMessage, parseOptionCreated } from '../../shared/types';
 import type { CatalogModel, CatalogOption, DeviceType, EntityId, Session } from '../../shared/types';
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
-import { parseEquipmentSaved } from '../../shared/records';
+import { equipmentStatusChoices, equipmentStatusCode, equipmentStatusLabel, parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
 import { responsibleDestination, responsibleLabel } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
-
-const statusChoices = [
-  { code: 'OPERATIVO', label: 'Asignar' },
-  { code: 'ALMACEN', label: 'Almacén' },
-  { code: 'MANTENIMIENTO', label: 'Mantenimiento' },
-];
 
 interface Props {
   record: EquipmentRecord | null;
@@ -71,13 +65,15 @@ export function EquipmentEditor({
   const locked = busy || creatingOption !== null;
   const computer = type === 'LAPTOP' || type === 'PC';
   const identifier = type === 'TELEFONO' ? 'IMEI' : computer ? 'número de serie' : 'código de inventario';
-  const statusOptions = statusChoices.flatMap(({ code, label }) => {
+  const statusOptions = equipmentStatusChoices.flatMap(({ code, label }) => {
     const state = options.states.find((state) => state.code === code);
     return state ? [{ id: state.id, label }] : [];
   });
-  const stateCode = stateId === record?.stateId
-    ? record.stateCode
-    : options.states.find((state) => state.id === stateId)?.code;
+  const stateCode = options.states.find((state) => state.id === stateId)?.code ?? record?.stateCode;
+  // Use the current catalog label without treating a legacy assignment as a new transition.
+  const displayStateId = record && stateId === record.stateId
+    ? options.states.find((state) => state.code === equipmentStatusCode(type, record.stateCode))?.id ?? stateId
+    : stateId;
   const retired = stateCode === 'BAJA';
   const warehouse = stateCode === 'ALMACEN';
   const assign = !retired && [areaText, locationText, warehouse ? '' : responsibleName]
@@ -302,7 +298,7 @@ export function EquipmentEditor({
                 <select
                   className="form-input"
                   id="equipment-status"
-                  value={stateId ?? ''}
+                  value={displayStateId ?? ''}
                   onChange={(event) => {
                     const selected = statusOptions.find((option) => option.id === event.target.value);
                     if (selected) setStateId(selected.id);
@@ -310,9 +306,9 @@ export function EquipmentEditor({
                   disabled={retired}
                   required
                 >
-                  {!statusOptions.some((option) => option.id === stateId) && (
-                    <option value={stateId ?? ''} disabled>
-                      {record?.stateName ?? 'Selecciona un estatus'}
+                  {!statusOptions.some((option) => option.id === displayStateId) && (
+                    <option value={displayStateId ?? ''} disabled>
+                      {record ? equipmentStatusLabel(record) : 'Selecciona un estatus'}
                     </option>
                   )}
                   {statusOptions.map((option) => (

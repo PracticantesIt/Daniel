@@ -5,6 +5,7 @@ import { Confirmation, PageFooter, RecordDialog, useResource } from '../../share
 import {
   canEdit,
   downloadCsv,
+  equipmentStatusLabel,
   formatDate,
   parseEquipmentOptions,
   parseEquipmentPage,
@@ -388,9 +389,7 @@ export function EquipmentPage({
                   .filter((column) => column.key !== 'notes' && column.key !== 'components')
                   .map((column) => [column.label, column.value(view)]),
                 ['Código de inventario', view.code],
-                ['Estatus', view.stateCode === 'OPERATIVO'
-                  ? (view.responsibleId ? 'Asignado' : 'Sin asignar')
-                  : view.stateName],
+                ['Estatus', equipmentStatusLabel(view)],
                 ...(view.type === 'OTRO' ? [['Equipo principal', view.parentId]] : []),
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (

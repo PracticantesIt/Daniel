@@ -69,6 +69,29 @@ export interface EquipmentRecord {
   createdAt: string;
   version: string;
 }
+export const equipmentStatusChoices = [
+  { code: 'OPERATIVO', label: 'Asignar' },
+  { code: 'ALMACEN', label: 'Almacén' },
+  { code: 'MANTENIMIENTO', label: 'Mantenimiento' },
+];
+
+export function equipmentStatusCode(type: DeviceType, code: string): string {
+  switch (code) {
+    case 'LEGADO_0': return type === 'OTRO' ? 'BAJA' : 'ALMACEN';
+    case 'LEGADO_1': return 'OPERATIVO';
+    case 'LEGADO_2': return 'MANTENIMIENTO';
+    case 'LEGADO_3': return 'BAJA';
+    default: return code;
+  }
+}
+
+export function equipmentStatusLabel(record: EquipmentRecord): string {
+  const code = equipmentStatusCode(record.type, record.stateCode);
+  if (code === 'OPERATIVO') return record.responsibleId ? 'Asignado' : 'Sin asignar';
+  if (code === 'BAJA') return 'Baja';
+  return equipmentStatusChoices.find((choice) => choice.code === code)?.label ?? record.stateName;
+}
+
 function linked(value: unknown): LinkedEquipment {
   const r = object(value);
   return { id: entityId(r.id), code: text(r.code), model: text(r.model) };

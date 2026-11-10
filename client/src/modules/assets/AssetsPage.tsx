@@ -135,7 +135,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     </button></td>
                     <td>{assetCategories[asset.category]}</td><td>{asset.custodian ?? '—'}</td>
                     <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
-                    <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset.status)}</td>
+                    <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
                   </tr>
                 ))}
               </tbody>

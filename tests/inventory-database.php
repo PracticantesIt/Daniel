@@ -144,7 +144,15 @@ scenario('MariaDB listados: filtros por tipo, serial, IMEI, literal de búsqueda
     $result=moduleData(moduleApi('GET','/equipment',[],'LECTOR',['type'=>'TELEFONO','q'=>'000000000000001','page'=>'1']));check($result['total']===1,'IMEI exacto');
     check(moduleData(moduleApi('GET','/equipment',[], 'ADMIN',['q'=>"%' OR 1=1 --"]))['total']===0,'búsqueda parametrizada');
     $pdo->exec("INSERT INTO estados_equipo(codigo,nombre) VALUES('LEGADO_0','Estado anterior 0')");$state=(string)$pdo->lastInsertId();
-    $record=moduleData(moduleApi('POST','/equipment',equipmentBody('PC',['code'=>'PC-ESTADO-ANTERIOR','stateId'=>$state])),201)['item'];check($record['stateCode']==='LEGADO_0','estado original no reinterpretado');
+    $notes = "Estado anterior: 0 (sin reinterpretar).\nObservaciones de origen: Revisión pendiente.";
+    $record = moduleData(moduleApi('POST','/equipment',equipmentBody('PC',[
+        'code'=>'PC-ESTADO-ANTERIOR','stateId'=>$state,'notes'=>$notes,
+    ])),201)['item'];
+    check($record['stateCode']==='LEGADO_0','estado original conservado en el registro');
+    check($record['notes']==='Observaciones de origen: Revisión pendiente.','se omite únicamente el encabezado de estatus');
+    $stored = $pdo->prepare('SELECT observaciones FROM equipos WHERE id=?');
+    $stored->execute([$record['id']]);
+    check($stored->fetchColumn()===$notes,'el encabezado sigue disponible en los datos de origen');
     check(moduleApi('GET','/equipment',[], 'ADMIN',['page'=>'1.5'])['status']===400,'página entera');
 });
 scenario('MariaDB catálogos: edición y desactivación preservan referencias y detectan conflictos',function()use($laptop){

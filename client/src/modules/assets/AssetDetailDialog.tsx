@@ -159,7 +159,7 @@ function AssetFacts({ asset }: { asset: AssetRecord }) {
     ['ID', asset.id], ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
     ['Marca', asset.brand], ...(asset.type === 'TELEFONO' ? [] : [['Serie', asset.serial]]),
     ['Custodio', asset.custodian], ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
-    ['Fecha de compra', calendarDate(asset.purchaseDate)], ['Estado', assetStatus(asset.status)],
+    ['Fecha de compra', calendarDate(asset.purchaseDate)], ['Estado', assetStatus(asset)],
     ['Clasificación', asset.classification && assetClasses[asset.classification]],
     ['Confidencialidad', asset.confidentiality && impacts[asset.confidentiality]],
     ['Integridad', asset.integrity && impacts[asset.integrity]],
