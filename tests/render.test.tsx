@@ -5,6 +5,7 @@ import { Children, isValidElement } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { MarkdownContent } from '../client/src/modules/knowledge/MarkdownContent';
 import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor';
+import { LabelPrintDialog } from '../client/src/modules/equipment/LabelPrintDialog';
 import { entityId, parseOptionCreated } from '../client/src/shared/types';
 import { choiceLabel, resolveChoice } from '../client/src/shared/catalogChoices';
 import { CatalogChoiceField, filterCatalogChoices } from '../client/src/shared/CatalogChoiceField';
@@ -85,6 +86,28 @@ const sampleRecord: EquipmentRecord = {
   createdAt: '2026-11-05 00:00:00.000000',
   version: '2026-11-05 00:00:00.000000',
 };
+test('Etiquetas: cuenta manual, contraseña oculta en el formulario y datos del equipo precargados', () => {
+  const render = (record: EquipmentRecord) =>
+    renderToStaticMarkup(
+      <LabelPrintDialog
+        record={record}
+        settings={{ dpi: 203, printer: { uid: 'fixture', name: 'Zebra de prueba', connection: 'network', deviceType: 'printer' } }}
+        onPrinted={() => {}}
+        onClose={() => {}}
+      />,
+    );
+  const phone = render({ ...sampleRecord, type: 'TELEFONO', serial: null });
+  assert.match(phone, /<option value="account" selected="">Cuenta de usuario<\/option>/);
+  assert.match(phone, /<input[^>]*id="print-label-line"[^>]*value="\+524421111111"/);
+  assert.match(phone, /<input[^>]*id="print-label-serial"[^>]*value=""/);
+  assert.match(phone, /<input[^>]*id="print-label-account"[^>]*value=""/);
+  const password = phone.match(/<input[^>]*id="print-label-password"[^>]*>/)?.[0];
+  assert(password && password.includes('type="password"') && password.includes('value=""') && !password.includes(' name='));
+  const computer = render(sampleRecord);
+  assert.match(computer, /<option value="inventory" selected="">Inventario<\/option>/);
+  assert(!computer.includes('id="print-label-password"'));
+});
+
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
   const computerColumns = [
     'Id',

@@ -14,6 +14,7 @@ import {
 import type { ZebraPrinter } from '../../shared/zebraPrint';
 
 const example: EquipmentLabel = {
+  kind: 'inventory',
   id: entityId('12345'),
   responsible: 'María López',
   area: 'Calidad',
@@ -182,7 +183,7 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
         <p className="field-hint">
           La selección se guarda en este navegador. Usa «Imprimir etiqueta» en la fila del equipo.
-          El QR contiene el ID del equipo.
+          La etiqueta de inventario incluye el ID del equipo en el QR. La etiqueta de cuenta incluye los cuatro datos capturados.
         </p>
         {error && (
           <div className="message error" role="alert">

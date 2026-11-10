@@ -1,6 +1,6 @@
 import { base } from './api';
 import { labelDpis, renderEquipmentLabel } from './equipmentLabel';
-import type { EquipmentLabel, LabelDpi } from './equipmentLabel';
+import type { LabelDpi, ZebraLabel } from './equipmentLabel';
 
 export interface ZebraPrinter {
   uid: string;
@@ -125,7 +125,7 @@ export async function discoverZebras(): Promise<ZebraPrinter[]> {
   return [...printers.values()];
 }
 
-export function sendZebraLabel(settings: ZebraSettings, label: EquipmentLabel): Promise<void> {
+export function sendZebraLabel(settings: ZebraSettings, label: ZebraLabel): Promise<void> {
   const job = printQueue.then(async () => {
     const [sdk, { zpl }] = await Promise.all([loadBrowserPrint(), renderEquipmentLabel(label, settings.dpi)]);
     const printer = new sdk.Device(settings.printer);

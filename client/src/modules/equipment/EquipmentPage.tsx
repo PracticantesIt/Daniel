@@ -17,10 +17,10 @@ import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
 import { CustodyDialog } from './CustodyDialog';
+import { LabelPrintDialog } from './LabelPrintDialog';
 import { LabelSettingsDialog } from './LabelSettingsDialog';
-import { equipmentLabel } from '../../shared/equipmentLabel';
-import { readZebraSettings, sendZebraLabel } from '../../shared/zebraPrint';
-import { errorMessage } from '../../shared/types';
+import { readZebraSettings } from '../../shared/zebraPrint';
+import type { ZebraSettings } from '../../shared/zebraPrint';
 import { assetHref } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
 
@@ -62,12 +62,11 @@ export function EquipmentPage({
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
   const [labelSettings, setLabelSettings] = useState(false);
-  const [printing, setPrinting] = useState<{
+  const [labelPrint, setLabelPrint] = useState<{
     record: EquipmentRecord;
-    printer: string;
-    pending: boolean;
-    error?: string;
+    settings: ZebraSettings;
   } | null>(null);
+  const [printNotice, setPrintNotice] = useState('');
   const list = useResource(
     '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page) }),
     parseEquipmentPage,
@@ -120,20 +119,14 @@ export function EquipmentPage({
     );
   }
   function printLabel(record: EquipmentRecord) {
+    if (!writer) return;
+    setPrintNotice('');
     const settings = readZebraSettings();
     if (!settings) {
       setLabelSettings(true);
       return;
     }
-    const job = { record, printer: settings.printer.name, pending: true };
-    setPrinting(job);
-    void sendZebraLabel(settings, equipmentLabel(record)).then(
-      () => setPrinting((current) => (current === job ? { ...job, pending: false } : current)),
-      (failure: unknown) =>
-        setPrinting((current) =>
-          current === job ? { ...job, pending: false, error: errorMessage(failure) } : current,
-        ),
-    );
+    setLabelPrint({ record, settings });
   }
   function exportPage() {
     if (!list.data) return;
@@ -169,7 +162,6 @@ export function EquipmentPage({
             <button
               type="button"
               className="text-button"
-              disabled={printing?.pending}
               onClick={() => printLabel(lastSaved)}
             >
               <Printer size={15} />
@@ -178,23 +170,7 @@ export function EquipmentPage({
           )}
         </div>
       )}
-      {printing && (
-        <div
-          className={'message' + (printing.error ? ' error' : printing.pending ? '' : ' success')}
-          role={printing.error ? 'alert' : 'status'}
-        >
-          {printing.pending
-            ? 'Enviando etiqueta del equipo ' + printing.record.id + '…'
-            : printing.error
-              ? 'Etiqueta del equipo ' + printing.record.id + '. ' + printing.error
-              : 'Etiqueta del equipo ' + printing.record.id + ' enviada a ' + printing.printer + '.'}
-          {printing.error && (
-            <button type="button" className="text-button" onClick={() => printLabel(printing.record)}>
-              Reintentar impresión
-            </button>
-          )}
-        </div>
-      )}
+      {printNotice && <div className="message success" role="status">{printNotice}</div>}
       {options.error && (
         <div className="message error" role="alert">
           {options.error}{' '}
@@ -337,7 +313,6 @@ export function EquipmentPage({
                     className="icon-button"
                     aria-label={'Imprimir etiqueta del equipo ' + record.id}
                     title="Imprimir etiqueta"
-                    disabled={printing?.pending}
                     onClick={() => printLabel(record)}
                   >
                     <Printer size={15} />
@@ -469,6 +444,17 @@ export function EquipmentPage({
         />
       )}
       {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
+      {labelPrint && (
+        <LabelPrintDialog
+          record={labelPrint.record}
+          settings={labelPrint.settings}
+          onClose={() => setLabelPrint(null)}
+          onPrinted={() => {
+            setPrintNotice('Etiqueta del equipo ' + labelPrint.record.id + ' enviada a ' + labelPrint.settings.printer.name + '.');
+            setLabelPrint(null);
+          }}
+        />
+      )}
       {retiring && (
         <Confirmation
           title="Eliminar equipo del inventario activo"
