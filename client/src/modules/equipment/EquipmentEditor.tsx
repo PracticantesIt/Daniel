@@ -222,7 +222,7 @@ export function EquipmentEditor({
   }
   return (
     <>
-      <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title">
+      <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title" data-equipment-type={type}>
         <div className="equipment-capture-heading">
           <div>
             <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
@@ -296,7 +296,6 @@ export function EquipmentEditor({
                   maxLength={50}
                   placeholder="Se genera al guardar"
                 />
-                <p className="field-hint">Referencia opcional, independiente del Id numérico.</p>
               </div>
               {computer && (
                 <div className="field">
@@ -324,7 +323,6 @@ export function EquipmentEditor({
                   setAddingModel(true);
                 }}
                 createLabel="Nuevo modelo"
-                hint="Escribe para buscar. Si falta el modelo, créalo aquí con su marca sin perder la captura."
               />
               {(computer || type === 'OTRO') && (
                 <div className="field">
@@ -408,7 +406,7 @@ export function EquipmentEditor({
                   </p>
                 </div>
               )}
-              <div className="field form-span">
+              <div className="field form-span equipment-observations">
                 <label htmlFor="equipment-notes">Observaciones</label>
                 <textarea
                   className="form-input form-textarea"

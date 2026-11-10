@@ -149,7 +149,6 @@ export function EquipmentPage({
         <div>
           <p className="eyebrow">INVENTARIO DE EQUIPOS</p>
           <h1>{typeLabels[type]}</h1>
-          <p>Consulta, asigna y administra cada unidad de tu inventario.</p>
         </div>
       </header>
       <nav className="equipment-tabs" aria-label="Tipos de equipo">
