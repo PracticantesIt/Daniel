@@ -1,0 +1,242 @@
+import { parsePage } from '../../shared/records';
+import { entityId, integer, invalid, nullableText, object, text } from '../../shared/types';
+import type { DeviceType, EntityId } from '../../shared/types';
+
+export const assetCategories = {
+  INFORMACION: 'Información',
+  HARDWARE: 'Hardware',
+  SOFTWARE: 'Software y aplicaciones',
+  RED: 'Red e infraestructura',
+  OT: 'OT y producción',
+  SEGURIDAD_FISICA: 'Seguridad física',
+  CLOUD: 'Servicios cloud',
+  TERCEROS: 'Servicios de terceros',
+} as const;
+export const assetClasses = {
+  PUBLICA: 'Pública',
+  INTERNA: 'Interna',
+  CONFIDENCIAL: 'Confidencial',
+  RESTRINGIDA: 'Restringida',
+} as const;
+export const impacts = { BAJA: 'Baja', MEDIA: 'Media', ALTA: 'Alta' } as const;
+export const movementTypes = {
+  RECEPCION: 'Recepción firmada',
+  CAMBIO: 'Cambio técnico o de ubicación',
+  VERIFICACION: 'Verificación física',
+  INCIDENTE: 'Incidente',
+  DEVOLUCION: 'Devolución',
+  REPARACION: 'Reparación',
+  DISPOSICION: 'Disposición final',
+  SEGURIDAD: 'Revisión de seguridad',
+} as const;
+export const outcomes = {
+  RECEPCION: { FIRMADA: 'Recibido con firma' },
+  CAMBIO: { ACTUALIZACION: 'Actualización', UBICACION: 'Ubicación', OTRO: 'Otro cambio' },
+  VERIFICACION: { PRESENTE: 'Presente', NO_LOCALIZADO: 'No localizado', DATOS_A_CORREGIR: 'Datos a corregir' },
+  INCIDENTE: { PERDIDA: 'Pérdida', ROBO: 'Robo', RECUPERADO: 'Recuperado' },
+  DEVOLUCION: { PENDIENTE: 'Pendiente', RECIBIDO: 'Recibido' },
+  REPARACION: { ENVIADO: 'Enviado', RECIBIDO: 'Recibido del proveedor' },
+  DISPOSICION: {
+    BORRADO_RECICLAJE: 'Borrado y reciclaje',
+    DESTRUCCION_FISICA: 'Destrucción física',
+    DESECHO_CERTIFICADO: 'Disposición certificada',
+    RECICLAJE: 'Reciclaje',
+  },
+  SEGURIDAD: { REVISADO: 'Revisión registrada' },
+} as const;
+export const controlLabels = {
+  bitlocker: 'BitLocker',
+  defender: 'Microsoft Defender',
+  intune: 'Inscripción en Intune',
+  mfa: 'MFA',
+  screenLock: 'Bloqueo de pantalla',
+  antivirus: 'Antivirus',
+} as const;
+export const controlStates = {
+  PENDIENTE: 'Pendiente',
+  VERIFICADO: 'Verificado',
+  NO_CUMPLE: 'No cumple',
+  NO_APLICA: 'No aplica',
+} as const;
+export const trackingModes = {
+  reassignments: { label: 'Reasignaciones', count: 'Responsables', caption: 'Equipos con más de un responsable a lo largo del tiempo.' },
+  shared: { label: 'Por responsable', count: 'Equipos vigentes', caption: 'Equipos que tiene a cargo cada persona. Abre su lista para revisar devoluciones.' },
+  matches: { label: 'Posibles duplicados', count: 'Registros', caption: 'Códigos o series que coinciden al quitar separadores. Abre el grupo para revisar cada registro.' },
+  lines: { label: 'Líneas reutilizadas', count: 'Equipos', caption: 'Líneas telefónicas que han pasado por distintos equipos.' },
+} as const;
+
+export type AssetCategory = keyof typeof assetCategories;
+export type AssetClass = keyof typeof assetClasses;
+export type Impact = keyof typeof impacts;
+export type MovementType = keyof typeof movementTypes;
+export type ControlState = keyof typeof controlStates;
+export type Controls = Record<keyof typeof controlLabels, ControlState>;
+export type TrackingMode = keyof typeof trackingModes;
+export type AssetKind = 'equipo' | 'catalogo';
+export interface AssetRef { kind: AssetKind; id: EntityId }
+export interface AssetRecord extends AssetRef {
+  code: string;
+  name: string;
+  category: AssetCategory;
+  type: DeviceType | null;
+  brand: string | null;
+  serial: string | null;
+  status: string;
+  assignmentId: EntityId | null;
+  custodian: string | null;
+  department: string | null;
+  location: string | null;
+  owner: string | null;
+  purchaseDate: string | null;
+  classification: AssetClass | null;
+  confidentiality: Impact | null;
+  integrity: Impact | null;
+  availability: Impact | null;
+  notes: string | null;
+  version: string;
+  lastVerified: string | null;
+}
+export interface AssetLink {
+  id: EntityId;
+  direction: 'apoyo' | 'informacion';
+  asset: AssetRef;
+  code: string;
+  name: string;
+  category: AssetCategory;
+}
+export interface AssetDetail { asset: AssetRecord; links: AssetLink[] }
+export interface AssetMovement {
+  id: EntityId;
+  asset: AssetRef;
+  code: string;
+  name: string;
+  type: MovementType;
+  date: string;
+  outcome: string;
+  custodian: string | null;
+  detail: string | null;
+  evidence: string | null;
+  vendor: string | null;
+  approvedBy: string | null;
+  controls: Controls | null;
+  assignmentId: EntityId | null;
+  actor: string;
+}
+export interface TrackingGroup {
+  key: string;
+  title: string;
+  detail: string;
+  count: number;
+  from: string;
+  latest: string;
+}
+export interface AssignmentRow {
+  id: EntityId;
+  equipmentId: EntityId;
+  code: string;
+  model: string;
+  type: DeviceType;
+  responsible: string | null;
+  area: string | null;
+  location: string | null;
+  from: string;
+  until: string | null;
+  deliveredBy: string | null;
+  closedBy: string | null;
+}
+
+export const choices = <T extends Record<string, unknown>>(values: T) =>
+  Object.keys(values) as (keyof T & string)[];
+function keyOf<T extends Record<string, unknown>>(value: unknown, choices: T): keyof T & string {
+  return typeof value === 'string' && Object.hasOwn(choices, value) ? (value as keyof T & string) : invalid();
+}
+function optionalKey<T extends Record<string, unknown>>(value: unknown, choices: T): (keyof T & string) | null {
+  return value === null ? null : keyOf(value, choices);
+}
+function assetKind(value: unknown): AssetKind {
+  return value === 'equipo' || value === 'catalogo' ? value : invalid();
+}
+function deviceType(value: unknown): DeviceType {
+  return value === 'LAPTOP' || value === 'PC' || value === 'TELEFONO' || value === 'OTRO' ? value : invalid();
+}
+const nullableId = (value: unknown) => value === null ? null : entityId(value);
+
+export function parseAsset(value: unknown): AssetRecord {
+  const row = object(value);
+  return {
+    kind: assetKind(row.kind), id: entityId(row.id), code: text(row.code), name: text(row.name),
+    category: keyOf(row.category, assetCategories), type: row.type === null ? null : deviceType(row.type),
+    brand: nullableText(row.brand), serial: nullableText(row.serial), status: text(row.status),
+    assignmentId: nullableId(row.assignmentId), custodian: nullableText(row.custodian),
+    department: nullableText(row.department), location: nullableText(row.location), owner: nullableText(row.owner),
+    purchaseDate: nullableText(row.purchaseDate), classification: optionalKey(row.classification, assetClasses),
+    confidentiality: optionalKey(row.confidentiality, impacts), integrity: optionalKey(row.integrity, impacts),
+    availability: optionalKey(row.availability, impacts), notes: nullableText(row.notes), version: text(row.version),
+    lastVerified: nullableText(row.lastVerified),
+  };
+}
+export function parseAssetDetail(value: unknown): AssetDetail {
+  const row = object(value);
+  if (!Array.isArray(row.links)) return invalid();
+  return {
+    asset: parseAsset(row.asset),
+    links: row.links.map((value): AssetLink => {
+      const link = object(value);
+      if (link.direction !== 'apoyo' && link.direction !== 'informacion') return invalid();
+      return {
+        id: entityId(link.id), direction: link.direction,
+        asset: { kind: assetKind(link.kind), id: entityId(link.assetId) },
+        code: text(link.code), name: text(link.name), category: keyOf(link.category, assetCategories),
+      };
+    }),
+  };
+}
+function parseMovement(value: unknown): AssetMovement {
+  const row = object(value);
+  const raw = row.controls === null ? null : object(row.controls);
+  const controls = raw
+    ? (Object.fromEntries(choices(controlLabels).map((key) => [key, keyOf(raw[key], controlStates)])) as Controls)
+    : null;
+  return {
+    id: entityId(row.id), asset: { kind: assetKind(row.kind), id: entityId(row.assetId) },
+    code: text(row.code), name: text(row.name), type: keyOf(row.type, movementTypes), date: text(row.date),
+    outcome: text(row.outcome), custodian: nullableText(row.custodian), detail: nullableText(row.detail),
+    evidence: nullableText(row.evidence), vendor: nullableText(row.vendor), approvedBy: nullableText(row.approvedBy),
+    controls, assignmentId: nullableId(row.assignmentId), actor: text(row.actor),
+  };
+}
+function parseGroup(value: unknown): TrackingGroup {
+  const row = object(value);
+  return { key: text(row.key), title: text(row.title), detail: text(row.detail), count: integer(row.count), from: text(row.from), latest: text(row.latest) };
+}
+function parseAssignment(value: unknown): AssignmentRow {
+  const row = object(value);
+  return {
+    id: entityId(row.id), equipmentId: entityId(row.equipmentId), code: text(row.code), model: text(row.model),
+    type: deviceType(row.type), responsible: nullableText(row.responsible), area: nullableText(row.area),
+    location: nullableText(row.location), from: text(row.from), until: nullableText(row.until),
+    deliveredBy: nullableText(row.deliveredBy), closedBy: nullableText(row.closedBy),
+  };
+}
+export const parseAssets = (value: unknown) => parsePage(value, parseAsset);
+export const parseMovements = (value: unknown) => parsePage(value, parseMovement);
+export const parseTrackingGroups = (value: unknown) => parsePage(value, parseGroup);
+export const parseAssignments = (value: unknown) => parsePage(value, parseAssignment);
+export function outcomeLabel(type: MovementType, outcome: string): string {
+  const options: Readonly<Record<string, string>> = outcomes[type];
+  return options[outcome] ?? outcome;
+}
+export const assetPath = (ref: AssetRef) => '/assets/' + ref.kind + '/' + ref.id;
+export const assetHref = (ref: AssetRef) => '#activos?' + new URLSearchParams({ kind: ref.kind, id: ref.id });
+export function assetStatus(status: string) {
+  const labels: Record<string, string> = {
+    ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',
+    DANADO: 'Dañado', EXTRAVIADO: 'Extraviado', BAJA: 'Baja',
+  };
+  return labels[status] ?? status;
+}
+export function calendarDate(value: string | null) {
+  if (value === null) return '—';
+  const [year, month, day] = value.split('-');
+  return day + '/' + month + '/' + year;
+}

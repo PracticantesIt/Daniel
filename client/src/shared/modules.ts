@@ -8,6 +8,8 @@ import {
   Settings,
   BookOpen,
   ShieldCheck,
+  Layers,
+  ArrowLeftRight,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { DeviceType } from './types';
@@ -19,6 +21,8 @@ export type ModuleKey =
   | 'pcs'
   | 'telefonos'
   | 'otros'
+  | 'activos'
+  | 'reasignaciones'
   | 'historico'
   | 'configuraciones'
   | 'conocimiento';
@@ -35,6 +39,8 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'pcs', label: 'PCs', icon: Monitor, group: 'Equipos', ready: true },
   { key: 'telefonos', label: 'Teléfonos', icon: Smartphone, group: 'Equipos', ready: true },
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: true },
+  { key: 'activos', label: 'Ciclo de activos', icon: Layers, group: 'Gestión', ready: true },
+  { key: 'reasignaciones', label: 'Reasignaciones', icon: ArrowLeftRight, group: 'Gestión', ready: true },
   { key: 'historico', label: 'Histórico', icon: History, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
   { key: 'conocimiento', label: 'Base de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },

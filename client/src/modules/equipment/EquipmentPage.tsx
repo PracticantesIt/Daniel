@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive, Printer } from 'lucide-react';
+import { Download, Eye, History, Plus, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { api } from '../../shared/api';
 import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
@@ -20,6 +20,7 @@ import { LabelSettingsDialog } from './LabelSettingsDialog';
 import { equipmentLabel } from '../../shared/equipmentLabel';
 import { readZebraSettings, sendZebraLabel } from '../../shared/zebraPrint';
 import { errorMessage } from '../../shared/types';
+import { assetHref } from '../assets/assetModel';
 
 const searchPrompts: Record<DeviceType, string> = {
   LAPTOP: 'Id, serie, modelo o usuario',
@@ -437,6 +438,10 @@ export function EquipmentPage({
               </section>
             )}
             <div className="detail-actions">
+              <a className="secondary-button" href={assetHref({ kind: 'equipo', id: view.id })}>
+                <Layers size={16} />
+                Ciclo del activo
+              </a>
               <a className="secondary-button" href={'#historico?equipo=' + view.id}>
                 <History size={16} />
                 Ver histórico

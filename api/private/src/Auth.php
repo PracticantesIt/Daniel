@@ -107,11 +107,6 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             }
             if (!$repo instanceof CustodyRepository) { throw new \RuntimeException('CUSTODY_REPOSITORY'); }
             [$status,$payload] = handleCustody($method,$path,$request['query'] ?? [],$body,$repo,new UserId((string)$user['id']),$requestId);
-            if ($payload instanceof DocumentDownload) {
-                $headers['Content-Type'] = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-                $headers['Content-Disposition'] = 'attachment; filename="'.$payload->filename.'"';
-                $headers['Content-Length'] = (string)strlen($payload->bytes);
-            }
         } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
@@ -133,7 +128,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 if (!$repo instanceof CatalogManager) { throw new \RuntimeException('CATALOG_MANAGER'); }
                 [$status,$payload]=handleCatalogManagement($method,$path,$body,$repo,new UserId((string)$user['id']),$requestId);
             } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
-        } elseif ($path === '/dashboard' || $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/history' || str_starts_with($path, '/history/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/')) {
+        } elseif ($path === '/dashboard' || $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/history' || str_starts_with($path, '/history/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/')
+            || $path === '/assets' || str_starts_with($path, '/assets/') || $path === '/tracking' || str_starts_with($path, '/tracking/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
             $editor = array_intersect(['ADMIN','TECNICO'], $user['roles']) !== [];
@@ -143,7 +139,13 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 limit($repo, $config, 'inventory-write', (string)$user['id'], 120);
             }
             $actor = new UserId((string)$user['id']);
-            if ($path === '/history' || str_starts_with($path, '/history/')) {
+            if ($path === '/assets' || str_starts_with($path, '/assets/')) {
+                if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
+                [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
+            } elseif ($path === '/tracking' || str_starts_with($path, '/tracking/')) {
+                if (!$repo instanceof EquipmentTrackingRepository) { throw new \RuntimeException('TRACKING_REPOSITORY'); }
+                [$status, $payload] = handleEquipmentTracking($method, $path, $request['query'] ?? [], $repo);
+            } elseif ($path === '/history' || str_starts_with($path, '/history/')) {
                 if (!$repo instanceof HistoryRepository) { throw new \RuntimeException('HISTORY_REPOSITORY'); }
                 [$status, $payload] = handleHistory($method, $path, $request['query'] ?? [], $repo, in_array('ADMIN',$user['roles'],true));
             } elseif ($path === '/knowledge' || str_starts_with($path, '/knowledge/')) {
@@ -195,6 +197,11 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         if ($logger !== null) { $logger(['requestId' => $requestId, 'code' => (string) $error->getCode(), 'type' => get_class($error)]); }
         $status = 503;
         $payload = ['message' => 'El servicio no está disponible temporalmente. Intenta nuevamente.', 'requestId' => $requestId];
+    }
+    if ($payload instanceof DocumentDownload) {
+        $headers['Content-Type'] = $payload->contentType;
+        $headers['Content-Disposition'] = 'attachment; filename="'.$payload->filename.'"';
+        $headers['Content-Length'] = (string)strlen($payload->bytes);
     }
     return ['status' => $status, 'headers' => $headers, 'body' => $payload];
 }

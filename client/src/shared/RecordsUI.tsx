@@ -4,13 +4,19 @@ import { ChevronLeft, ChevronRight, Database, X } from 'lucide-react';
 import { api, ApiError } from './api';
 import { errorMessage } from './types';
 
-export function useResource<T>(endpoint: string, parse: (value: unknown) => T, onExpired: () => void) {
+export function useResource<T>(endpoint: string | null, parse: (value: unknown) => T, onExpired: () => void) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
+    if (endpoint === null) {
+      setData(null);
+      setError('');
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     setLoading(true);
     setError('');
@@ -31,7 +37,7 @@ export function useResource<T>(endpoint: string, parse: (value: unknown) => T, o
       });
     return () => controller.abort();
   }, [endpoint, parse, onExpired, revision]);
-  return { data, setData, error, loading, reload };
+  return { data, setData, error, loading: endpoint !== null && loading, reload };
 }
 export function RecordDialog({
   title,

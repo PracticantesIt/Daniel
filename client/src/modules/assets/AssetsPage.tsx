@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, Download, Plus, Search } from 'lucide-react';
+import { ApiError, downloadWorkbook } from '../../shared/api';
+import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
+import { canEdit } from '../../shared/records';
+import { entityId, errorMessage } from '../../shared/types';
+import type { Session } from '../../shared/types';
+import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
+import { AssetProfileForm } from './AssetForms';
+import {
+  assetCategories, assetClasses, assetPath, assetStatus, calendarDate, choices, movementTypes, parseAssets, parseMovements,
+} from './assetModel';
+import type { AssetCategory, AssetRef, MovementType } from './assetModel';
+
+function linkedAsset(): AssetRef | null {
+  const params = new URLSearchParams(window.location.hash.split('?')[1]);
+  const kind = params.get('kind');
+  if (kind !== 'equipo' && kind !== 'catalogo') return null;
+  try { return { kind, id: entityId(params.get('id')) }; }
+  catch { return null; }
+}
+
+export function AssetsPage({ session, onExpired }: { session: Session; onExpired: () => void }) {
+  const [tab, setTab] = useState<'register' | 'movements'>('register');
+  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<'all' | AssetCategory>('all');
+  const [verification, setVerification] = useState('all');
+  const [movement, setMovement] = useState<'all' | MovementType>('all');
+  const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
+  const [creating, setCreating] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [error, setError] = useState('');
+  const writer = canEdit(session.user.roles);
+  const assets = useResource(tab === 'register'
+    ? '/assets?' + new URLSearchParams({ q: search, category, verification, page: String(page) })
+    : null, parseAssets, onExpired);
+  const movements = useResource(tab === 'movements'
+    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, page: String(page) })
+    : null, parseMovements, onExpired);
+  const result = tab === 'register' ? assets : movements;
+  useEffect(() => {
+    function changed() { setTarget(linkedAsset()); }
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
+  }, []);
+  function closeTarget() {
+    if (linkedAsset()) window.history.replaceState(window.history.state, '', '#activos');
+    setTarget(null);
+  }
+  function reload() { assets.reload(); movements.reload(); }
+  async function exportReport() {
+    setError('');
+    setExporting(true);
+    try { await downloadWorkbook('/assets/report'); }
+    catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setError(errorMessage(failure));
+    } finally { setExporting(false); }
+  }
+  return (
+    <section className="module-page registry-page">
+      <header className="module-heading">
+        <div>
+          <p className="eyebrow">INVENTARIO Y EVIDENCIAS</p>
+          <h1>Ciclo de activos</h1>
+          <p>Consulta el registro, clasifica la información y documenta los movimientos de cada activo.</p>
+        </div>
+        {writer && (
+          <div className="registry-actions">
+            <button className="secondary-button" onClick={exportReport} disabled={exporting || !!result.error}>
+              <Download size={17} /> {exporting ? 'Generando…' : 'Exportar Excel'}
+            </button>
+            <button className="primary-button" onClick={() => setCreating(true)} disabled={!!result.error}>
+              <Plus size={18} /> Agregar activo
+            </button>
+          </div>
+        )}
+      </header>
+      {error && <div className="message error" role="alert">{error}</div>}
+      <div className="registry-tabs" aria-label="Ciclo de activos">
+        <button aria-pressed={tab === 'register'} onClick={() => { setTab('register'); setPage(1); }}>Registro</button>
+        <button aria-pressed={tab === 'movements'} onClick={() => { setTab('movements'); setPage(1); }}>Movimientos</button>
+      </div>
+      <section className="data-panel" aria-busy={result.loading}>
+        <form className="list-toolbar" onSubmit={(event) => {
+          event.preventDefault(); setPage(1); setSearch(query.trim());
+        }}>
+          <label className="registry-search">
+            <Search size={17} aria-hidden="true" />
+            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Código, nombre o custodio"
+              value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          <button className="secondary-button">Buscar</button>
+          {tab === 'register' ? (
+            <>
+              <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
+                setCategory(event.target.value as typeof category); setPage(1);
+              }}>
+                <option value="all">Todas las categorías</option>
+                {choices(assetCategories).map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
+              </select>
+              <select className="form-input" aria-label="Filtro de verificación" value={verification} onChange={(event) => {
+                setVerification(event.target.value); setPage(1);
+              }}>
+                <option value="all">Cualquier verificación</option>
+                <option value="due">Verificación pendiente</option>
+              </select>
+            </>
+          ) : (
+            <select className="form-input" aria-label="Tipo de movimiento" value={movement} onChange={(event) => {
+              setMovement(event.target.value as typeof movement); setPage(1);
+            }}>
+              <option value="all">Todos los movimientos</option>
+              {choices(movementTypes).map((key) => <option key={key} value={key}>{movementTypes[key]}</option>)}
+            </select>
+          )}
+        </form>
+        {result.error && <div className="message error" role="alert">{result.error}<button className="text-button" onClick={result.reload}>Reintentar</button></div>}
+        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por el código del activo." />}
+        {tab === 'register' && !assets.loading && !!assets.data?.items.length && (
+          <div className="table-scroll">
+            <table className="records-table registry-table">
+              <thead><tr>
+                <th scope="col">Activo</th><th scope="col">Categoría</th><th scope="col">Custodio</th>
+                <th scope="col">Propietario</th><th scope="col">Clasificación</th>
+                <th scope="col">Verificación</th><th scope="col">Estado</th>
+              </tr></thead>
+              <tbody>
+                {assets.data.items.map((asset) => (
+                  <tr key={assetPath(asset)}>
+                    <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
+                      <span><strong>{asset.name}</strong><small>{asset.code}</small></span><ArrowUpRight size={16} />
+                    </button></td>
+                    <td>{assetCategories[asset.category]}</td><td>{asset.custodian ?? '—'}</td>
+                    <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
+                    <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {tab === 'movements' && !movements.loading && !!movements.data?.items.length && (
+          <MovementList items={movements.data.items} onOpen={setTarget} />
+        )}
+        {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
+      </section>
+      {target && <AssetDetailDialog key={assetPath(target)} target={target} session={session} onExpired={onExpired}
+        onChanged={reload} onClose={closeTarget} onOpen={setTarget} />}
+      {creating && <AssetProfileForm asset={null} session={session} onExpired={onExpired} onClose={() => setCreating(false)}
+        onSaved={(asset) => { setCreating(false); setTarget(asset); reload(); }} />}
+    </section>
+  );
+}

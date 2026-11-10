@@ -59,10 +59,27 @@ export async function currentSession() {
   return parseSession(await api('/auth/me'));
 }
 
-export async function downloadDocx(
+const downloadFormats = {
+  docx: {
+    contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    maximumBytes: 2097152,
+    filename: 'resguardo.docx',
+    pattern: /filename="([a-zA-Z0-9_.-]+\.docx)"/,
+  },
+  xlsx: {
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    maximumBytes: 25165824,
+    filename: 'inventario-activos.xlsx',
+    pattern: /filename="([a-zA-Z0-9_.-]+\.xlsx)"/,
+  },
+} as const;
+
+async function download(
   endpoint: string,
+  format: keyof typeof downloadFormats,
   { method = 'GET', body, csrf }: Options = {},
 ): Promise<void> {
+  const { contentType, maximumBytes, filename, pattern } = downloadFormats[format];
   let response: Response;
   try {
     response = await fetch(base + 'api' + endpoint, {
@@ -76,7 +93,7 @@ export async function downloadDocx(
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new Error('No pudimos descargar el resguardo. Intenta nuevamente.');
+    throw new Error('No pudimos descargar el archivo. Intenta nuevamente.');
   }
   if (!response.ok) {
     let payload: unknown;
@@ -91,27 +108,23 @@ export async function downloadDocx(
       'message' in payload &&
       typeof payload.message === 'string'
         ? payload.message
-        : 'No se pudo generar el resguardo.';
+        : 'No se pudo generar el archivo.';
     throw new ApiError(message, response.status);
   }
-  if (
-    !response.headers
-      .get('content-type')
-      ?.startsWith('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-  )
-    throw new Error('El servidor no devolvió un documento Word válido.');
+  if (!response.headers.get('content-type')?.startsWith(contentType))
+    throw new Error('El servidor no devolvió un archivo ' + format.toUpperCase() + ' válido.');
   const blob = await response.blob();
-  if (blob.size === 0 || blob.size > 2097152)
+  if (blob.size === 0 || blob.size > maximumBytes)
     throw new Error('El documento recibido no tiene el tamaño esperado.');
-  const filename =
-    response.headers.get('content-disposition')?.match(/filename="([a-zA-Z0-9_.-]+\.docx)"/)?.[1] ??
-    'resguardo.docx';
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = filename;
+  anchor.download = response.headers.get('content-disposition')?.match(pattern)?.[1] ?? filename;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
+
+export const downloadDocx = (endpoint: string, options?: Options) => download(endpoint, 'docx', options);
+export const downloadWorkbook = (endpoint: string) => download(endpoint, 'xlsx');

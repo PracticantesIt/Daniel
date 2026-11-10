@@ -130,6 +130,22 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
+  activos: {
+    title: 'Documenta el ciclo de un activo',
+    steps: [
+      { title: 'Abre un activo', description: 'Busca equipos existentes o agrega información, software y otros activos en el registro.' },
+      { title: 'Completa su clasificación', description: 'Registra propietario, clasificación e impacto. Desde un activo de información puedes vincular sus activos de apoyo.' },
+      { title: 'Registra el movimiento', description: 'Anota la fecha, el resultado y la referencia de evidencia. Usa Exportar Excel para obtener el registro y los movimientos de auditoría.' },
+    ],
+  },
+  reasignaciones: {
+    title: 'Sigue los cambios de custodio',
+    steps: [
+      { title: 'Revisa las fechas', description: 'Abre un equipo en Reasignaciones para ver quién lo recibió y cuándo se cerró cada asignación.' },
+      { title: 'Consulta los equipos a cargo', description: 'Por responsable reúne las asignaciones vigentes de cada persona para facilitar la devolución.' },
+      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. Líneas reutilizadas muestra cada equipo que recibió una misma línea.' },
+    ],
+  },
   admins: {
     title: 'Gestiona el acceso administrativo',
     steps: [

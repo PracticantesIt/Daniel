@@ -1,6 +1,6 @@
 # Interfaz del inventario
 
-El espacio de trabajo utiliza el logo original y una paleta azul y blanca, con textos legibles, navegación visible, estados de selección, formularios y diálogos consistentes. Inicio conserva los indicadores reales de la API y añade accesos directos y un recorrido breve adaptado a los permisos de la cuenta.
+El espacio de trabajo utiliza el logo original, superficies blancas y acentos en azul GRAMMER. Inicio muestra los totales de la API, accesos directos a los equipos y un panel de gestión adaptado a los permisos de la cuenta.
 
 **Cómo usar esta sección** abre una guía opcional de tres pasos para cada módulo. Se puede avanzar, retroceder y cerrar; cambiar de sección reinicia la guía. Las instrucciones son locales y no realizan acciones sobre los registros.
 
@@ -10,7 +10,7 @@ Las páginas mantienen su carga independiente. Al enfocar o acercar el puntero a
 
 Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. En móvil se redistribuyen los controles y los paneles de catálogos; los textos de las acciones se conservan. La opción de saltar al contenido mantiene la sección activa.
 
-El cambio no requiere SQL y conserva las APIs, permisos, datos y formatos de resguardo existentes. Las pruebas cubren las instrucciones, permisos de inicio, almacenamiento de preferencias, precarga, selección de tablas, formularios, generación de documentos y CRUD existentes.
+El panel carga los indicadores y accesos con la sesión existente. La activación de Ciclo de activos se describe en [su guía](ciclo_activos.md).
 
 Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran modelo, serie y especificaciones; Teléfonos utiliza modelo, número e IMEI; Otros muestra modelo y descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
 

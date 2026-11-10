@@ -1,0 +1,238 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { ClipboardPlus, Link2, Pencil } from 'lucide-react';
+import { api, ApiError } from '../../shared/api';
+import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { canEdit, typeLabels } from '../../shared/records';
+import { errorMessage } from '../../shared/types';
+import type { Session } from '../../shared/types';
+import { AssetMovementForm, AssetProfileForm } from './AssetForms';
+import {
+  assetCategories, assetClasses, assetPath, assetStatus, calendarDate, choices,
+  controlLabels, controlStates, impacts, movementTypes, outcomeLabel, parseAssetDetail,
+  parseAssets, parseMovements,
+} from './assetModel';
+import type { AssetLink, AssetMovement, AssetRecord, AssetRef } from './assetModel';
+import { AssignmentHistory } from './TrackingPage';
+
+export function MovementList({ items, onOpen }: {
+  items: AssetMovement[];
+  onOpen?: (ref: AssetRef) => void;
+}) {
+  return (
+    <ul className="registry-events">
+      {items.map((item) => (
+        <li key={item.id}>
+          <div className="registry-event-heading">
+            <strong>{movementTypes[item.type]}</strong>
+            <span>{calendarDate(item.date)}</span>
+          </div>
+          {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{item.code} · {item.name}</button>}
+          <p>{outcomeLabel(item.type, item.outcome)} · {item.actor}{item.custodian && ' · ' + item.custodian}</p>
+          {item.detail && <p className="registry-note">{item.detail}</p>}
+          {item.evidence && <p><strong>Evidencia</strong> {item.evidence}</p>}
+          {item.vendor && <p><strong>Proveedor</strong> {item.vendor}</p>}
+          {item.approvedBy && <p><strong>Autorizó</strong> {item.approvedBy}</p>}
+          {item.controls && (
+            <dl className="registry-facts">
+              {choices(controlLabels).map((key) => (
+                <div key={key}><dt>{controlLabels[key]}</dt><dd>{controlStates[item.controls![key]]}</dd></div>
+              ))}
+            </dl>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AssetDetailDialog({ target, session, onExpired, onClose, onChanged, onOpen }: {
+  target: AssetRef;
+  session: Session;
+  onExpired: () => void;
+  onClose: () => void;
+  onChanged: () => void;
+  onOpen: (ref: AssetRef) => void;
+}) {
+  const endpoint = assetPath(target);
+  const [section, setSection] = useState<'profile' | 'movements' | 'assignments'>('profile');
+  const [editor, setEditor] = useState<'profile' | 'movement' | 'link' | null>(null);
+  const [remove, setRemove] = useState<AssetLink | null>(null);
+  const [page, setPage] = useState(1);
+  const detail = useResource(endpoint, parseAssetDetail, onExpired);
+  const movements = useResource(
+    section === 'movements' ? endpoint + '/movements?page=' + page : null, parseMovements, onExpired,
+  );
+  const writer = canEdit(session.user.roles);
+  const asset = detail.data?.asset;
+  function saved() {
+    setEditor(null);
+    detail.reload();
+    movements.reload();
+    onChanged();
+  }
+  return (
+    <>
+      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && asset.code + ' · ' + assetCategories[asset.category]} onClose={onClose} wide>
+        {detail.error && <div className="message error" role="alert">{detail.error}</div>}
+        {!asset && !detail.error && <EmptyState loading={detail.loading} />}
+        {asset && (
+          <>
+            <div className="registry-detail-tools">
+              <div className="registry-tabs" aria-label="Detalle del activo">
+                <button aria-pressed={section === 'profile'} onClick={() => setSection('profile')}>Datos</button>
+                <button aria-pressed={section === 'movements'} onClick={() => setSection('movements')}>Movimientos</button>
+                {asset.kind === 'equipo' && (
+                  <button aria-pressed={section === 'assignments'} onClick={() => setSection('assignments')}>Asignaciones</button>
+                )}
+              </div>
+              {writer && (
+                <div className="registry-actions">
+                  <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
+                  <button className="primary-button" onClick={() => setEditor('movement')}><ClipboardPlus size={17} /> Registrar movimiento</button>
+                </div>
+              )}
+            </div>
+            {section === 'profile' && (
+              <>
+                <AssetFacts asset={asset} />
+                <section className="registry-links">
+                  <div className="registry-section-heading">
+                    <h3>{asset.category === 'INFORMACION' ? 'Activos de apoyo' : 'Información que soporta'}</h3>
+                    {writer && asset.category === 'INFORMACION' && (
+                      <button className="secondary-button" onClick={() => setEditor('link')}><Link2 size={16} /> Vincular apoyo</button>
+                    )}
+                  </div>
+                  {(detail.data?.links ?? []).length === 0 && <p>Sin activos vinculados.</p>}
+                  <ul>
+                    {detail.data?.links.map((link) => (
+                      <li key={link.id}>
+                        <button className="text-button" onClick={() => onOpen(link.asset)}>{link.code} · {link.name}</button>
+                        <span>{assetCategories[link.category]}</span>
+                        {writer && link.direction === 'apoyo' && (
+                          <button className="text-button" onClick={() => setRemove(link)}>Retirar vínculo</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </>
+            )}
+            {section === 'movements' && (
+              <>
+                {movements.error && <div className="message error" role="alert">{movements.error}</div>}
+                {movements.data?.items.length ? <MovementList items={movements.data.items} /> :
+                  !movements.error && <EmptyState loading={movements.loading} hint="Los movimientos registrados aparecerán aquí." />}
+                {movements.data && <PageFooter {...movements.data} loading={movements.loading} onPage={setPage} />}
+              </>
+            )}
+            {section === 'assignments' && (
+              <AssignmentHistory mode="reassignments" groupKey={asset.id} onExpired={onExpired} />
+            )}
+          </>
+        )}
+      </RecordDialog>
+      {asset && editor === 'profile' && (
+        <AssetProfileForm asset={asset} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
+      )}
+      {asset && editor === 'movement' && (
+        <AssetMovementForm asset={asset} session={session} onExpired={onExpired} onClose={() => setEditor(null)}
+          onSaved={() => { setPage(1); setSection('movements'); saved(); }} />
+      )}
+      {editor === 'link' && (
+        <LinkAssetForm target={target} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
+      )}
+      {remove && (
+        <Confirmation title="Retirar vínculo" description={'Se retirará la relación con ' + remove.name + '.'} action="Retirar vínculo"
+          onClose={() => setRemove(null)} onExpired={onExpired}
+          onConfirm={async () => {
+            await api(endpoint + '/links/' + remove.id + '/remove', { method: 'POST', body: {}, csrf: session.csrfToken });
+            detail.reload();
+          }} />
+      )}
+    </>
+  );
+}
+
+function AssetFacts({ asset }: { asset: AssetRecord }) {
+  const facts = [
+    ['ID', asset.id], ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
+    ['Marca', asset.brand], ...(asset.type === 'TELEFONO' ? [] : [['Serie', asset.serial]]),
+    ['Custodio', asset.custodian], ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
+    ['Fecha de compra', calendarDate(asset.purchaseDate)], ['Estado', assetStatus(asset.status)],
+    ['Clasificación', asset.classification && assetClasses[asset.classification]],
+    ['Confidencialidad', asset.confidentiality && impacts[asset.confidentiality]],
+    ['Integridad', asset.integrity && impacts[asset.integrity]],
+    ['Disponibilidad', asset.availability && impacts[asset.availability]], ['Última verificación', calendarDate(asset.lastVerified)],
+  ];
+  return (
+    <>
+      <dl className="registry-facts">
+        {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
+      </dl>
+      {asset.notes && <p className="registry-note">{asset.notes}</p>}
+    </>
+  );
+}
+
+function LinkAssetForm({ target, session, onExpired, onClose, onSaved }: {
+  target: AssetRef;
+  session: Session;
+  onExpired: () => void;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [selection, setSelection] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const result = useResource(search ? '/assets?' + new URLSearchParams({ q: search }) : null, parseAssets, onExpired);
+  const options = result.data?.items.filter((asset) => asset.category !== 'INFORMACION') ?? [];
+  async function link(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const item = options.find((asset) => assetPath(asset) === selection);
+    if (!item || busy || result.loading) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(assetPath(target) + '/links', {
+        method: 'POST', csrf: session.csrfToken, body: { kind: item.kind, id: item.id },
+      });
+      onSaved();
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  }
+  return (
+    <RecordDialog title="Vincular un activo de apoyo" onClose={onClose} busy={busy}>
+      <form className="registry-search-form" onSubmit={(event) => {
+        event.preventDefault(); setSelection(''); setSearch(query.trim());
+      }}>
+        <div className="field">
+          <label htmlFor="asset-link-search">Código, nombre o serie</label>
+          <input id="asset-link-search" className="form-input" value={query}
+            onChange={(event) => setQuery(event.target.value)} required maxLength={100} />
+        </div>
+        <button className="secondary-button" disabled={busy}>Buscar</button>
+      </form>
+      {(error || result.error) && <div className="message error" role="alert">{error || result.error}</div>}
+      <form className="admin-form" onSubmit={link}>
+        <div className="field">
+          <label htmlFor="asset-link-target">Activo de apoyo</label>
+          <select id="asset-link-target" className="form-input" value={selection} onChange={(event) => setSelection(event.target.value)}
+            disabled={busy || result.loading || !options.length} required>
+            <option value="">{result.loading ? 'Buscando…' : options.length ? 'Selecciona un activo' : 'Busca un activo de apoyo'}</option>
+            {options.map((asset) => <option key={assetPath(asset)} value={assetPath(asset)}>{asset.code} · {asset.name}</option>)}
+          </select>
+        </div>
+        {search && result.data && !options.length && <p>No se encontraron activos de apoyo. Busca por su código exacto.</p>}
+        <div className="dialog-actions">
+          <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Cancelar</button>
+          <button className="primary-button" disabled={busy || result.loading || !selection}>Vincular</button>
+        </div>
+      </form>
+    </RecordDialog>
+  );
+}

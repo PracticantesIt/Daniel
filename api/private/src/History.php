@@ -27,7 +27,7 @@ trait ReadsHistory
 {
     private function historyVisibility(bool $admin): string
     {
-        return $admin?'1=1':"a.entidad IN ('equipos','asignaciones','modelos','marcas','areas','ubicaciones','articulos_conocimiento','categorias_conocimiento','bitacora_legacy','precios_modelo','resguardos')";
+        return $admin?'1=1':"a.entidad IN ('equipos','asignaciones','modelos','marcas','areas','ubicaciones','articulos_conocimiento','categorias_conocimiento','bitacora_legacy','precios_modelo','resguardos','activos_control','activos_apoyos','activos_movimientos')";
     }
     private function historySelect(): string
     {
@@ -55,7 +55,7 @@ trait ReadsHistory
         }
         if ($from!=='' && $to!=='' && $from>$to) { throw new HttpFailure(400,'La fecha inicial debe ser anterior a la final.'); }
         $where=' WHERE '.$this->historyVisibility($admin); $values=[];
-        $entities=['equipos'=>['equipos','asignaciones'],'catalogos'=>['modelos','marcas','areas','ubicaciones'],'conocimiento'=>['articulos_conocimiento','categorias_conocimiento'],'usuarios'=>['usuarios'],'legacy'=>['bitacora_legacy']];
+        $entities=['equipos'=>['equipos','asignaciones'],'activos'=>['activos_control','activos_apoyos','activos_movimientos'],'catalogos'=>['modelos','marcas','areas','ubicaciones'],'conocimiento'=>['articulos_conocimiento','categorias_conocimiento'],'usuarios'=>['usuarios'],'legacy'=>['bitacora_legacy']];
         if ($entity!=='all') {
             if (!isset($entities[$entity]) || $entity==='usuarios' && !$admin) { throw new HttpFailure(400,'Filtro no disponible.'); }
             $where.=' AND a.entidad IN ('.implode(',',array_fill(0,count($entities[$entity]),'?')).')'; array_push($values,...$entities[$entity]);

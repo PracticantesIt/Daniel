@@ -3,6 +3,7 @@ import { App } from './App';
 import './styles.css';
 import './workspace.css';
 import './experience.css';
+import './control-panel.css';
 import './clippy.css';
 import './catalog-choice.css';
 import './snake-game.css';

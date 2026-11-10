@@ -245,6 +245,7 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
             >
               <option value="all">Todos</option>
               <option value="equipos">Equipos</option>
+              <option value="activos">Ciclo de activos</option>
               <option value="catalogos">Catálogos</option>
               <option value="conocimiento">Conocimiento</option>
               <option value="legacy">Programa anterior</option>

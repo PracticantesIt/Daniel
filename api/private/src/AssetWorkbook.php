@@ -1,0 +1,159 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+
+const ASSET_WORKBOOK_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function workbookText(?string $value): string
+{
+    return htmlspecialchars($value ?? '', ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
+}
+
+function assetWorksheet(array $columns, iterable $rows): string
+{
+    $lastColumn = chr(64 + count($columns));
+    $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+        . '<sheetFormatPr defaultRowHeight="16"/><cols>';
+    foreach ($columns as $index => $column) {
+        $width = match ($column) {
+            'Activo', 'Modelo', 'Detalle', 'Evidencia', 'Evidencia de recepción' => 34,
+            'Custodio', 'Propietario', 'Ubicación', 'Área', 'Resultado' => 24,
+            default => 19,
+        };
+        $index++;
+        $xml .= '<col min="' . $index . '" max="' . $index . '" width="' . $width . '" customWidth="1"/>';
+    }
+    $xml .= '</cols><sheetData>';
+    $writeRow = static function (int $number, array $values): string {
+        $row = '<row r="' . $number . '">';
+        foreach ($values as $i => $value) {
+            if ($value === null) { continue; }
+            $ref = chr(65 + $i) . $number;
+            $row .= '<c r="' . $ref . '" t="inlineStr"' . ($number === 1 ? ' s="1"' : '')
+                . '><is><t xml:space="preserve">' . workbookText($value) . '</t></is></c>';
+        }
+        return $row . '</row>';
+    };
+    $number = 1;
+    $xml .= $writeRow($number, $columns);
+    foreach ($rows as $row) { $xml .= $writeRow(++$number, $row); }
+    return $xml . '</sheetData><autoFilter ref="A1:' . $lastColumn . $number . '"/></worksheet>';
+}
+
+function assetWorkbook(array $report): DocumentDownload
+{
+    $assetRows = static function () use ($report): iterable {
+        foreach ($report['assets'] as $asset) {
+            yield [
+                $asset['id'],$asset['code'],$asset['name'],$asset['type'] ?? $asset['category'],$asset['brand'],$asset['serial'],
+                $asset['custodian'],$asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],$asset['status'],
+                $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
+            ];
+        }
+    };
+    $receipts = [];
+    foreach ($report['movements'] as $movement) {
+        if ($movement['type'] === 'RECEPCION' && $movement['assignmentId'] !== null) {
+            $receipts[$movement['assignmentId']] ??= $movement;
+        }
+    }
+    $assignmentRows = static function (bool $current) use ($report, $receipts): iterable {
+        foreach ($report['assignments'] as $assignment) {
+            if ($current && $assignment['until'] !== null) { continue; }
+            $receipt = $receipts[$assignment['id']] ?? null;
+            yield [
+                $assignment['id'],$assignment['equipmentId'],$assignment['code'],$assignment['model'],$assignment['responsible'],
+                $assignment['area'],$assignment['location'],$assignment['from'],$assignment['until'],$assignment['deliveredBy'],
+                $assignment['closedBy'],$receipt['date'] ?? null,$receipt['evidence'] ?? null,
+            ];
+        }
+        if ($current) {
+            foreach ($report['assets'] as $asset) {
+                if ($asset['kind'] === 'catalogo' && $asset['custodian'] !== null && $asset['status'] !== 'BAJA') {
+                    yield [null,$asset['id'],$asset['code'],$asset['name'],$asset['custodian'],$asset['department'],$asset['location']];
+                }
+            }
+        }
+    };
+    $eventRows = static function (string $type) use ($report): iterable {
+        foreach ($report['movements'] as $movement) {
+            if ($movement['type'] === $type) {
+                yield [
+                    $movement['id'],$movement['code'],$movement['name'],$movement['date'],$movement['outcome'],$movement['custodian'],
+                    $movement['actor'],$movement['detail'],$movement['evidence'],$movement['assignmentId'],
+                ];
+            }
+        }
+    };
+    $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción'];
+    $eventColumns = ['ID movimiento','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
+    $sheets = [
+        ['Activos',['ID','Código','Activo','Tipo','Marca','Serie','Custodio','Área','Ubicación','Fecha de compra','Propietario','Estado',
+            'Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación'],$assetRows()],
+        ['Asignaciones',$assignmentColumns,$assignmentRows(true)],
+        ['Transferencias',$assignmentColumns,$assignmentRows(false)],
+        ['Devoluciones',$eventColumns,$eventRows('DEVOLUCION')],
+        ['Disposición',$eventColumns,$eventRows('DISPOSICION')],
+        ['Verificación anual',$eventColumns,$eventRows('VERIFICACION')],
+    ];
+
+    $file = tempnam(sys_get_temp_dir(), 'grammer-activos-');
+    if ($file === false) { throw new \RuntimeException('ASSET_WORKBOOK_TEMP'); }
+    $zip = new \ZipArchive();
+    try {
+        if ($zip->open($file, \ZipArchive::OVERWRITE) !== true) { throw new \RuntimeException('ASSET_WORKBOOK_OPEN'); }
+        $prologue = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+        $package = 'http://schemas.openxmlformats.org/package/2006/';
+        $office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+        $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+        $book = $prologue . '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><bookViews><workbookView/></bookViews><sheets>';
+        $rel = $prologue . '<Relationships xmlns="' . $package . 'relationships">'
+            . '<Relationship Id="styles" Type="' . $office . '/styles" Target="styles.xml"/>';
+        $types = $prologue . '<Types xmlns="' . $package . 'content-types">'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+            . '<Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="' . $mime . 'sheet.main+xml"/>'
+            . '<Override PartName="/xl/styles.xml" ContentType="' . $mime . 'styles+xml"/>';
+        foreach ($sheets as $index => [$name,$columns,$rows]) {
+            $number = $index + 1;
+            $path = 'worksheets/sheet' . $number . '.xml';
+            $book .= '<sheet name="' . workbookText($name) . '" sheetId="' . $number . '" r:id="sheet' . $number . '"/>';
+            $rel .= '<Relationship Id="sheet' . $number . '" Type="' . $office . '/worksheet" Target="' . $path . '"/>';
+            $types .= '<Override PartName="/xl/' . $path . '" ContentType="' . $mime . 'worksheet+xml"/>';
+            if (!$zip->addFromString('xl/' . $path, assetWorksheet($columns, $rows))) {
+                throw new \RuntimeException('ASSET_WORKBOOK_SHEET');
+            }
+        }
+        $styles = $prologue . '<styleSheet xmlns="' . $main . '">'
+            . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
+            . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF123C60"/><bgColor indexed="64"/></patternFill></fill></fills>'
+            . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            . '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+            . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+        $parts = [
+            '[Content_Types].xml'=>$types . '</Types>',
+            '_rels/.rels'=>$prologue . '<Relationships xmlns="' . $package . 'relationships"><Relationship Id="workbook" Type="'
+                . $office . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+            'xl/workbook.xml'=>$book . '</sheets></workbook>',
+            'xl/_rels/workbook.xml.rels'=>$rel . '</Relationships>',
+            'xl/styles.xml'=>$styles,
+        ];
+        foreach ($parts as $path => $xml) {
+            if (!$zip->addFromString($path, $xml)) { throw new \RuntimeException('ASSET_WORKBOOK_PART'); }
+        }
+        if (!$zip->close()) { throw new \RuntimeException('ASSET_WORKBOOK_CLOSE'); }
+        $bytes = file_get_contents($file);
+        if ($bytes === false || $bytes === '') { throw new \RuntimeException('ASSET_WORKBOOK_READ'); }
+        return new DocumentDownload($bytes, 'inventario-activos-' . gmdate('Y-m-d') . '.xlsx', null, ASSET_WORKBOOK_MIME);
+    } finally {
+        unset($zip);
+        unlink($file);
+    }
+}

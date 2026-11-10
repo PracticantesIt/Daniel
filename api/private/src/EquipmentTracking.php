@@ -1,0 +1,141 @@
+<?php
+declare(strict_types=1);
+namespace Inventory;
+if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+
+interface EquipmentTrackingRepository
+{
+    public function equipmentTracking(array $query): array;
+    public function equipmentTrackingDetail(array $query): array;
+}
+
+trait ReadsEquipmentTracking
+{
+    private function registryPage(string $select, array $parameters, string $order, int $page, callable $map): array
+    {
+        $total = (int)$this->query('SELECT COUNT(*) FROM (' . $select . ') coincidencias', $parameters)->fetchColumn();
+        $rows = $this->query($select . $order . ' LIMIT 20 OFFSET ' . (($page - 1) * 20), $parameters)->fetchAll();
+        return ['items'=>array_map($map, $rows), 'total'=>$total, 'page'=>$page, 'pageSize'=>20];
+    }
+
+    private function trackingMode(array $query): string
+    {
+        $mode = queryText($query, 'mode', 20, 'reassignments');
+        if (!in_array($mode, ['reassignments','shared','matches','lines'], true)) {
+            throw new HttpFailure(400, 'Vista de coincidencias inválida.');
+        }
+        return $mode;
+    }
+
+    private function trackingIdentifiers(): string
+    {
+        return "SELECT id AS equipo_id, 'S' AS origen,
+                    REGEXP_REPLACE(UPPER(numero_serie), '[^A-Z0-9]', '') AS valor
+                FROM equipos WHERE numero_serie IS NOT NULL
+                UNION ALL
+                SELECT id, 'C', REGEXP_REPLACE(UPPER(codigo_inventario), '[^A-Z0-9]', '') FROM equipos";
+    }
+
+    public function equipmentTracking(array $query): array
+    {
+        queryFields($query, ['mode','q','page']);
+        $mode = $this->trackingMode($query);
+        $search = queryText($query, 'q');
+        $page = queryPage($query);
+        $select = match ($mode) {
+            'reassignments' => "SELECT i.id AS clave,i.codigo_inventario AS titulo,i.modelo AS detalle,
+                    COUNT(DISTINCT a.responsable_id) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo
+                FROM v_inventario_actual i JOIN asignaciones a ON a.equipo_id=i.id
+                WHERE a.responsable_id IS NOT NULL GROUP BY i.id,i.codigo_inventario,i.modelo
+                HAVING COUNT(DISTINCT a.responsable_id)>1",
+            'shared' => "SELECT r.id AS clave,r.nombre AS titulo,COALESCE(MAX(ar.nombre),'') AS detalle,
+                    COUNT(*) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo
+                FROM asignaciones a JOIN responsables r ON r.id=a.responsable_id JOIN areas ar ON ar.id=a.area_id
+                WHERE a.vigente=1 GROUP BY r.id,r.nombre",
+            'matches' => "SELECT CONCAT(n.origen,':',n.valor) AS clave,n.valor AS titulo,
+                    CASE n.origen WHEN 'S' THEN 'Serie equivalente' ELSE 'Código equivalente' END AS detalle,
+                    COUNT(*) AS cantidad,MIN(e.creado_en) AS desde,MAX(e.actualizado_en) AS ultimo
+                FROM (" . $this->trackingIdentifiers() . ") n JOIN equipos e ON e.id=n.equipo_id
+                WHERE CHAR_LENGTH(n.valor)>=5 GROUP BY n.origen,n.valor HAVING COUNT(*)>1",
+            'lines' => "SELECT l.id AS clave,l.numero_e164 AS titulo,'Historial de línea' AS detalle,
+                    COUNT(DISTINCT el.equipo_id) AS cantidad,MIN(el.iniciada_en) AS desde,MAX(el.iniciada_en) AS ultimo
+                FROM equipo_lineas el JOIN lineas_telefonicas l ON l.id=el.linea_id
+                GROUP BY l.id,l.numero_e164 HAVING COUNT(DISTINCT el.equipo_id)>1",
+        };
+        $wrapped = 'SELECT * FROM (' . $select . ') grupos';
+        $parameters = [];
+        if ($search !== '') {
+            $wrapped .= " WHERE titulo LIKE ? ESCAPE '=' OR detalle LIKE ? ESCAPE '=' OR CAST(clave AS CHAR)=?";
+            $parameters = [searchLike($search), searchLike($search), $search];
+        }
+        return $this->registryPage($wrapped, $parameters, ' ORDER BY ultimo DESC,clave DESC', $page,
+            static fn(array $row): array => [
+                'key'=>(string)$row['clave'], 'title'=>$row['titulo'], 'detail'=>$row['detalle'],
+                'count'=>(int)$row['cantidad'], 'from'=>$row['desde'], 'latest'=>$row['ultimo'],
+            ]);
+    }
+
+    private function assignmentSelect(): string
+    {
+        return "SELECT a.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
+                    r.nombre AS responsable,ar.nombre AS area,u.nombre AS ubicacion,
+                    a.iniciada_en AS desde,a.finalizada_en AS hasta,entrega.nombre_usuario AS entregado_por,
+                    cierre.nombre_usuario AS cerrado_por
+                FROM asignaciones a JOIN v_inventario_actual i ON i.id=a.equipo_id
+                LEFT JOIN responsables r ON r.id=a.responsable_id
+                JOIN areas ar ON ar.id=a.area_id JOIN ubicaciones u ON u.id=a.ubicacion_id
+                JOIN usuarios entrega ON entrega.id=a.entregado_por
+                LEFT JOIN usuarios cierre ON cierre.id=a.cerrado_por";
+    }
+
+    private function trackingRow(array $row): array
+    {
+        return [
+            'id'=>(string)$row['movimiento_id'], 'equipmentId'=>(string)$row['equipo_id'],
+            'code'=>$row['codigo_inventario'], 'model'=>$row['modelo'], 'type'=>$row['tipo'],
+            'responsible'=>$row['responsable'], 'area'=>$row['area'], 'location'=>$row['ubicacion'],
+            'from'=>$row['desde'], 'until'=>$row['hasta'],
+            'deliveredBy'=>$row['entregado_por'], 'closedBy'=>$row['cerrado_por'],
+        ];
+    }
+
+    public function equipmentTrackingDetail(array $query): array
+    {
+        queryFields($query, ['mode','key','page']);
+        $mode = $this->trackingMode($query);
+        $key = queryText($query, 'key', 112);
+        $page = queryPage($query);
+        if ($mode === 'matches') {
+            if (!preg_match('/^([SC]):([A-Z0-9]{5,100})$/D', $key, $match)) {
+                throw new HttpFailure(400, 'Identificador de coincidencia inválido.');
+            }
+            $select = "SELECT i.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
+                        i.responsable,i.area,i.ubicacion,i.creado_en AS desde,NULL AS hasta,
+                        NULL AS entregado_por,NULL AS cerrado_por
+                    FROM (" . $this->trackingIdentifiers() . ") n JOIN v_inventario_actual i ON i.id=n.equipo_id
+                    WHERE n.origen=? AND n.valor=?";
+            $parameters = [$match[1], $match[2]];
+        } elseif ($mode === 'lines') {
+            $select = "SELECT el.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
+                        NULL AS responsable,NULL AS area,NULL AS ubicacion,
+                        el.iniciada_en AS desde,el.finalizada_en AS hasta,
+                        NULL AS entregado_por,NULL AS cerrado_por
+                    FROM equipo_lineas el JOIN v_inventario_actual i ON i.id=el.equipo_id WHERE el.linea_id=?";
+            $parameters = [(new EntityId($key))->value];
+        } else {
+            $select = $this->assignmentSelect() . ($mode === 'shared'
+                ? ' WHERE a.responsable_id=? AND a.vigente=1'
+                : ' WHERE a.equipo_id=?');
+            $parameters = [(new EntityId($key))->value];
+        }
+        return $this->registryPage($select, $parameters, ' ORDER BY desde DESC,movimiento_id DESC', $page,
+            fn(array $row): array => $this->trackingRow($row));
+    }
+}
+
+function handleEquipmentTracking(string $method, string $path, array $query, EquipmentTrackingRepository $repo): array
+{
+    if ($method === 'GET' && $path === '/tracking') { return [200, $repo->equipmentTracking($query)]; }
+    if ($method === 'GET' && $path === '/tracking/detail') { return [200, $repo->equipmentTrackingDetail($query)]; }
+    throw new HttpFailure(404, 'Recurso no encontrado.');
+}

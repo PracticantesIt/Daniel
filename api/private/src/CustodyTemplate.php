@@ -39,7 +39,12 @@ final class CustodyFields
 }
 final class DocumentDownload
 {
-    public function __construct(public readonly string $bytes, public readonly string $filename, public readonly ?string $documentId = null) {}
+    public function __construct(
+        public readonly string $bytes,
+        public readonly string $filename,
+        public readonly ?string $documentId = null,
+        public readonly string $contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ) {}
 }
 final class CustodyTemplate
 {

@@ -6,6 +6,8 @@ require_once __DIR__ . '/Admins.php';
 require_once __DIR__ . '/Catalogs.php';
 require_once __DIR__ . '/Data.php';
 require_once __DIR__ . '/Equipment.php';
+require_once __DIR__ . '/EquipmentTracking.php';
+require_once __DIR__ . '/Assets.php';
 require_once __DIR__ . '/History.php';
 require_once __DIR__ . '/Knowledge.php';
 require_once __DIR__ . '/Custody.php';
@@ -22,12 +24,14 @@ interface AuthRepository
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
 
-final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogManager, EquipmentRepository, HistoryRepository, KnowledgeRepository, CustodyRepository
+final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogManager, EquipmentRepository, EquipmentTrackingRepository, AssetRepository, HistoryRepository, KnowledgeRepository, CustodyRepository
 {
     use ManagesAdmins;
     use ReadsCatalogs;
     use WritesData;
     use ManagesEquipment;
+    use ReadsEquipmentTracking;
+    use ManagesAssets;
     use ReadsHistory;
     use ManagesKnowledge;
     use ManagesCustody;
