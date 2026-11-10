@@ -134,11 +134,11 @@ function drawAccountLabel(
   const margin = dot(10);
   const top = dot(60);
   const qrSize = qrModules * cell;
-  const textX = margin + qrSize + dot(6);
-  const textWidth = width - textX - margin;
+  const textX = margin + qrSize + dot(4);
+  const textWidth = width - textX - dot(8);
   const titleHeight = dot(13);
   const gap = dot(4);
-  for (const size of [14, 12]) {
+  for (const size of [15, 14, 12]) {
     const valueFont = '700 ' + dot(size) + 'px Consolas, monospace';
     const lineHeight = dot(size + 2);
     ctx.font = valueFont;
@@ -149,7 +149,7 @@ function drawAccountLabel(
     drawQr(ctx, qr, margin, top + Math.floor((bodyHeight - qrSize) / 2), cell);
     let y = top + Math.floor((bodyHeight - textHeight) / 2);
     for (const { title, lines } of wrapped) {
-      ctx.font = '700 ' + dot(11) + 'px Arial, sans-serif';
+      ctx.font = '700 ' + dot(12) + 'px Arial, sans-serif';
       ctx.fillText(title, textX, y);
       y += titleHeight;
       ctx.font = valueFont;
