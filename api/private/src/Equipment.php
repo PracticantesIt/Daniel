@@ -277,8 +277,18 @@ trait ManagesEquipment
             }
             $this->query('DELETE FROM equipo_imeis WHERE equipo_id=?',[$id]);
             foreach ($imeis as $imei) { $this->query('INSERT INTO equipo_imeis (imei,equipo_id,ranura) VALUES (?,?,?)',[$imei['value'],$id,$imei['slot']]); }
+            $destination=$input->destination;
+            if ($state==='ALMACEN') {
+                if ($destination!==null) {
+                    $destination=new Destination($destination->areaId,$destination->locationId,null,null);
+                } elseif ($preserve && isset($old['areaId'],$old['locationId'])) {
+                    $destination=new Destination(new EntityId($old['areaId']),new EntityId($old['locationId']),null,null);
+                }
+            }
             $reassigned=false;
-            if ($state==='BAJA' || !$preserve || $input->destination!==null) { $reassigned=$this->updateDestination($id,$state==='BAJA'?null:$input->destination,$actor,$requestId); }
+            if ($state==='BAJA' || $state==='ALMACEN' || !$preserve || $destination!==null) {
+                $reassigned=$this->updateDestination($id,$state==='BAJA'?null:$destination,$actor,$requestId);
+            }
             if ($state==='BAJA' || !$preserve || $input->line!==null) { $this->updateLine($id,$state==='BAJA'?null:$input->line,$actor,$requestId); }
             if ($state==='BAJA' || !$preserve || $input->parentId!==null) { $this->updateParent($id,$state==='BAJA'?null:$input->parentId,$actor,$requestId); }
             if ($state==='BAJA') { $this->closeChildren($id,$actor,$requestId); }

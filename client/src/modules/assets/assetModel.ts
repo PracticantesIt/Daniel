@@ -234,7 +234,7 @@ export const assetHref = (ref: AssetRef) => '#activos?' + new URLSearchParams({ 
 export function assetStatus(status: string) {
   const labels: Record<string, string> = {
     ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',
-    DANADO: 'Dañado', EXTRAVIADO: 'Extraviado', BAJA: 'Baja',
+    ALMACEN: 'Almacén', DANADO: 'Dañado', EXTRAVIADO: 'Extraviado', BAJA: 'Baja',
   };
   return labels[status] ?? status;
 }

@@ -3,13 +3,19 @@ import type { FormEvent } from 'react';
 import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { errorMessage, parseOptionCreated } from '../../shared/types';
-import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
+import type { CatalogModel, CatalogOption, DeviceType, EntityId, Session } from '../../shared/types';
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
 import { parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
 import { responsibleDestination, responsibleLabel } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
+
+const statusChoices = [
+  { code: 'OPERATIVO', label: 'Asignar' },
+  { code: 'ALMACEN', label: 'Almacén' },
+  { code: 'MANTENIMIENTO', label: 'Mantenimiento' },
+];
 
 interface Props {
   record: EquipmentRecord | null;
@@ -41,8 +47,8 @@ export function EquipmentEditor({
   const [serial, setSerial] = useState(record?.serial ?? '');
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
-  const [stateId] = useState<string>(
-    record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? '',
+  const [stateId, setStateId] = useState<EntityId | null>(
+    record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? null,
   );
   const [hostname] = useState(record?.hostname ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
@@ -65,8 +71,17 @@ export function EquipmentEditor({
   const locked = busy || creatingOption !== null;
   const computer = type === 'LAPTOP' || type === 'PC';
   const identifier = type === 'TELEFONO' ? 'IMEI' : computer ? 'número de serie' : 'código de inventario';
-  const retired = options.states.find((state) => state.id === stateId)?.code === 'BAJA';
-  const assign = !retired && [areaText, locationText, responsibleName].some((value) => value.trim() !== '');
+  const statusOptions = statusChoices.flatMap(({ code, label }) => {
+    const state = options.states.find((state) => state.code === code);
+    return state ? [{ id: state.id, label }] : [];
+  });
+  const stateCode = stateId === record?.stateId
+    ? record.stateCode
+    : options.states.find((state) => state.id === stateId)?.code;
+  const retired = stateCode === 'BAJA';
+  const warehouse = stateCode === 'ALMACEN';
+  const assign = !retired && [areaText, locationText, warehouse ? '' : responsibleName]
+    .some((value) => value.trim() !== '');
   const models = options.catalogs.models.filter(
     (model) => model.type === type && (model.active || model.id === record?.modelId),
   );
@@ -165,6 +180,7 @@ export function EquipmentEditor({
     try {
       const model = resolveChoice(modelText, modelChoices, modelId || null);
       if (!model) throw new Error('Selecciona un modelo sugerido o agrégalo con Nuevo modelo.');
+      if (!stateId) throw new Error('Selecciona un estatus para el equipo.');
       const area = assign ? resolveChoice(areaText, areas, areaId || null) : null;
       const location = assign ? resolveChoice(locationText, locations, locationId || null) : null;
       if (assign && !area)
@@ -196,10 +212,12 @@ export function EquipmentEditor({
             ? {
                 areaId: area.id,
                 locationId: location.id,
-                ...responsibleDestination(responsibleName, options.responsibles, {
-                  id: record?.responsibleId ?? null,
-                  name: record?.responsible ?? null,
-                }),
+                ...(warehouse
+                  ? { responsibleId: null, responsibleName: null }
+                  : responsibleDestination(responsibleName, options.responsibles, {
+                      id: record?.responsibleId ?? null,
+                      name: record?.responsible ?? null,
+                    })),
               }
             : null,
         version: record?.version ?? null,
@@ -244,9 +262,10 @@ export function EquipmentEditor({
                       className="form-input"
                       id="equipment-responsible"
                       list="equipment-responsibles"
-                      value={responsibleName}
+                      value={warehouse ? '' : responsibleName}
                       onChange={(e) => setResponsibleName(e.target.value)}
-                      placeholder="Escribe el nombre"
+                      placeholder={warehouse ? 'Sin responsable en almacén' : 'Escribe el nombre'}
+                      disabled={warehouse}
                       maxLength={220}
                       autoComplete="off"
                     />
@@ -278,6 +297,29 @@ export function EquipmentEditor({
                   />
                 </>
               )}
+              <div className="field">
+                <label htmlFor="equipment-status">Estatus</label>
+                <select
+                  className="form-input"
+                  id="equipment-status"
+                  value={stateId ?? ''}
+                  onChange={(event) => {
+                    const selected = statusOptions.find((option) => option.id === event.target.value);
+                    if (selected) setStateId(selected.id);
+                  }}
+                  disabled={retired}
+                  required
+                >
+                  {!statusOptions.some((option) => option.id === stateId) && (
+                    <option value={stateId ?? ''} disabled>
+                      {record?.stateName ?? 'Selecciona un estatus'}
+                    </option>
+                  )}
+                  {statusOptions.map((option) => (
+                    <option key={option.id} value={option.id}>{option.label}</option>
+                  ))}
+                </select>
+              </div>
               {record && (
                 <div className="field">
                   <label htmlFor="equipment-id">Id numérico</label>
@@ -420,6 +462,9 @@ export function EquipmentEditor({
               </div>
             </div>
           </fieldset>
+          {warehouse && record?.responsibleId && (
+            <p className="inline-note">Al guardar en almacén se cerrará la asignación al responsable.</p>
+          )}
           {retired && (
             <p className="inline-note">
               La baja cierra las asignaciones y los vínculos vigentes; el equipo y su histórico se conservan.

@@ -20,6 +20,6 @@ Los campos de Área, Ubicación y Modelo tienen un desplegable visible. Al enfoc
 
 Las flechas recorren las opciones y Enter confirma la opción activa; Escape cierra la lista y Tab continúa por el formulario. Abrir la lista conserva el borrador. Los campos bloqueados, incluidos los que están dentro de un formulario ocupado, no permiten cambiar la selección.
 
-El estado del equipo se conserva internamente y ya no aparece como columna, filtro ni campo de captura. Los equipos nuevos mantienen el estado operativo predeterminado. La baja, la asignación y el histórico siguen utilizando los valores reales registrados.
+El campo **Estatus** de la captura ofrece **Asignar**, **Almacén** y **Mantenimiento**. Asignar selecciona el estado operativo y permite indicar un responsable. Almacén cierra la asignación personal y permite guardar el área y el lugar. Mantenimiento admite mantener la asignación. El detalle muestra el estatus guardado y los cambios quedan en el Histórico. La opción Almacén se agrega con [006_estatus_almacen.sql](../database/migrations/006_estatus_almacen.sql).
 
 El nombre del equipo tampoco se solicita ni se muestra en tablas o detalles: se utiliza el modelo para reconocer el dispositivo. Los nombres históricos se conservan al actualizar, junto con el resto de datos importados.

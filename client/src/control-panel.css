@@ -202,7 +202,8 @@
   .equipment-capture .field:has(#equipment-responsible) { grid-area: 1 / 1; }
   .equipment-capture .field:has(#equipment-area) { grid-area: 2 / 1; }
   .equipment-capture .field:has(#equipment-location) { grid-area: 3 / 1; }
-  .equipment-capture:not([data-equipment-type='TELEFONO']) .equipment-observations { grid-area: 3 / 2 / 4 / -1; }
+  .equipment-capture:not([data-equipment-type='TELEFONO']) .field:has(#equipment-status) { grid-area: 3 / 2; }
+  .equipment-capture:not([data-equipment-type='TELEFONO']) .equipment-observations { grid-area: 3 / 3; }
 }
 @media (max-width: 980px) {
   .equipment-capture .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

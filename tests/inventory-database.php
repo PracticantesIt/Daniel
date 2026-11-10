@@ -47,6 +47,35 @@ scenario('MariaDB equipos: alta y reasignación automática por serial, conserva
     check($again['item']['hostname']==='EQUIPO-ORIGINAL'&&$again['item']['responsible']==='Responsable de prueba B','actualización y datos conservados');
     check((int)$pdo->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id='.(int)$laptop['id'].' AND finalizada_en IS NOT NULL')->fetchColumn()===1,'asignación anterior cerrada');$laptop=$again['item'];
 });
+scenario('MariaDB equipos: mantenimiento conserva la asignación y almacén cierra la custodia personal', function () use ($pdo) {
+    $states = array_column(moduleData(moduleApi('GET','/equipment/options'))['states'], 'id', 'code');
+    $input = equipmentBody('LAPTOP', ['serial'=>'SERIAL-ESTATUS-01', 'destination'=>destination('Responsable estatus')]);
+    $original = moduleData(moduleApi('POST','/equipment',$input), 201)['item'];
+    $route = '/equipment/'.$original['id'];
+    $maintenance = moduleData(moduleApi('PATCH',$route,editEquipment($original,['stateId'=>$states['MANTENIMIENTO']])));
+    check($maintenance['item']['stateCode']==='MANTENIMIENTO' && !$maintenance['reassigned'], 'mantenimiento conserva la asignación');
+    check($maintenance['item']['responsibleId']===$original['responsibleId'], 'mismo responsable');
+
+    $stored = moduleData(moduleApi('POST','/equipment',array_replace($input,[
+        'stateId'=>$states['ALMACEN'], 'destination'=>null,
+    ])));
+    $item = $stored['item'];
+    check(!$stored['created'] && $stored['reassigned'] && $item['id']===$original['id'], 'mismo equipo por serial');
+    check($item['stateCode']==='ALMACEN' && $item['responsibleId']===null, 'estatus y responsable guardados');
+    check($item['areaId']===$original['areaId'] && $item['locationId']===$original['locationId'], 'destino conservado');
+    $closed = $pdo->prepare('SELECT COUNT(*) FROM asignaciones WHERE equipo_id=? AND responsable_id=? AND finalizada_en IS NOT NULL');
+    $closed->execute([$item['id'], $original['responsibleId']]);
+    check((int)$closed->fetchColumn()===1, 'custodia anterior cerrada');
+
+    $update = moduleData(moduleApi('PATCH',$route,editEquipment($item,[
+        'destination'=>destination('Responsable nuevo innecesario'),
+    ])));
+    check(!$update['reassigned'] && $update['item']['responsibleId']===null, 'almacén mantiene el destino sin responsable');
+    $restored = moduleData(moduleApi('PATCH',$route,editEquipment($update['item'],[
+        'stateId'=>$states['OPERATIVO'], 'destination'=>$input['destination'],
+    ])));
+    check($restored['reassigned'] && $restored['item']['responsibleId']===$original['responsibleId'], 'se puede volver a asignar');
+});
 scenario('MariaDB teléfonos: IMEI con ceros iniciales, dual SIM y upsert',function()use(&$phone){
     $body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-01','imeis'=>[['value'=>'000000000000001','slot'=>1],['value'=>'000000000000002','slot'=>2]],'line'=>'+524421111111','destination'=>destination('Responsable teléfono A')]);
     $created=moduleData(moduleApi('POST','/equipment',$body),201);$phone=$created['item'];check($phone['imeis'][0]['value']==='000000000000001','IMEI como texto');

@@ -233,7 +233,11 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
         },
       ],
     },
-    states: [{ id: entityId('1'), code: 'OPERATIVO', name: 'Operativo' }],
+    states: [
+      { id: entityId('1'), code: 'OPERATIVO', name: 'Operativo' },
+      { id: entityId('2'), code: 'MANTENIMIENTO', name: 'En mantenimiento' },
+      { id: entityId('3'), code: 'ALMACEN', name: 'Almacén' },
+    ],
     responsibles: [{ id: sampleId, name: 'Usuario de prueba', area: 'Ingeniería' }],
     parents: [],
   };
@@ -273,9 +277,18 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   );
   assert(html.includes('<input class="form-input" id="equipment-responsible"'));
   assert(html.includes('value="Usuario de prueba"'));
+  assert.match(
+    html,
+    /<select[^>]*id="equipment-status"[^>]*><option value="1" selected="">Asignar<\/option><option value="3">Almacén<\/option><option value="2">Mantenimiento<\/option><\/select>/,
+  );
+  const warehouse = render({ ...sampleRecord, stateId: entityId('3'), stateCode: 'ALMACEN', stateName: 'Almacén' });
+  assert.match(warehouse, /<option value="3" selected="">Almacén<\/option>/);
+  assert.match(warehouse, /<input[^>]*id="equipment-responsible"[^>]*disabled=""/);
+  const legacy = render({ ...sampleRecord, stateId: entityId('8'), stateCode: 'LEGADO_0', stateName: 'Estado anterior 0' });
+  assert.match(legacy, /<option value="8" disabled="" selected="">Estado anterior 0<\/option>/);
   assert(!html.includes('Registrar responsable nuevo') && !html.includes('equipment-new-responsible'));
   assert(
-    !render({ ...sampleRecord, stateCode: 'BAJA' }).includes('Eliminar equipo'),
+    !render({ ...sampleRecord, stateId: entityId('5'), stateCode: 'BAJA', stateName: 'Baja' }).includes('Eliminar equipo'),
     'no repite la baja de un equipo ya eliminado del inventario activo',
   );
 });

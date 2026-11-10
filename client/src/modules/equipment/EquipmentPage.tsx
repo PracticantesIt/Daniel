@@ -221,7 +221,11 @@ export function EquipmentPage({
               result.created
                 ? 'Equipo registrado correctamente.'
                 : (editor.record ? 'Equipo actualizado.' : 'Se actualizó el equipo existente con Id ' + result.item.id + '.') +
-                  (result.reassigned ? ' Se guardó la nueva asignación.' : ''),
+                  (result.reassigned
+                    ? result.item.stateCode === 'ALMACEN'
+                      ? ' Se actualizó el destino de almacén.'
+                      : ' Se guardó el cambio de asignación.'
+                    : ''),
             );
             setLastSaved(result.item);
             if (result.created) setPage(1);
@@ -384,6 +388,9 @@ export function EquipmentPage({
                   .filter((column) => column.key !== 'notes' && column.key !== 'components')
                   .map((column) => [column.label, column.value(view)]),
                 ['Código de inventario', view.code],
+                ['Estatus', view.stateCode === 'OPERATIVO'
+                  ? (view.responsibleId ? 'Asignado' : 'Sin asignar')
+                  : view.stateName],
                 ...(view.type === 'OTRO' ? [['Equipo principal', view.parentId]] : []),
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (
