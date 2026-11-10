@@ -8,7 +8,7 @@ import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { AssetMovementForm, AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetPath, assetStatus, calendarDate, choices,
+  assetCategories, assetClasses, assetIdentifier, assetPath, assetStatus, calendarDate, choices,
   controlLabels, controlStates, impacts, movementTypes, outcomeLabel, parseAssetDetail,
   parseAssets, parseMovements,
 } from './assetModel';
@@ -27,7 +27,7 @@ export function MovementList({ items, onOpen }: {
             <strong>{movementTypes[item.type]}</strong>
             <span>{calendarDate(item.date)}</span>
           </div>
-          {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{item.code} · {item.name}</button>}
+          {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{assetIdentifier(item.asset, item.code)} · {item.name}</button>}
           <p>{outcomeLabel(item.type, item.outcome)} · {item.actor}{item.custodian && ' · ' + item.custodian}</p>
           {item.detail && <p className="registry-note">{item.detail}</p>}
           {item.evidence && <p><strong>Evidencia</strong> {item.evidence}</p>}
@@ -73,7 +73,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   }
   return (
     <>
-      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && asset.code + ' · ' + assetCategories[asset.category]} onClose={onClose} wide>
+      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && assetIdentifier(asset, asset.code) + ' · ' + assetCategories[asset.category]} onClose={onClose} wide>
         {detail.error && <div className="message error" role="alert">{detail.error}</div>}
         {!asset && !detail.error && <EmptyState loading={detail.loading} />}
         {asset && (
@@ -107,7 +107,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                   <ul>
                     {detail.data?.links.map((link) => (
                       <li key={link.id}>
-                        <button className="text-button" onClick={() => onOpen(link.asset)}>{link.code} · {link.name}</button>
+                        <button className="text-button" onClick={() => onOpen(link.asset)}>{assetIdentifier(link.asset, link.code)} · {link.name}</button>
                         <span>{assetCategories[link.category]}</span>
                         {writer && link.direction === 'apoyo' && (
                           <button className="text-button" onClick={() => setRemove(link)}>Retirar vínculo</button>
@@ -211,7 +211,7 @@ function LinkAssetForm({ target, session, onExpired, onClose, onSaved }: {
         event.preventDefault(); setSelection(''); setSearch(query.trim());
       }}>
         <div className="field">
-          <label htmlFor="asset-link-search">Código, nombre o serie</label>
+          <label htmlFor="asset-link-search">Id, nombre o serie</label>
           <input id="asset-link-search" className="form-input" value={query}
             onChange={(event) => setQuery(event.target.value)} required maxLength={100} />
         </div>
@@ -224,10 +224,10 @@ function LinkAssetForm({ target, session, onExpired, onClose, onSaved }: {
           <select id="asset-link-target" className="form-input" value={selection} onChange={(event) => setSelection(event.target.value)}
             disabled={busy || result.loading || !options.length} required>
             <option value="">{result.loading ? 'Buscando…' : options.length ? 'Selecciona un activo' : 'Busca un activo de apoyo'}</option>
-            {options.map((asset) => <option key={assetPath(asset)} value={assetPath(asset)}>{asset.code} · {asset.name}</option>)}
+            {options.map((asset) => <option key={assetPath(asset)} value={assetPath(asset)}>{assetIdentifier(asset, asset.code)} · {asset.name}</option>)}
           </select>
         </div>
-        {search && result.data && !options.length && <p>No se encontraron activos de apoyo. Busca por su código exacto.</p>}
+        {search && result.data && !options.length && <p>No se encontraron activos de apoyo. Busca por Id o nombre.</p>}
         <div className="dialog-actions">
           <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Cancelar</button>
           <button className="primary-button" disabled={busy || result.loading || !selection}>Vincular</button>

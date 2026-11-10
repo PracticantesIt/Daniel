@@ -11,8 +11,8 @@ interface Column {
 }
 function accessories(record: EquipmentRecord): string | null {
   const linked = record.components.map((item) => item.model + ' · Id ' + item.id);
-  const original = record.notes?.match(/^Equipo adicional informado:\s*(.+)$/im)?.[1];
-  return [...linked, ...(original ? [original] : [])].join(' / ') || null;
+  if (record.reportedAccessories) linked.push(record.reportedAccessories);
+  return linked.join(' / ') || null;
 }
 export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [

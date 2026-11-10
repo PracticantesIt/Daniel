@@ -72,6 +72,7 @@ const sampleRecord: EquipmentRecord = {
   hostname: 'GRAMMER-01',
   description: null,
   notes: 'Texto <script>alert(1)</script>',
+  reportedAccessories: 'Adaptador de corriente',
   responsibleId: sampleId,
   responsible: 'Usuario de prueba',
   areaId: sampleId,
@@ -285,10 +286,8 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   const html = render(sampleRecord);
   assert(html.includes('Id numérico ' + sampleId) && html.includes('id="equipment-id"'));
   assert(html.toLowerCase().includes('readonly=""'));
-  assert(
-    html.includes('value="000ABC123"') &&
-      html.includes('value="LAP1"'),
-  );
+  assert(html.includes('value="000ABC123"'));
+  assert(!html.includes('equipment-code') && !html.includes('value="LAP1"'));
   assert(!html.includes('id="equipment-hostname"') && !html.includes('value="GRAMMER-01"'));
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));

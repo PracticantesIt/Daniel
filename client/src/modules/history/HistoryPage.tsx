@@ -25,6 +25,7 @@ const labels: Record<string, string> = {
   imeis: 'IMEI',
   line: 'Línea',
   notes: 'Observaciones',
+  reportedAccessories: 'Equipos adicionales',
   description: 'Descripción',
   name: 'Nombre',
   active: 'Activo',
@@ -58,7 +59,9 @@ const internal = new Set([
   'archivoSha256',
   'solicitud_id',
 ]);
-function AuditValue({ value }: { value: JsonValue }) {
+const equipmentCodes = new Set(['code', 'codigo', 'codigo_inventario', 'parentCode', 'equipmentCode']);
+
+function AuditValue({ value, hideEquipmentCode }: { value: JsonValue; hideEquipmentCode: boolean }) {
   if (value === null) return <span className="muted-value">Sin datos</span>;
   if (typeof value === 'boolean') return <span>{value ? 'Sí' : 'No'}</span>;
   if (typeof value !== 'object') return <span className="preserve-lines">{String(value)}</span>;
@@ -67,7 +70,7 @@ function AuditValue({ value }: { value: JsonValue }) {
       <ul className="audit-list">
         {value.map((item, index) => (
           <li key={index}>
-            <AuditValue value={item} />
+            <AuditValue value={item} hideEquipmentCode={hideEquipmentCode} />
           </li>
         ))}
       </ul>
@@ -75,20 +78,20 @@ function AuditValue({ value }: { value: JsonValue }) {
   return (
     <dl className="audit-values">
       {Object.entries(value)
-        .filter(([key]) => !internal.has(key))
+        .filter(([key]) => !internal.has(key) && (!hideEquipmentCode || !equipmentCodes.has(key)))
         .map(([key, item]) =>
           key === 'sources' || key === 'fields' || key === 'components' ? (
             <div key={key}>
               <details>
                 <summary>{key === 'components' ? 'Accesorios' : 'Datos de origen'}</summary>
-                <AuditValue value={item} />
+                <AuditValue value={item} hideEquipmentCode={hideEquipmentCode} />
               </details>
             </div>
           ) : (
             <div key={key}>
               <dt>{labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2')}</dt>
               <dd>
-                <AuditValue value={item} />
+                <AuditValue value={item} hideEquipmentCode={hideEquipmentCode} />
               </dd>
             </div>
           ),
@@ -122,7 +125,7 @@ function EventViewer({
               <div className="event-meta">
                 <span>{event.data.actor ?? 'Sistema'}</span>
                 <span>{historyDate(event.data)}</span>
-                {event.data.equipmentCode && <strong>{event.data.equipmentCode}</strong>}
+                {event.data.equipmentId && <strong>Id {event.data.equipmentId}</strong>}
               </div>
               {event.data.reason && <p className="inline-note">{event.data.reason}</p>}
               {event.data.originalDate && (
@@ -134,11 +137,11 @@ function EventViewer({
               <div className="audit-comparison">
                 <section>
                   <h3>Antes</h3>
-                  <AuditValue value={event.data.before} />
+                  <AuditValue value={event.data.before} hideEquipmentCode={event.data.equipmentId !== null} />
                 </section>
                 <section>
                   <h3>Después</h3>
-                  <AuditValue value={event.data.after} />
+                  <AuditValue value={event.data.after} hideEquipmentCode={event.data.equipmentId !== null} />
                 </section>
               </div>
             </>
@@ -180,7 +183,7 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
         historyDate(r),
         r.actor,
         r.action,
-        r.equipmentCode,
+        r.equipmentId,
         r.entity,
         r.reason,
       ]),
@@ -350,7 +353,7 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
                         </span>
                       )}
                     </td>
-                    <td>{item.equipmentCode ?? '—'}</td>
+                    <td>{item.equipmentId ?? '—'}</td>
                     <td>
                       <button
                         className="edit-button"

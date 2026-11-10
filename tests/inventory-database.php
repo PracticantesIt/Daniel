@@ -144,16 +144,40 @@ scenario('MariaDB listados: filtros por tipo, serial, IMEI, literal de búsqueda
     $result=moduleData(moduleApi('GET','/equipment',[],'LECTOR',['type'=>'TELEFONO','q'=>'000000000000001','page'=>'1']));check($result['total']===1,'IMEI exacto');
     check(moduleData(moduleApi('GET','/equipment',[], 'ADMIN',['q'=>"%' OR 1=1 --"]))['total']===0,'búsqueda parametrizada');
     $pdo->exec("INSERT INTO estados_equipo(codigo,nombre) VALUES('LEGADO_0','Estado anterior 0')");$state=(string)$pdo->lastInsertId();
-    $notes = "Estado anterior: 0 (sin reinterpretar).\nObservaciones de origen: Revisión pendiente.";
-    $record = moduleData(moduleApi('POST','/equipment',equipmentBody('PC',[
-        'code'=>'PC-ESTADO-ANTERIOR','stateId'=>$state,'notes'=>$notes,
-    ])),201)['item'];
+    $record = moduleData(moduleApi('POST','/equipment',equipmentBody('PC',['code'=>'PC-ESTADO-ANTERIOR','stateId'=>$state])),201)['item'];
     check($record['stateCode']==='LEGADO_0','estado original conservado en el registro');
-    check($record['notes']==='Observaciones de origen: Revisión pendiente.','se omite únicamente el encabezado de estatus');
-    $stored = $pdo->prepare('SELECT observaciones FROM equipos WHERE id=?');
-    $stored->execute([$record['id']]);
-    check($stored->fetchColumn()===$notes,'el encabezado sigue disponible en los datos de origen');
     check(moduleApi('GET','/equipment',[], 'ADMIN',['page'=>'1.5'])['status']===400,'página entera');
+});
+scenario('MariaDB observaciones: elimina referencias CSV y conserva comentarios, accesorios e identidad', function () use ($pdo, $repo) {
+    $mixed = "Nota capturada.\n\nEstado anterior: 1 (sin reinterpretar).\nObservaciones de origen: Revisión pendiente.\n"
+        . "Equipo adicional informado: Monitor y teclado\nIMEI de origen pendiente de verificar: 123\n"
+        . "Nombres de red de origen: EQUIPO-01 / EQUIPO-02\nAsignación pendiente de conciliar: Pendiente\n"
+        . "Origen: PC.csv fila 1 (id PC1); PC.csv fila 2 (id PC2)\nOtra nota real.";
+    $synthetic = "Estado anterior: 0 (sin reinterpretar).\nOrigen: Otros.CSV fila 1 (id 1)";
+    $original = moduleData(moduleApi('POST','/equipment',equipmentBody('PC',[
+        'code'=>'CODIGO-INTERNO-PRUEBA','notes'=>$mixed,
+    ])),201)['item'];
+    $onlyImport = moduleData(moduleApi('POST','/equipment',equipmentBody('OTRO',['notes'=>$synthetic])),201)['item'];
+
+    $migration = file_get_contents(dirname(__DIR__).'/database/migrations/007_observaciones_equipos.sql');
+    for ($attempt=0; $attempt<2; $attempt++) {
+        $statement = $pdo->query($migration);
+        while ($statement->nextRowset()) {}
+        $statement->closeCursor();
+    }
+    $clean = moduleData(moduleApi('GET','/equipment/'.$original['id']));
+    check($clean['notes']==="Nota capturada.\n\nRevisión pendiente.\nOtra nota real.", 'conserva solo las observaciones reales');
+    check($clean['reportedAccessories']==='Monitor y teclado', 'conserva los accesorios fuera de las observaciones');
+    check(moduleData(moduleApi('GET','/equipment/'.$onlyImport['id']))['notes']===null, 'sin observaciones si solo había referencias');
+    $auditCount = $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion='OBSERVACIONES_DEPURADAS'");
+    check((int)$auditCount->fetchColumn()===1, 'la depuración es idempotente');
+
+    $changed = moduleData(moduleApi('PATCH','/equipment/'.$clean['id'],editEquipment($clean,[
+        'code'=>null, 'notes'=>'Revisión concluida.',
+    ])))['item'];
+    check($changed['code']===$original['code'] && $changed['notes']==='Revisión concluida.', 'editar sin exponer el código conserva la identidad');
+    $custody = Inventory\CustodyEquipment::fromRecord($repo->equipment(new Inventory\EntityId($clean['id'])));
+    check($custody->accessories==='Monitor y teclado', 'los accesorios siguen disponibles para el resguardo');
 });
 scenario('MariaDB catálogos: edición y desactivación preservan referencias y detectan conflictos',function()use($laptop){
     $c=moduleData(moduleApi('GET','/catalogs'));$model=array_values(array_filter($c['models'],static fn(array$m):bool=>$m['id']===$laptop['modelId']))[0];

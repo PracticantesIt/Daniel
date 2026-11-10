@@ -22,7 +22,9 @@ Las flechas recorren las opciones y Enter confirma la opción activa; Escape cie
 
 El campo **Estatus** de la captura ofrece **Asignar**, **Almacén** y **Mantenimiento**. Asignar selecciona el estado operativo y permite indicar un responsable. Almacén cierra la asignación personal y permite guardar el área y el lugar. Mantenimiento admite mantener la asignación. El detalle muestra el estatus guardado y los cambios quedan en el Histórico. La opción Almacén se agrega con [006_estatus_almacen.sql](../database/migrations/006_estatus_almacen.sql).
 
-La interfaz muestra el equivalente de los códigos importados. El código 0 se presenta como Almacén en laptops, PCs y teléfonos, y como Baja en Otros. Los códigos 1, 2 y 3 corresponden a Asignar, Mantenimiento y Baja. El programa Java también usaba 0 al dar de baja teléfonos, por lo que esa etiqueta sigue la opción Almacén de su formulario. La equivalencia visual conserva el código de origen hasta que se elige y guarda un estatus. La consulta actual de observaciones omite la línea de estatus agregada durante la importación.
+La interfaz muestra el equivalente de los códigos importados. El código 0 se presenta como Almacén en laptops, PCs y teléfonos, y como Baja en Otros. Los códigos 1, 2 y 3 corresponden a Asignar, Mantenimiento y Baja. El programa Java también usaba 0 al dar de baja teléfonos, por lo que esa etiqueta sigue la opción Almacén de su formulario. La equivalencia visual conserva el código de origen hasta que se elige y guarda un estatus.
+
+La migración [007_observaciones_equipos.sql](../database/migrations/007_observaciones_equipos.sql) conserva los comentarios capturados y retira las referencias de importación de las observaciones actuales. Los accesorios informados aparecen en Equipos y en el resguardo. La captura y las vistas de equipos usan el Id numérico como referencia visible.
 
 El nombre del equipo tampoco se solicita ni se muestra en tablas o detalles: se utiliza el modelo para reconocer el dispositivo. Los nombres históricos se conservan al actualizar, junto con el resto de datos importados.
 

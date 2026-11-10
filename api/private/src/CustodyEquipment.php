@@ -23,7 +23,7 @@ final class CustodyEquipment implements \JsonSerializable
         foreach ($r['components'] as $component) { $name=$component['model'];$groups[$name]=($groups[$name]??0)+1; }
         $names=[];foreach($groups as$name=>$count){$names[]=($count>1?$count.' x ':'').$name;}
         $accessories=implode('; ',$names);$quantity=count($r['components'])===0?'':(string)count($r['components']);
-        if($accessories===''&&is_string($r['notes'])&&preg_match('/^Equipo adicional informado:\s*(.+)$/im',$r['notes'],$m)){$accessories=trim($m[1]);}
+        if ($accessories==='') { $accessories=$r['reportedAccessories']??''; }
         $area=$r['area']??'';
         $jobTitle=empty($r['responsible'])||$area==='Sin área registrada'?'':$area;
         return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle);

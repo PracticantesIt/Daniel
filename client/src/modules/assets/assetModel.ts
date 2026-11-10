@@ -231,6 +231,7 @@ export function outcomeLabel(type: MovementType, outcome: string): string {
 }
 export const assetPath = (ref: AssetRef) => '/assets/' + ref.kind + '/' + ref.id;
 export const assetHref = (ref: AssetRef) => '#activos?' + new URLSearchParams({ kind: ref.kind, id: ref.id });
+export const assetIdentifier = (ref: AssetRef, code: string) => ref.kind === 'equipo' ? 'Id ' + ref.id : code;
 export function assetStatus({ status, type }: Pick<AssetRecord, 'status' | 'type'>) {
   const labels: Record<string, string> = {
     ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',

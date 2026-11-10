@@ -8,7 +8,7 @@ import type { Session } from '../../shared/types';
 import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetPath, assetStatus, calendarDate, choices, movementTypes, parseAssets, parseMovements,
+  assetCategories, assetClasses, assetIdentifier, assetPath, assetStatus, calendarDate, choices, movementTypes, parseAssets, parseMovements,
 } from './assetModel';
 import type { AssetCategory, AssetRef, MovementType } from './assetModel';
 
@@ -89,7 +89,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         }}>
           <label className="registry-search">
             <Search size={17} aria-hidden="true" />
-            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Código, nombre o custodio"
+            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Id, nombre o custodio"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
@@ -118,7 +118,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           )}
         </form>
         {result.error && <div className="message error" role="alert">{result.error}<button className="text-button" onClick={result.reload}>Reintentar</button></div>}
-        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por el código del activo." />}
+        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por el Id o nombre del activo." />}
         {tab === 'register' && !assets.loading && !!assets.data?.items.length && (
           <div className="table-scroll">
             <table className="records-table registry-table">
@@ -131,7 +131,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                 {assets.data.items.map((asset) => (
                   <tr key={assetPath(asset)}>
                     <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
-                      <span><strong>{asset.name}</strong><small>{asset.code}</small></span><ArrowUpRight size={16} />
+                      <span><strong>{asset.name}</strong><small>{assetIdentifier(asset, asset.code)}</small></span><ArrowUpRight size={16} />
                     </button></td>
                     <td>{assetCategories[asset.category]}</td><td>{asset.custodian ?? '—'}</td>
                     <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>

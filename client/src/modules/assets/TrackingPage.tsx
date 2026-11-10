@@ -7,6 +7,12 @@ import {
 } from './assetModel';
 import type { TrackingGroup, TrackingMode } from './assetModel';
 
+function groupTitle(mode: TrackingMode, group: TrackingGroup): string {
+  if (mode === 'reassignments') return 'Id ' + group.key;
+  if (mode === 'matches' && group.key.startsWith('C:')) return 'Coincidencia de código';
+  return group.title;
+}
+
 export function TrackingPage({ onExpired }: { onExpired: () => void }) {
   const [mode, setMode] = useState<TrackingMode>('reassignments');
   const [query, setQuery] = useState('');
@@ -50,7 +56,7 @@ export function TrackingPage({ onExpired }: { onExpired: () => void }) {
               <tbody>
                 {result.data.items.map((group) => (
                   <tr key={group.key}>
-                    <td><button className="text-button" onClick={() => setSelected(group)}>{group.title}<ArrowUpRight size={15} /></button></td>
+                    <td><button className="text-button" onClick={() => setSelected(group)}>{groupTitle(mode, group)}<ArrowUpRight size={15} /></button></td>
                     <td>{group.detail}</td><td>{group.count}</td>
                     <td>{formatDate(group.from)}</td><td>{formatDate(group.latest)}</td>
                   </tr>
@@ -62,7 +68,7 @@ export function TrackingPage({ onExpired }: { onExpired: () => void }) {
         {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
       </section>
       {selected && (
-        <RecordDialog title={selected.title} subtitle={selected.detail} onClose={() => setSelected(null)} wide>
+        <RecordDialog title={groupTitle(mode, selected)} subtitle={selected.detail} onClose={() => setSelected(null)} wide>
           <AssignmentHistory mode={mode} groupKey={selected.key} onExpired={onExpired} linkAssets />
         </RecordDialog>
       )}
@@ -92,8 +98,8 @@ export function AssignmentHistory({ mode, groupKey, onExpired, linkAssets = fals
               <strong>{withCustodian && item.responsible ? item.responsible : item.model}</strong>
               {!isMatch && <span className="registry-badge">{item.until ? 'Cerrada' : 'Vigente'}</span>}
             </div>
-            {linkAssets ? <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>{item.code} · {item.model}<ArrowUpRight size={15} /></a> :
-              <p>{item.code} · {item.model}</p>}
+            {linkAssets ? <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>Id {item.equipmentId} · {item.model}<ArrowUpRight size={15} /></a> :
+              <p>Id {item.equipmentId} · {item.model}</p>}
             <dl className="registry-facts">
               {mode === 'names' && item.responsibleId && <div><dt>Id del responsable</dt><dd>{item.responsibleId}</dd></div>}
               <div><dt>{isMatch ? 'Registro' : 'Desde'}</dt><dd>{formatDate(item.from)}</dd></div>

@@ -37,7 +37,6 @@ export function EquipmentEditor({
   onRetire,
   onCustody,
 }: Props) {
-  const [code, setCode] = useState(record?.code ?? '');
   const [serial, setSerial] = useState(record?.serial ?? '');
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
@@ -64,7 +63,7 @@ export function EquipmentEditor({
   const [creatingOption, setCreatingOption] = useState<'areas' | 'locations' | null>(null);
   const locked = busy || creatingOption !== null;
   const computer = type === 'LAPTOP' || type === 'PC';
-  const identifier = type === 'TELEFONO' ? 'IMEI' : computer ? 'número de serie' : 'código de inventario';
+  const identifier = type === 'TELEFONO' ? 'IMEI' : computer ? 'número de serie' : null;
   const statusOptions = equipmentStatusChoices.flatMap(({ code, label }) => {
     const state = options.states.find((state) => state.code === code);
     return state ? [{ id: state.id, label }] : [];
@@ -193,7 +192,7 @@ export function EquipmentEditor({
       ].filter((i) => i.value !== '');
       const body = {
         type,
-        code: code.trim() || null,
+        code: null,
         serial: serial.trim() || null,
         modelId: model.id,
         stateId,
@@ -241,7 +240,11 @@ export function EquipmentEditor({
         <div className="equipment-capture-heading">
           <div>
             <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
-            <p>{record ? 'Id numérico ' + record.id : 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'}</p>
+            <p>{record
+              ? 'Id numérico ' + record.id
+              : identifier
+                ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
+                : 'El sistema genera el Id numérico al guardar.'}</p>
           </div>
           <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
             {record ? 'Nuevo equipo' : 'Limpiar'}
@@ -323,19 +326,6 @@ export function EquipmentEditor({
                   <p className="field-hint">Identificador único del equipo, asignado automáticamente.</p>
                 </div>
               )}
-              <div className="field">
-                <label htmlFor="equipment-code">
-                  Código de inventario <span className="optional-label">(opcional)</span>
-                </label>
-                <input
-                  className="form-input"
-                  id="equipment-code"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  maxLength={50}
-                  placeholder="Se genera al guardar"
-                />
-              </div>
               {computer && (
                 <div className="field">
                   <label htmlFor="equipment-serial">Número de serie</label>

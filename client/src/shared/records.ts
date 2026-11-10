@@ -55,6 +55,7 @@ export interface EquipmentRecord {
   hostname: string | null;
   description: string | null;
   notes: string | null;
+  reportedAccessories: string | null;
   responsibleId: EntityId | null;
   responsible: string | null;
   areaId: EntityId | null;
@@ -112,6 +113,7 @@ export function parseEquipment(value: unknown): EquipmentRecord {
     hostname: nullableText(r.hostname),
     description: nullableText(r.description),
     notes: nullableText(r.notes),
+    reportedAccessories: nullableText(r.reportedAccessories ?? null),
     responsibleId: nullableId(r.responsibleId),
     responsible: nullableText(r.responsible),
     areaId: nullableId(r.areaId),

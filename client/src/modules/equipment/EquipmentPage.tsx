@@ -363,7 +363,6 @@ export function EquipmentPage({
                 ...equipmentColumns(view.type)
                   .filter((column) => column.key !== 'notes' && column.key !== 'components')
                   .map((column) => [column.label, column.value(view)]),
-                ['Código de inventario', view.code],
                 ['Estatus', equipmentStatusLabel(view)],
                 ...(view.type === 'OTRO' ? [['Equipo principal', view.parentId]] : []),
                 ['Registro', formatDate(view.createdAt)],
@@ -386,15 +385,16 @@ export function EquipmentPage({
                 <p className="preserve-lines">{view.notes}</p>
               </section>
             )}
-            {isComputer(view.type) && view.components.length > 0 && (
+            {isComputer(view.type) && (view.components.length > 0 || view.reportedAccessories) && (
               <section className="detail-section">
-                <h3>Accesorios vinculados</h3>
+                <h3>Equipos adicionales</h3>
                 <ul>
                   {view.components.map((c) => (
                     <li key={c.id}>
                       Id {c.id} · {c.model}
                     </li>
                   ))}
+                  {view.reportedAccessories && <li>{view.reportedAccessories}</li>}
                 </ul>
               </section>
             )}

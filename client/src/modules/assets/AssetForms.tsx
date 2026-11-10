@@ -5,7 +5,7 @@ import { RecordDialog } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import {
-  assetCategories, assetClasses, assetPath, choices, controlLabels, controlStates, impacts, movementTypes, outcomes, parseAsset,
+  assetCategories, assetClasses, assetIdentifier, assetPath, choices, controlLabels, controlStates, impacts, movementTypes, outcomes, parseAsset,
 } from './assetModel';
 import type { AssetCategory, AssetRecord, Controls, ControlState, MovementType } from './assetModel';
 
@@ -88,7 +88,7 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title={asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo'} subtitle={asset?.code}
+    <RecordDialog title={asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo'} subtitle={asset ? assetIdentifier(asset, asset.code) : undefined}
       busy={busy} wide onClose={onClose}>
       {!asset && <p className="registry-caption">Para un equipo físico con modelo e identificadores, da de alta el equipo en la sección de inventario que le corresponda.</p>}
       <form className="admin-form registry-form" onSubmit={submit}>
@@ -219,7 +219,7 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title="Registrar movimiento" subtitle={asset.code + ' · ' + asset.name} busy={busy} wide onClose={onClose}>
+    <RecordDialog title="Registrar movimiento" subtitle={assetIdentifier(asset, asset.code) + ' · ' + asset.name} busy={busy} wide onClose={onClose}>
       <form className="admin-form registry-form" onSubmit={submit}>
         <fieldset disabled={busy} className="form-grid">
           <div className="field">

@@ -59,12 +59,17 @@ final class EquipmentRecord implements \JsonSerializable
     public static function fromRow(array $r): self
     {
         $notes = $r['observaciones'];
-        if ($notes !== null) {
+        $reportedAccessories = $r['accesorios_informados'] ?? null;
+        if ($notes !== null && !array_key_exists('accesorios_informados', $r)) {
             $notes = preg_replace('/^Estado anterior: [0123] \(sin reinterpretar\)\.(?:\r?\n|$)/m', '', $notes);
+            if (preg_match('/^Equipo adicional informado:[ \t]*(.+)$/im', $notes, $match)) {
+                $reportedAccessories = trim($match[1]);
+            }
         }
         return new self(['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'serial'=>$r['numero_serie'],'type'=>EquipmentType::from($r['tipo'])->value,
             'modelId'=>(string)$r['modelo_id'],'model'=>$r['modelo'],'brand'=>$r['marca'],'stateId'=>(string)$r['estado_id'],'stateCode'=>$r['estado_codigo'],'stateName'=>$r['estado_nombre'],
             'hostname'=>$r['nombre_equipo'],'description'=>$r['descripcion'],'notes'=>$notes===''?null:$notes,
+            'reportedAccessories'=>$reportedAccessories,
             'responsibleId'=>$r['responsable_id']===null?null:(string)$r['responsable_id'],'responsible'=>$r['responsable'],
             'areaId'=>$r['area_id']===null?null:(string)$r['area_id'],'area'=>$r['area'],
             'locationId'=>$r['ubicacion_id']===null?null:(string)$r['ubicacion_id'],'location'=>$r['ubicacion'],
