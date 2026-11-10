@@ -26,21 +26,26 @@ trait ManagesAssets
         if ($ready !== 3) { throw new HttpFailure(503, 'Para activar el ciclo de activos, importa 005_ciclo_activos.sql en phpMyAdmin.'); }
     }
 
-    private function assetSelect(): string
+    private function assetSelect(?string $kind = null): string
     {
         $verification = "(SELECT MAX(v.fecha) FROM activos_movimientos v
             WHERE v.activo_id=c.id AND v.tipo='VERIFICACION' AND v.resultado='PRESENTE')";
-        return "SELECT 'equipo' AS origen,i.id AS referencia,c.id AS perfil,i.codigo_inventario AS codigo,i.modelo AS nombre,
+        $equipment = "SELECT 'equipo' AS origen,i.id AS referencia,c.id AS perfil,i.codigo_inventario AS codigo,i.modelo AS nombre,
                     COALESCE(c.categoria,'HARDWARE') AS categoria,i.tipo,i.marca,i.numero_serie,i.estado_operativo AS estado,
                     i.asignacion_id,i.responsable AS custodio,i.area AS departamento,i.ubicacion,
                     c.propietario,c.fecha_compra,c.clasificacion,c.confidencialidad,c.integridad,c.disponibilidad,c.descripcion,
                     COALESCE(c.actualizado_en,i.actualizado_en) AS version,$verification AS verificado
-                FROM v_inventario_actual i LEFT JOIN activos_control c ON c.equipo_id=i.id
-                UNION ALL
-                SELECT 'catalogo',c.id,c.id,c.codigo,c.nombre,c.categoria,NULL,NULL,NULL,c.estado,NULL,c.custodio,
+                FROM v_inventario_actual i LEFT JOIN activos_control c ON c.equipo_id=i.id";
+        $catalog = "SELECT 'catalogo' AS origen,c.id AS referencia,c.id AS perfil,c.codigo,c.nombre,c.categoria,
+                    NULL AS tipo,NULL AS marca,NULL AS numero_serie,c.estado,NULL AS asignacion_id,c.custodio,
                     c.departamento,c.ubicacion,c.propietario,c.fecha_compra,c.clasificacion,c.confidencialidad,c.integridad,
-                    c.disponibilidad,c.descripcion,c.actualizado_en,$verification
+                    c.disponibilidad,c.descripcion,c.actualizado_en AS version,$verification AS verificado
                 FROM activos_control c WHERE c.equipo_id IS NULL";
+        return match ($kind) {
+            'equipo' => $equipment . ' WHERE i.id=?',
+            'catalogo' => $catalog . ' AND c.id=?',
+            null => $equipment . ' UNION ALL ' . $catalog,
+        };
     }
 
     private function assetRecord(array $row): array
@@ -87,8 +92,7 @@ trait ManagesAssets
 
     private function assetRow(string $kind, EntityId $id): array
     {
-        $row = $this->query('SELECT * FROM (' . $this->assetSelect() . ') activos WHERE origen=? AND referencia=?',
-            [$kind, $id->value])->fetch();
+        $row = $this->query($this->assetSelect($kind), [$id->value])->fetch();
         if (!$row) { throw new HttpFailure(404, 'Activo no encontrado.'); }
         return $row;
     }
