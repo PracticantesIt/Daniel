@@ -27,13 +27,17 @@ trait ReadsEquipmentTracking
         return $mode;
     }
 
+    private function trackingIdentifier(string $column): string
+    {
+        return "REGEXP_REPLACE(UPPER($column), '[^A-Z0-9]', '')";
+    }
+
     private function trackingIdentifiers(): string
     {
-        return "SELECT id AS equipo_id, 'S' AS origen,
-                    REGEXP_REPLACE(UPPER(numero_serie), '[^A-Z0-9]', '') AS valor
+        return "SELECT id AS equipo_id, 'S' AS origen," . $this->trackingIdentifier('numero_serie') . " AS valor
                 FROM equipos WHERE numero_serie IS NOT NULL
                 UNION ALL
-                SELECT id, 'C', REGEXP_REPLACE(UPPER(codigo_inventario), '[^A-Z0-9]', '') FROM equipos";
+                SELECT id, 'C', " . $this->trackingIdentifier('codigo_inventario') . " FROM equipos";
     }
 
     public function equipmentTracking(array $query): array
@@ -109,12 +113,12 @@ trait ReadsEquipmentTracking
             if (!preg_match('/^([SC]):([A-Z0-9]{5,100})$/D', $key, $match)) {
                 throw new HttpFailure(400, 'Identificador de coincidencia inválido.');
             }
+            $identifier = $this->trackingIdentifier($match[1] === 'S' ? 'i.numero_serie' : 'i.codigo_inventario');
             $select = "SELECT i.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
                         i.responsable,i.area,i.ubicacion,i.creado_en AS desde,NULL AS hasta,
                         NULL AS entregado_por,NULL AS cerrado_por
-                    FROM (" . $this->trackingIdentifiers() . ") n JOIN v_inventario_actual i ON i.id=n.equipo_id
-                    WHERE n.origen=? AND n.valor=?";
-            $parameters = [$match[1], $match[2]];
+                    FROM v_inventario_actual i WHERE CAST($identifier AS BINARY)=CAST(? AS BINARY)";
+            $parameters = [$match[2]];
         } elseif ($mode === 'lines') {
             $select = "SELECT el.id AS movimiento_id,i.id AS equipo_id,i.codigo_inventario,i.modelo,i.tipo,
                         NULL AS responsable,NULL AS area,NULL AS ubicacion,
