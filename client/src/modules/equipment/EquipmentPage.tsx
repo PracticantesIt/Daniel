@@ -146,10 +146,7 @@ export function EquipmentPage({
   return (
     <section className="module-page equipment-page">
       <header className="module-heading">
-        <div>
-          <p className="eyebrow">INVENTARIO DE EQUIPOS</p>
-          <h1>{typeLabels[type]}</h1>
-        </div>
+        <h1>{typeLabels[type]}</h1>
       </header>
       <nav className="equipment-tabs" aria-label="Tipos de equipo">
         {modules.filter((module) => module.group === 'Equipos').map((module) => (

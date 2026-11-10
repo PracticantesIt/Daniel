@@ -64,6 +64,7 @@ export function EquipmentEditor({
   const [creatingOption, setCreatingOption] = useState<'areas' | 'locations' | null>(null);
   const locked = busy || creatingOption !== null;
   const computer = type === 'LAPTOP' || type === 'PC';
+  const identifier = type === 'TELEFONO' ? 'IMEI' : computer ? 'número de serie' : 'código de inventario';
   const retired = options.states.find((state) => state.id === stateId)?.code === 'BAJA';
   const assign = !retired && [areaText, locationText, responsibleName].some((value) => value.trim() !== '');
   const models = options.catalogs.models.filter(
@@ -226,7 +227,7 @@ export function EquipmentEditor({
         <div className="equipment-capture-heading">
           <div>
             <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
-            <p>{record ? 'Id numérico ' + record.id : 'Captura el equipo y su responsable.'}</p>
+            <p>{record ? 'Id numérico ' + record.id : 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'}</p>
           </div>
           <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
             {record ? 'Nuevo equipo' : 'Limpiar'}
@@ -419,15 +420,6 @@ export function EquipmentEditor({
               </div>
             </div>
           </fieldset>
-          {!record && (
-            <p className="inline-note">
-              {type === 'TELEFONO'
-                ? 'Si el IMEI ya está registrado, se actualizará el mismo teléfono sin duplicarlo.'
-                : computer
-                  ? 'Si el número de serie ya está registrado, se actualizará el mismo equipo sin duplicarlo.'
-                  : 'Si el código de inventario ya está registrado, se actualizará el mismo dispositivo sin duplicarlo.'}
-            </p>
-          )}
           {retired && (
             <p className="inline-note">
               La baja cierra las asignaciones y los vínculos vigentes; el equipo y su histórico se conservan.
