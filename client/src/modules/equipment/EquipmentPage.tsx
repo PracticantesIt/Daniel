@@ -21,6 +21,7 @@ import { LabelPrintDialog } from './LabelPrintDialog';
 import { LabelSettingsDialog } from './LabelSettingsDialog';
 import { readZebraSettings } from '../../shared/zebraPrint';
 import type { ZebraSettings } from '../../shared/zebraPrint';
+import { entityId } from '../../shared/types';
 import { assetHref } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
 
@@ -36,6 +37,13 @@ const identificationNotes: Record<DeviceType, string> = {
   TELEFONO: 'IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   OTRO: 'Cada dispositivo conserva su Id numérico y su histórico de asignaciones y bajas.',
 };
+function equipmentQueryFromHash(): string {
+  const id = new URLSearchParams(window.location.hash.split('?')[1]).get('equipo');
+  if (!id) return '';
+  try { return entityId(id); }
+  catch { return ''; }
+}
+
 function isComputer(type: DeviceType): boolean {
   return type === 'LAPTOP' || type === 'PC';
 }
@@ -49,8 +57,8 @@ export function EquipmentPage({
   session: Session;
   onExpired: () => void;
 }) {
-  const [query, setQuery] = useState('');
-  const [draft, setDraft] = useState('');
+  const [query, setQuery] = useState(equipmentQueryFromHash);
+  const [draft, setDraft] = useState(equipmentQueryFromHash);
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;

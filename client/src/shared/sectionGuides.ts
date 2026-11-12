@@ -135,7 +135,7 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
     steps: [
       { title: 'Abre un activo', description: 'Busca equipos existentes o agrega información, software y otros activos en el registro.' },
       { title: 'Completa su clasificación', description: 'Registra propietario, clasificación e impacto. Desde un activo de información puedes vincular sus activos de apoyo.' },
-      { title: 'Registra el movimiento', description: 'Anota la fecha, el resultado y la referencia de evidencia. Usa Exportar Excel para obtener el registro y los movimientos de auditoría.' },
+      { title: 'Documenta las evidencias', description: 'Usa Pendientes para localizar fichas y movimientos que requieren atención. En Bajas de personal registra devoluciones y confirmaciones de retiro de accesos con el folio de RH.' },
     ],
   },
   reasignaciones: {

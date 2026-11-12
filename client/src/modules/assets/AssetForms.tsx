@@ -5,7 +5,7 @@ import { RecordDialog } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPath, choices, controlLabels, controlStates, impacts, movementTypes, outcomes, parseAsset,
+  assetCategories, assetClasses, assetIdentifier, assetPath, assetRetired, choices, controlLabels, controlStates, impacts, movementTypes, outcomes, parseAsset,
 } from './assetModel';
 import type { AssetCategory, AssetRecord, Controls, ControlState, MovementType } from './assetModel';
 
@@ -163,7 +163,7 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
   );
 }
 
-function today(): string {
+export function today(): string {
   const date = new Date();
   const two = (value: number) => String(value).padStart(2, '0');
   return [date.getFullYear(), two(date.getMonth() + 1), two(date.getDate())].join('-');
@@ -192,7 +192,7 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
   const unavailable: Partial<Record<MovementType, string>> = {
     RECEPCION: assigned && asset.custodian ? undefined : ' · requiere custodio',
     DEVOLUCION: assigned ? undefined : ' · requiere asignación',
-    DISPOSICION: asset.status === 'BAJA' ? undefined : ' · requiere baja',
+    DISPOSICION: assetRetired(asset) ? undefined : ' · requiere baja',
   };
   const outcomesForType: Readonly<Record<string, string>> = outcomes[type];
   async function submit(event: FormEvent) {

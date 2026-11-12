@@ -19,6 +19,20 @@ export const assetClasses = {
   RESTRINGIDA: 'Restringida',
 } as const;
 export const impacts = { BAJA: 'Baja', MEDIA: 'Media', ALTA: 'Alta' } as const;
+export const assetPendingLabels = {
+  owner: 'Propietario pendiente',
+  inventory: 'Datos de inventario incompletos',
+  classification: 'Clasificación incompleta',
+  support: 'Información sin apoyo activo',
+  status: 'Estatus de teléfono por confirmar',
+  receipt: 'Recepción firmada pendiente',
+  verification: 'Verificación física pendiente',
+  security: 'Revisión de seguridad pendiente',
+  disposal: 'Disposición final pendiente',
+} as const;
+export type AssetPending = keyof typeof assetPendingLabels;
+export type AssetPendingCounts = Record<AssetPending | 'informationAssets' | 'evidence', number>;
+
 export const movementTypes = {
   RECEPCION: 'Recepción firmada',
   CAMBIO: 'Cambio técnico o de ubicación',
@@ -82,6 +96,7 @@ export interface AssetRecord extends AssetRef {
   type: DeviceType | null;
   brand: string | null;
   serial: string | null;
+  imeis: string | null;
   status: string;
   assignmentId: EntityId | null;
   custodian: string | null;
@@ -105,7 +120,7 @@ export interface AssetLink {
   name: string;
   category: AssetCategory;
 }
-export interface AssetDetail { asset: AssetRecord; links: AssetLink[] }
+export interface AssetDetail { asset: AssetRecord; links: AssetLink[]; pending: AssetPending[] }
 export interface AssetMovement {
   id: EntityId;
   asset: AssetRef;
@@ -168,7 +183,7 @@ export function parseAsset(value: unknown): AssetRecord {
   return {
     kind: assetKind(row.kind), id: entityId(row.id), code: text(row.code), name: text(row.name),
     category: keyOf(row.category, assetCategories), type: row.type === null ? null : deviceType(row.type),
-    brand: nullableText(row.brand), serial: nullableText(row.serial), status: text(row.status),
+    brand: nullableText(row.brand), serial: nullableText(row.serial), imeis: nullableText(row.imeis), status: text(row.status),
     assignmentId: nullableId(row.assignmentId), custodian: nullableText(row.custodian),
     department: nullableText(row.department), location: nullableText(row.location), owner: nullableText(row.owner),
     purchaseDate: nullableText(row.purchaseDate), classification: optionalKey(row.classification, assetClasses),
@@ -179,9 +194,10 @@ export function parseAsset(value: unknown): AssetRecord {
 }
 export function parseAssetDetail(value: unknown): AssetDetail {
   const row = object(value);
-  if (!Array.isArray(row.links)) return invalid();
+  if (!Array.isArray(row.links) || !Array.isArray(row.pending)) return invalid();
   return {
     asset: parseAsset(row.asset),
+    pending: row.pending.map((key) => keyOf(key, assetPendingLabels)),
     links: row.links.map((value): AssetLink => {
       const link = object(value);
       if (link.direction !== 'apoyo' && link.direction !== 'informacion') return invalid();
@@ -221,6 +237,11 @@ function parseAssignment(value: unknown): AssignmentRow {
     deliveredBy: nullableText(row.deliveredBy), closedBy: nullableText(row.closedBy),
   };
 }
+export function parseAssetPending(value: unknown): AssetPendingCounts {
+  const row = object(value);
+  const keys = [...choices(assetPendingLabels), 'informationAssets', 'evidence'] as const;
+  return Object.fromEntries(keys.map((key) => [key, integer(row[key])])) as AssetPendingCounts;
+}
 export const parseAssets = (value: unknown) => parsePage(value, parseAsset);
 export const parseMovements = (value: unknown) => parsePage(value, parseMovement);
 export const parseTrackingGroups = (value: unknown) => parsePage(value, parseGroup);
@@ -237,8 +258,12 @@ export function assetStatus({ status, type }: Pick<AssetRecord, 'status' | 'type
     ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',
     ALMACEN: 'Almacén', DANADO: 'Dañado', EXTRAVIADO: 'Extraviado', BAJA: 'Baja',
   };
+  if (type === 'TELEFONO' && status === 'LEGADO_0') return 'Por confirmar';
   const code = type ? equipmentStatusCode(type, status) : status;
   return labels[code] ?? code;
+}
+export function assetRetired({ status, type }: Pick<AssetRecord, 'status' | 'type'>) {
+  return (type ? equipmentStatusCode(type, status) : status) === 'BAJA';
 }
 export function calendarDate(value: string | null) {
   if (value === null) return '—';

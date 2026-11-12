@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Printer } from 'lucide-react';
 import { RecordDialog } from '../../shared/RecordsUI';
-import { accountLabelFields, equipmentLabel } from '../../shared/equipmentLabel';
-import type { AccountLabel, ZebraLabel } from '../../shared/equipmentLabel';
+import { lineLabelFields, equipmentLabel } from '../../shared/equipmentLabel';
+import type { LineLabel, ZebraLabel } from '../../shared/equipmentLabel';
 import type { EquipmentRecord } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import { sendZebraLabel } from '../../shared/zebraPrint';
@@ -20,13 +20,12 @@ export function LabelPrintDialog({
   onPrinted: () => void;
   onClose: () => void;
 }) {
-  const [format, setFormat] = useState<ZebraLabel['kind']>(record.type === 'TELEFONO' ? 'account' : 'inventory');
-  const [fields, setFields] = useState<AccountLabel>({
-    kind: 'account',
+  const [format, setFormat] = useState<ZebraLabel['kind']>(record.type === 'TELEFONO' ? 'line' : 'inventory');
+  const [fields, setFields] = useState<LineLabel>({
+    kind: 'line',
+    id: record.id,
     line: record.line ?? '',
     serial: record.serial ?? '',
-    account: '',
-    password: '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +38,7 @@ export function LabelPrintDialog({
     try {
       const label = format === 'inventory'
         ? equipmentLabel(record)
-        : { ...fields, line: fields.line.trim(), serial: fields.serial.trim(), account: fields.account.trim() };
+        : fields;
       await sendZebraLabel(settings, label);
       onPrinted();
     } catch (failure: unknown) {
@@ -65,42 +64,38 @@ export function LabelPrintDialog({
             value={format}
             disabled={busy}
             onChange={(event) => {
-              const next = event.target.value === 'account' ? 'account' : 'inventory';
+              const next = event.target.value === 'line' ? 'line' : 'inventory';
               setFormat(next);
               setError('');
-              if (next === 'inventory') setFields((current) => ({ ...current, account: '', password: '' }));
             }}
           >
             <option value="inventory">Inventario</option>
-            <option value="account">Cuenta de usuario</option>
+            <option value="line">Línea y equipo</option>
           </select>
         </div>
-        {format === 'account' && (
+        {format === 'line' && (
           <>
             <div className="form-grid">
-              {accountLabelFields.map(({ key, title }) => (
+              {lineLabelFields.map(({ key, title, maxLength }) => (
                 <div className="field" key={key}>
                   <label htmlFor={'print-label-' + key}>{title}</label>
                   <input
                     className="form-input"
                     id={'print-label-' + key}
-                    type={key === 'password' ? 'password' : key === 'line' ? 'tel' : 'text'}
+                    type={key === 'line' ? 'tel' : 'text'}
+                    maxLength={maxLength}
                     value={fields[key]}
                     onChange={(event) => setFields({ ...fields, [key]: event.target.value })}
-                    autoComplete={key === 'password' ? 'new-password' : 'off'}
                     autoCapitalize="none"
                     spellCheck={false}
                     disabled={busy}
-                    required
                   />
                 </div>
               ))}
             </div>
-            <p className="field-hint">
-              Los cuatro datos aparecen en la etiqueta y en el QR. La cuenta y la contraseña se capturan para esta impresión.
-            </p>
           </>
         )}
+        <p className="field-hint">El QR contiene el Id numérico del equipo.</p>
         {error && <div className="message error" role="alert">{error}</div>}
         <div className="dialog-actions">
           <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Cancelar</button>

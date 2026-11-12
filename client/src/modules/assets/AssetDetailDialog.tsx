@@ -3,21 +3,24 @@ import type { FormEvent } from 'react';
 import { ClipboardPlus, Link2, Pencil } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { equipmentTypes, modules } from '../../shared/modules';
 import { canEdit, typeLabels } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
+import { AssetEvidenceForm, EvidenceReference } from './AssetEvidence';
 import { AssetMovementForm, AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPath, assetStatus, calendarDate, choices,
+  assetCategories, assetClasses, assetIdentifier, assetPendingLabels, assetPath, assetStatus, calendarDate, choices,
   controlLabels, controlStates, impacts, movementTypes, outcomeLabel, parseAssetDetail,
   parseAssets, parseMovements,
 } from './assetModel';
 import type { AssetLink, AssetMovement, AssetRecord, AssetRef } from './assetModel';
 import { AssignmentHistory } from './TrackingPage';
 
-export function MovementList({ items, onOpen }: {
+export function MovementList({ items, onOpen, onEvidence }: {
   items: AssetMovement[];
   onOpen?: (ref: AssetRef) => void;
+  onEvidence?: (item: AssetMovement) => void;
 }) {
   return (
     <ul className="registry-events">
@@ -30,7 +33,10 @@ export function MovementList({ items, onOpen }: {
           {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{assetIdentifier(item.asset, item.code)} · {item.name}</button>}
           <p>{outcomeLabel(item.type, item.outcome)} · {item.actor}{item.custodian && ' · ' + item.custodian}</p>
           {item.detail && <p className="registry-note">{item.detail}</p>}
-          {item.evidence && <p><strong>Evidencia</strong> {item.evidence}</p>}
+          {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}
+          {onEvidence && <button className="text-button" onClick={() => onEvidence(item)}>
+            {item.evidence ? 'Editar referencia' : 'Agregar evidencia'}
+          </button>}
           {item.vendor && <p><strong>Proveedor</strong> {item.vendor}</p>}
           {item.approvedBy && <p><strong>Autorizó</strong> {item.approvedBy}</p>}
           {item.controls && (
@@ -57,6 +63,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   const endpoint = assetPath(target);
   const [section, setSection] = useState<'profile' | 'movements' | 'assignments'>('profile');
   const [editor, setEditor] = useState<'profile' | 'movement' | 'link' | null>(null);
+  const [evidence, setEvidence] = useState<AssetMovement | null>(null);
   const [remove, setRemove] = useState<AssetLink | null>(null);
   const [page, setPage] = useState(1);
   const detail = useResource(endpoint, parseAssetDetail, onExpired);
@@ -65,6 +72,8 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   );
   const writer = canEdit(session.user.roles);
   const asset = detail.data?.asset;
+  const pending = detail.data?.pending ?? [];
+  const equipmentModule = asset?.type && modules.find(({ key }) => equipmentTypes[key] === asset.type);
   function saved() {
     setEditor(null);
     detail.reload();
@@ -74,63 +83,76 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   return (
     <>
       <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && assetIdentifier(asset, asset.code) + ' · ' + assetCategories[asset.category]} onClose={onClose} wide>
-        {detail.error && <div className="message error" role="alert">{detail.error}</div>}
-        {!asset && !detail.error && <EmptyState loading={detail.loading} />}
-        {asset && (
-          <>
-            <div className="registry-detail-tools">
-              <div className="registry-tabs" aria-label="Detalle del activo">
-                <button aria-pressed={section === 'profile'} onClick={() => setSection('profile')}>Datos</button>
-                <button aria-pressed={section === 'movements'} onClick={() => setSection('movements')}>Movimientos</button>
-                {asset.kind === 'equipo' && (
-                  <button aria-pressed={section === 'assignments'} onClick={() => setSection('assignments')}>Asignaciones</button>
+        <div className="record-body">
+          {detail.error && <div className="message error" role="alert">{detail.error}</div>}
+          {!asset && !detail.error && <EmptyState loading={detail.loading} />}
+          {asset && (
+            <>
+              <div className="registry-detail-tools">
+                <div className="registry-tabs" aria-label="Detalle del activo">
+                  <button aria-pressed={section === 'profile'} onClick={() => setSection('profile')}>Datos</button>
+                  <button aria-pressed={section === 'movements'} onClick={() => setSection('movements')}>Movimientos</button>
+                  {asset.kind === 'equipo' && (
+                    <button aria-pressed={section === 'assignments'} onClick={() => setSection('assignments')}>Asignaciones</button>
+                  )}
+                </div>
+                {writer && (
+                  <div className="registry-actions">
+                    <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
+                    <button className="primary-button" onClick={() => setEditor('movement')}><ClipboardPlus size={17} /> Registrar movimiento</button>
+                  </div>
                 )}
               </div>
-              {writer && (
-                <div className="registry-actions">
-                  <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
-                  <button className="primary-button" onClick={() => setEditor('movement')}><ClipboardPlus size={17} /> Registrar movimiento</button>
-                </div>
-              )}
-            </div>
-            {section === 'profile' && (
-              <>
-                <AssetFacts asset={asset} />
-                <section className="registry-links">
-                  <div className="registry-section-heading">
-                    <h3>{asset.category === 'INFORMACION' ? 'Activos de apoyo' : 'Información que soporta'}</h3>
-                    {writer && asset.category === 'INFORMACION' && (
-                      <button className="secondary-button" onClick={() => setEditor('link')}><Link2 size={16} /> Vincular apoyo</button>
-                    )}
-                  </div>
-                  {(detail.data?.links ?? []).length === 0 && <p>Sin activos vinculados.</p>}
-                  <ul>
-                    {detail.data?.links.map((link) => (
-                      <li key={link.id}>
-                        <button className="text-button" onClick={() => onOpen(link.asset)}>{assetIdentifier(link.asset, link.code)} · {link.name}</button>
-                        <span>{assetCategories[link.category]}</span>
-                        {writer && link.direction === 'apoyo' && (
-                          <button className="text-button" onClick={() => setRemove(link)}>Retirar vínculo</button>
+              {section === 'profile' && (
+                <>
+                  <AssetFacts asset={asset} />
+                  {!!pending.length && (
+                    <section className="registry-links">
+                      <div className="registry-section-heading">
+                        <h3>Pendientes del activo</h3>
+                        {equipmentModule && (pending.includes('status') || pending.includes('inventory')) && (
+                          <a className="text-button" href={'#' + equipmentModule.key + '?equipo=' + asset.id}>Abrir en {equipmentModule.label}</a>
                         )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </>
-            )}
-            {section === 'movements' && (
-              <>
-                {movements.error && <div className="message error" role="alert">{movements.error}</div>}
-                {movements.data?.items.length ? <MovementList items={movements.data.items} /> :
-                  !movements.error && <EmptyState loading={movements.loading} hint="Los movimientos registrados aparecerán aquí." />}
-                {movements.data && <PageFooter {...movements.data} loading={movements.loading} onPage={setPage} />}
-              </>
-            )}
-            {section === 'assignments' && (
-              <AssignmentHistory mode="reassignments" groupKey={asset.id} onExpired={onExpired} />
-            )}
-          </>
-        )}
+                      </div>
+                      <ul className="registry-pending-tags">{pending.map((key) => <li key={key}>{assetPendingLabels[key]}</li>)}</ul>
+                    </section>
+                  )}
+                  <section className="registry-links">
+                    <div className="registry-section-heading">
+                      <h3>{asset.category === 'INFORMACION' ? 'Activos de apoyo' : 'Información que soporta'}</h3>
+                      {writer && asset.category === 'INFORMACION' && (
+                        <button className="secondary-button" onClick={() => setEditor('link')}><Link2 size={16} /> Vincular apoyo</button>
+                      )}
+                    </div>
+                    {(detail.data?.links ?? []).length === 0 && <p>Sin activos vinculados.</p>}
+                    <ul>
+                      {detail.data?.links.map((link) => (
+                        <li key={link.id}>
+                          <button className="text-button" onClick={() => onOpen(link.asset)}>{assetIdentifier(link.asset, link.code)} · {link.name}</button>
+                          <span>{assetCategories[link.category]}</span>
+                          {writer && link.direction === 'apoyo' && (
+                            <button className="text-button" onClick={() => setRemove(link)}>Retirar vínculo</button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                </>
+              )}
+              {section === 'movements' && (
+                <>
+                  {movements.error && <div className="message error" role="alert">{movements.error}</div>}
+                  {movements.data?.items.length ? <MovementList items={movements.data.items} onEvidence={writer ? setEvidence : undefined} /> :
+                    !movements.error && <EmptyState loading={movements.loading} hint="Los movimientos registrados aparecerán aquí." />}
+                  {movements.data && <PageFooter {...movements.data} loading={movements.loading} onPage={setPage} />}
+                </>
+              )}
+              {section === 'assignments' && (
+                <AssignmentHistory mode="reassignments" groupKey={asset.id} onExpired={onExpired} />
+              )}
+            </>
+          )}
+        </div>
       </RecordDialog>
       {asset && editor === 'profile' && (
         <AssetProfileForm asset={asset} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
@@ -142,12 +164,15 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
       {editor === 'link' && (
         <LinkAssetForm target={target} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
       )}
+      {evidence && <AssetEvidenceForm item={evidence} session={session} onExpired={onExpired} onClose={() => setEvidence(null)}
+        onSaved={() => { setEvidence(null); saved(); }} />}
       {remove && (
         <Confirmation title="Retirar vínculo" description={'Se retirará la relación con ' + remove.name + '.'} action="Retirar vínculo"
           onClose={() => setRemove(null)} onExpired={onExpired}
           onConfirm={async () => {
             await api(endpoint + '/links/' + remove.id + '/remove', { method: 'POST', body: {}, csrf: session.csrfToken });
             detail.reload();
+            onChanged();
           }} />
       )}
     </>
@@ -157,7 +182,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
 function AssetFacts({ asset }: { asset: AssetRecord }) {
   const facts = [
     ['ID', asset.id], ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
-    ['Marca', asset.brand], ...(asset.type === 'TELEFONO' ? [] : [['Serie', asset.serial]]),
+    ['Marca', asset.brand], asset.type === 'TELEFONO' ? ['IMEI', asset.imeis] : ['Serie', asset.serial],
     ['Custodio', asset.custodian], ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
     ['Fecha de compra', calendarDate(asset.purchaseDate)], ['Estado', assetStatus(asset)],
     ['Clasificación', asset.classification && assetClasses[asset.classification]],

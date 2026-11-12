@@ -1,20 +1,38 @@
-# Ciclo de activos de Inventario IT
+# Ciclo de activos en Querétaro
+
+Procedimiento para revisión del IT Coordinator. Aplica al inventario local y a los activos de información y de apoyo que se incluyan en el alcance acordado.
 
 ## Activación
 
-Importa [005_ciclo_activos.sql](../database/migrations/005_ciclo_activos.sql) en la base de Inventario IT. La migración crea tres tablas de control y utiliza los equipos, usuarios y asignaciones que ya existen.
+En una instalación existente, aplica [008_salidas_activos.sql](../database/migrations/008_salidas_activos.sql) después de [005_ciclo_activos.sql](../database/migrations/005_ciclo_activos.sql). La migración añade expedientes y sus puntos de revisión con referencias a los responsables, asignaciones y movimientos existentes.
 
-## Captura y revisión
+## Operación
 
-1. **Registro.** Los equipos que ya están en Laptops, PCs, Teléfonos y Otros aparecen en Ciclo de activos. Completa su propietario, fecha de compra y clasificación. Para un equipo físico nuevo, regístralo en su sección para conservar su modelo y sus identificadores. Usa Agregar activo para registrar información, aplicaciones, servicios y otros activos gestionados fuera del inventario de equipos.
-2. **Clasificación.** Evalúa confidencialidad, integridad y disponibilidad en cada activo de información. Vincula los equipos, aplicaciones, redes, servicios u otros activos que lo soportan.
-3. **Entrega y recepción.** Asigna el equipo en su sección. Cuando el custodio haya firmado el resguardo, registra una Recepción firmada y anota la referencia al documento o al ticket. El formulario guarda la referencia de evidencia.
-4. **Operación.** Registra las revisiones de BitLocker, Defender, Intune, MFA, bloqueo de pantalla y antivirus según corresponda. Usa Cambio técnico o de ubicación para anotar actualizaciones y Reparación para registrar el proveedor, la autorización de salida y la recepción de regreso.
-5. **Inventario físico.** Filtra por Verificación pendiente. Revisa la presencia e identidad del activo y registra el resultado. El filtro incluye activos vigentes que requieren seguimiento o que llevan un año sin confirmación de presencia.
-6. **Pérdida o robo.** Registra el incidente con su fecha, referencia y acciones realizadas. Las acciones operativas, como el bloqueo del dispositivo, se ejecutan desde las herramientas autorizadas de TI.
-7. **Devolución.** Consulta Reasignaciones → Por responsable para revisar lo que tiene cada persona. Registra Pendiente si falta recuperar el equipo y Recibido al confirmar la entrega. Recibido cierra la asignación vigente que aparece en la ficha.
-8. **Baja y disposición.** Da de baja el equipo en su sección o cambia el estado del activo independiente en su ficha. Registra el método de disposición y la referencia al acta, certificado o registro de borrado.
+| Paso | Quién participa | Registro en Inventario IT |
+| --- | --- | --- |
+| Alta y clasificación | TI registra. El propietario del activo valida los datos y la clasificación. | Completa propietario, área, ubicación, fecha de compra e identificador según el tipo. Registra información, aplicaciones, servicios, red y OT en **Agregar activo**. Para información, evalúa confidencialidad, integridad y disponibilidad y vincula los activos de apoyo reales. |
+| Entrega | TI asigna. El custodio confirma la recepción. | Genera el resguardo en la ficha del equipo. Después de la firma, registra **Recepción firmada** para esa asignación con su folio o enlace. |
+| Seguridad y cambios | TI verifica los controles y documenta intervenciones. | Registra **Revisión de seguridad** con los resultados de BitLocker, Defender, Intune, MFA, bloqueo de pantalla y antivirus según el equipo. Adjunta la referencia de la comprobación. Usa **Cambio técnico o de ubicación** para traslados y actualizaciones. |
+| Verificación anual | La persona que inspecciona confirma el resultado con su cuenta. | Abre **Pendientes → Verificación física pendiente**, comprueba presencia e identidad y registra **Presente**, **No localizado** o **Datos a corregir**. Registra el folio de la revisión cuando exista. |
+| Pérdida o robo | El custodio reporta. TI y Seguridad atienden el incidente. | Registra el tipo, fecha, ticket y acciones confirmadas. Ejecuta el bloqueo y la revisión de accesos en las herramientas corporativas. |
+| Reparación | TI registra y el responsable autorizado aprueba la salida. | Registra **Enviado** y **Recibido** con proveedor, autorización y referencia de la orden. |
+| Salida de personal | RH entrega el folio. TI verifica equipos. Quien administra los accesos confirma su retiro. | Abre **Bajas de personal**, selecciona al responsable por su Id y agrega gafetes, llaves o accesorios según el caso. **Actualizar equipos** incorpora las asignaciones vigentes nuevas. Marca cada punto con fecha y evidencia. **Equipo recibido** registra la devolución de esa asignación o vincula una devolución existente. Una excepción conserva el motivo y su referencia para seguimiento. |
+| Retiro y disposición | TI valida la baja. El responsable del proceso resguarda el acta. | Aplica **Baja** y registra **Disposición final** con el método y la referencia del certificado de borrado, destrucción o disposición. |
 
-Reasignaciones muestra los intervalos conservados en la base. Posibles duplicados compara códigos o series sin separadores. Líneas reutilizadas muestra los intervalos en los que una línea estuvo asociada a distintos teléfonos. Las coincidencias se revisan por separado.
+En una devolución fuera de una baja de personal, usa **Devolución** en la ficha del activo. Actualiza el estatus y la ubicación del equipo cuando lo reintegres a almacén o lo traslades. Revisa la línea y los accesorios asociados durante la devolución de un teléfono.
 
-Exportar Excel genera Activos, Asignaciones, Transferencias, Devoluciones, Disposición y Verificación anual. Transferencias reúne el histórico de asignaciones de equipos. La fecha capturada de cada movimiento se muestra en su propia pestaña. Las fechas de apertura y cierre de asignación se exportan en UTC.
+## Evidencias y seguimiento
+
+- **Pendientes** muestra los activos con datos incompletos, recepciones, verificaciones, revisiones de seguridad y disposiciones por documentar. Abre el grupo y revisa la ficha antes de completar un registro. Los teléfonos con estatus por confirmar requieren verificación en sitio o consulta de su historial.
+- En **Movimientos**, agrega o corrige el folio o enlace de una evidencia. El histórico conserva quién hizo el cambio y ambas referencias. Guarda los resguardos firmados, órdenes, tickets y certificados en su repositorio autorizado con permisos acordes a la información.
+- En **Reasignaciones** puedes revisar posibles duplicados, nombres repetidos e historial de líneas. Confirma el identificador físico y el Id de responsable antes de corregir la ficha correspondiente.
+- **Exportar Excel** genera Activos, Asignaciones, Transferencias, Devoluciones, Disposición y Verificación anual. Incluye el Id del activo, los IMEI registrados, los vínculos de apoyo y las referencias de recepción. Las fechas de apertura y cierre de asignación se exportan en UTC.
+
+## Puesta en operación
+
+1. El IT Coordinator valida el alcance, las funciones responsables, el acceso a evidencias y el calendario de verificación local.
+2. Cada área confirma sus activos de información, propietario, clasificación y sistemas de apoyo. Por ejemplo, vincula los planos de Ingeniería con el repositorio y el servicio de respaldo que realmente utilicen.
+3. TI documenta una entrega firmada, una verificación física, una baja de personal y una disposición con registros reales. Comprueba que cada folio se pueda consultar desde la ficha o su fuente autorizada.
+4. Usa cuentas nominativas para registrar las acciones y valida con TI corporativo los requisitos de acceso y MFA. Reemplaza las etiquetas anteriores que contengan contraseñas y gestiona el cambio de esas credenciales con sus responsables.
+
+El alcance de evaluación se acuerda según el manual de participación de ENX y el alcance del sistema de gestión de seguridad de la información de la organización. [Manual de TISAX](https://portal.enx.com/handbook/) · [ISO/IEC 27001](https://www.iso.org/standard/27001)

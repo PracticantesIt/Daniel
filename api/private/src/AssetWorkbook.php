@@ -19,7 +19,7 @@ function assetWorksheet(array $columns, iterable $rows): string
         . '<sheetFormatPr defaultRowHeight="16"/><cols>';
     foreach ($columns as $index => $column) {
         $width = match ($column) {
-            'Activo', 'Modelo', 'Detalle', 'Evidencia', 'Evidencia de recepción' => 34,
+            'Activo', 'Modelo', 'Detalle', 'Evidencia', 'Evidencia de recepción', 'Activos de apoyo', 'IMEI' => 34,
             'Custodio', 'Propietario', 'Ubicación', 'Área', 'Resultado' => 24,
             default => 19,
         };
@@ -43,14 +43,44 @@ function assetWorksheet(array $columns, iterable $rows): string
     return $xml . '</sheetData><autoFilter ref="A1:' . $lastColumn . $number . '"/></worksheet>';
 }
 
+function workbookAssetStatus(array $asset): string
+{
+    return match ($asset['status']) {
+        'LEGADO_0' => match ($asset['type']) {
+            'TELEFONO' => 'Por confirmar',
+            'OTRO' => 'Baja',
+            default => 'Almacén',
+        },
+        'LEGADO_1', 'OPERATIVO' => 'Operativo',
+        'LEGADO_2', 'MANTENIMIENTO' => 'Mantenimiento',
+        'LEGADO_3', 'BAJA' => 'Baja',
+        'ALMACEN' => 'Almacén',
+        'ACTIVO' => 'Activo',
+        'DANADO' => 'Dañado',
+        'EXTRAVIADO' => 'Extraviado',
+        default => $asset['status'],
+    };
+}
+
+function workbookAssetSupport(array $links): ?string
+{
+    if ($links === []) { return null; }
+    $text = implode("\n",$links);
+    if (strlen($text) <= 32000) { return $text; }
+    $lastLine = strrpos(substr($text,0,32000),"\n");
+    return substr($text,0,$lastLine === false ? 0 : $lastLine) . "\nConsulta todos los vínculos en la ficha del activo.";
+}
+
 function assetWorkbook(array $report): DocumentDownload
 {
     $assetRows = static function () use ($report): iterable {
         foreach ($report['assets'] as $asset) {
             yield [
-                $asset['id'],$asset['code'],$asset['name'],$asset['type'] ?? $asset['category'],$asset['brand'],$asset['serial'],
-                $asset['custodian'],$asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],$asset['status'],
+                $asset['id'],$asset['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',$asset['code'],$asset['name'],
+                $asset['type'] ?? $asset['category'],$asset['brand'],$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
+                $asset['custodian'],$asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],workbookAssetStatus($asset),
                 $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
+                $asset['kind'] === 'catalogo' ? workbookAssetSupport($report['support'][$asset['id']] ?? []) : null,
             ];
         }
     };
@@ -82,17 +112,18 @@ function assetWorkbook(array $report): DocumentDownload
         foreach ($report['movements'] as $movement) {
             if ($movement['type'] === $type) {
                 yield [
-                    $movement['id'],$movement['code'],$movement['name'],$movement['date'],$movement['outcome'],$movement['custodian'],
+                    $movement['id'],$movement['assetId'],$movement['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',
+                    $movement['code'],$movement['name'],$movement['date'],$movement['outcome'],$movement['custodian'],
                     $movement['actor'],$movement['detail'],$movement['evidence'],$movement['assignmentId'],
                 ];
             }
         }
     };
     $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción'];
-    $eventColumns = ['ID movimiento','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
+    $eventColumns = ['ID movimiento','ID activo','Origen','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
     $sheets = [
-        ['Activos',['ID','Código','Activo','Tipo','Marca','Serie','Custodio','Área','Ubicación','Fecha de compra','Propietario','Estado',
-            'Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación'],$assetRows()],
+        ['Activos',['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra','Propietario','Estado',
+            'Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo'],$assetRows()],
         ['Asignaciones',$assignmentColumns,$assignmentRows(true)],
         ['Transferencias',$assignmentColumns,$assignmentRows(false)],
         ['Devoluciones',$eventColumns,$eventRows('DEVOLUCION')],

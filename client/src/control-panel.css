@@ -273,6 +273,34 @@
 .registry-links p { margin-top: 8px; color: var(--ui-secondary); }
 .registry-links ul, .registry-events { list-style: none; margin: 10px 0 0; padding: 0; }
 .registry-links li { display: flex; flex-wrap: wrap; gap: 8px 13px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--ui-border); }
+.registry-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+  gap: 12px;
+}
+.registry-summary-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: end;
+  text-align: left;
+  color: var(--ui-ink);
+  background: #fff;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  padding: 16px;
+  cursor: pointer;
+}
+.registry-summary-card:hover { border-color: #83b2d1; background: #f6fbff; }
+.registry-summary-card span { grid-column: 1 / -1; font-size: 13px; align-self: start; }
+.registry-summary-card strong { font-size: 26px; color: #0b4f7b; }
+.registry-summary-card svg { margin-bottom: 4px; color: #3e80ac; }
+.registry-links .registry-pending-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.registry-pending-tags li { font-size: 12px; }
+.departure-content { display: grid; gap: 12px; }
+.departure-content :is(.registry-events, .registry-facts) { margin: 0; }
+.workspace .departure-content .departure-add { padding: 0; margin: 6px 0 0; flex-wrap: wrap; }
+.departure-add > .field { min-width: min(100%, 220px); }
 .registry-events { display: grid; gap: 9px; }
 .registry-page .data-panel > .registry-events { padding: 0 15px 15px; }
 .registry-events li { border: 1px solid var(--ui-border); background: #fff; border-radius: 9px; padding: 11px 13px; overflow-wrap: anywhere; }
@@ -290,6 +318,8 @@
   .control-management-link + .control-management-link { border-top: 0; }
 }
 @media (max-width: 780px) {
+  .registry-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .registry-summary-card { padding: 13px; }
   .workspace { --ui-header-height: 112px; }
   .control-hero { grid-template-columns: 1fr; gap: 19px; }
   .control-hero h1 { font-size: clamp(35px, 9vw, 46px); }

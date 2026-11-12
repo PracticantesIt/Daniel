@@ -16,21 +16,18 @@ export interface EquipmentLabel {
   model: string;
 }
 
-export interface AccountLabel {
-  kind: 'account';
+export interface LineLabel {
+  kind: 'line';
+  id: EntityId;
   line: string;
   serial: string;
-  account: string;
-  password: string;
 }
 
-export type ZebraLabel = EquipmentLabel | AccountLabel;
+export type ZebraLabel = EquipmentLabel | LineLabel;
 
-export const accountLabelFields = [
-  { key: 'line', title: 'Línea asignada' },
-  { key: 'serial', title: 'Serial' },
-  { key: 'account', title: 'Cuenta de usuario' },
-  { key: 'password', title: 'Contraseña' },
+export const lineLabelFields = [
+  { key: 'line', title: 'Línea asignada', maxLength: 24 },
+  { key: 'serial', title: 'Serie', maxLength: 100 },
 ] as const;
 
 export function equipmentLabel(record: EquipmentRecord): EquipmentLabel {
@@ -102,43 +99,31 @@ function wrapValue(ctx: CanvasRenderingContext2D, value: string, width: number):
   return [...lines, line];
 }
 
-function drawAccountLabel(
+function drawLineLabel(
   ctx: CanvasRenderingContext2D,
-  label: AccountLabel,
-  qrFactory: typeof qrCodeFactory,
+  label: LineLabel,
+  qr: ReturnType<typeof qrCodeFactory>,
   dot: (value: number) => number,
   width: number,
 ) {
-  const fields = accountLabelFields.map(({ key, title }) => ({ title, value: label[key] }));
-  if (fields.some(({ value }) => !value.trim() || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)))
-    throw new Error('Completa los cuatro datos de la etiqueta en una sola línea por campo.');
-  const bytes = new TextEncoder().encode(fields.map(({ title, value }) => title + ': ' + value).join('\n'));
-  const sizeError = 'Los datos son demasiado largos para la etiqueta de 1.6 × 1.2 pulgadas.';
-  if (bytes.length > 256) throw new Error(sizeError);
-  // The QR library takes a byte string. Encode the entered text in UTF-8 first.
-  const payload = String.fromCharCode(...bytes);
-  const bodyHeight = dot(172);
-  const minCell = dot(2.6);
-  let qr = qrFactory(0, 'M');
-  qr.addData(payload, 'Byte');
-  qr.make();
-  if ((qr.getModuleCount() + 8) * minCell > bodyHeight) {
-    qr = qrFactory(0, 'L');
-    qr.addData(payload, 'Byte');
-    qr.make();
-  }
-  const qrModules = qr.getModuleCount() + 8;
-  const cell = Math.min(dot(4), Math.floor(bodyHeight / qrModules));
-  if (cell < minCell) throw new Error(sizeError);
+  const fields = [
+    { title: 'Id', value: label.id },
+    { title: 'Línea asignada', value: label.line.trim() || 'Sin línea' },
+    { title: 'Serie', value: label.serial.trim() || 'Sin serie' },
+  ];
+  if (fields.some(({ value }) => /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)))
+    throw new Error('Escribe una sola línea de texto por campo.');
 
+  const cell = dot(4);
+  const qrSize = (qr.getModuleCount() + 8) * cell;
+  const bodyHeight = dot(172);
   const margin = dot(10);
   const top = dot(60);
-  const qrSize = qrModules * cell;
-  const textX = margin + qrSize + dot(4);
-  const textWidth = width - textX - dot(8);
-  const titleHeight = dot(13);
-  const gap = dot(4);
-  for (const size of [15, 14, 12]) {
+  const textX = margin + qrSize + dot(8);
+  const textWidth = width - textX - dot(10);
+  const titleHeight = dot(15);
+  const gap = dot(5);
+  for (const size of [18, 16, 14]) {
     const valueFont = '700 ' + dot(size) + 'px Consolas, monospace';
     const lineHeight = dot(size + 2);
     ctx.font = valueFont;
@@ -149,7 +134,7 @@ function drawAccountLabel(
     drawQr(ctx, qr, margin, top + Math.floor((bodyHeight - qrSize) / 2), cell);
     let y = top + Math.floor((bodyHeight - textHeight) / 2);
     for (const { title, lines } of wrapped) {
-      ctx.font = '700 ' + dot(12) + 'px Arial, sans-serif';
+      ctx.font = '700 ' + dot(13) + 'px Arial, sans-serif';
       ctx.fillText(title, textX, y);
       y += titleHeight;
       ctx.font = valueFont;
@@ -161,7 +146,7 @@ function drawAccountLabel(
     }
     return;
   }
-  throw new Error(sizeError);
+  throw new Error('La línea o serie es demasiado larga para la etiqueta de 1.6 × 1.2 pulgadas.');
 }
 
 function monochromeGraphic(ctx: CanvasRenderingContext2D, width: number, height: number) {
@@ -202,25 +187,25 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'top';
   const margin = dot(13);
-  const isAccountLabel = label.kind === 'account';
-  const logoWidth = dot(isAccountLabel ? 65 : 76);
+  const isLineLabel = label.kind === 'line';
+  const logoWidth = dot(isLineLabel ? 65 : 76);
   ctx.drawImage(
     logo,
     margin,
-    dot(isAccountLabel ? 7 : 9),
+    dot(isLineLabel ? 7 : 9),
     logoWidth,
     Math.round((logoWidth * logo.naturalHeight) / logo.naturalWidth),
   );
-  const headerX = dot(isAccountLabel ? 92 : 103);
-  fitText(ctx, 'IT Querétaro', headerX, dot(isAccountLabel ? 13 : 19), width - headerX - margin, dot(30), dot(24));
-  ctx.fillRect(margin, dot(isAccountLabel ? 53 : 61), width - 2 * margin, dot(2));
+  const headerX = dot(isLineLabel ? 92 : 103);
+  fitText(ctx, 'IT Querétaro', headerX, dot(isLineLabel ? 13 : 19), width - headerX - margin, dot(30), dot(24));
+  ctx.fillRect(margin, dot(isLineLabel ? 53 : 61), width - 2 * margin, dot(2));
 
-  if (label.kind === 'account') {
-    drawAccountLabel(ctx, label, qrCode, dot, width);
+  const qr = qrCode(1, 'M');
+  qr.addData(label.id, 'Numeric');
+  qr.make();
+  if (label.kind === 'line') {
+    drawLineLabel(ctx, label, qr, dot, width);
   } else {
-    const qr = qrCode(1, 'M');
-    qr.addData(label.id, 'Numeric');
-    qr.make();
     const cell = dot(4);
     drawQr(ctx, qr, margin, dot(68), cell);
     const bodyX = margin + (qr.getModuleCount() + 8) * cell + dot(4);

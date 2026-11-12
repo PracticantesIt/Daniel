@@ -5,12 +5,15 @@ import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
 import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
+import { AssetDepartures } from './AssetDepartures';
+import { AssetEvidenceForm } from './AssetEvidence';
 import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPath, assetStatus, calendarDate, choices, movementTypes, parseAssets, parseMovements,
+  assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetStatus, calendarDate, choices,
+  movementTypes, parseAssetPending, parseAssets, parseMovements,
 } from './assetModel';
-import type { AssetCategory, AssetRef, MovementType } from './assetModel';
+import type { AssetCategory, AssetMovement, AssetPending, AssetPendingCounts, AssetRef, MovementType } from './assetModel';
 
 function linkedAsset(): AssetRef | null {
   const params = new URLSearchParams(window.location.hash.split('?')[1]);
@@ -21,12 +24,14 @@ function linkedAsset(): AssetRef | null {
 }
 
 export function AssetsPage({ session, onExpired }: { session: Session; onExpired: () => void }) {
-  const [tab, setTab] = useState<'register' | 'movements'>('register');
+  const [tab, setTab] = useState<'register' | 'movements' | 'pending' | 'departures'>('register');
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'all' | AssetCategory>('all');
-  const [verification, setVerification] = useState('all');
+  const [pending, setPending] = useState<'all' | AssetPending>('all');
+  const [evidenceFilter, setEvidenceFilter] = useState('all');
+  const [evidence, setEvidence] = useState<AssetMovement | null>(null);
   const [movement, setMovement] = useState<'all' | MovementType>('all');
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
   const [creating, setCreating] = useState(false);
@@ -34,11 +39,12 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [error, setError] = useState('');
   const writer = canEdit(session.user.roles);
   const assets = useResource(tab === 'register'
-    ? '/assets?' + new URLSearchParams({ q: search, category, verification, page: String(page) })
+    ? '/assets?' + new URLSearchParams({ q: search, category, pending, page: String(page) })
     : null, parseAssets, onExpired);
   const movements = useResource(tab === 'movements'
-    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, page: String(page) })
+    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, evidence: evidenceFilter, page: String(page) })
     : null, parseMovements, onExpired);
+  const counts = useResource(tab === 'pending' ? '/assets/pending' : null, parseAssetPending, onExpired);
   const result = tab === 'register' ? assets : movements;
   useEffect(() => {
     function changed() { setTarget(linkedAsset()); }
@@ -49,7 +55,21 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     if (linkedAsset()) window.history.replaceState(window.history.state, '', '#activos');
     setTarget(null);
   }
-  function reload() { assets.reload(); movements.reload(); }
+  function reload() { assets.reload(); movements.reload(); counts.reload(); }
+  function showPending(filter: AssetPending | 'informationAssets' | 'evidence') {
+    setQuery('');
+    setSearch('');
+    setPage(1);
+    if (filter === 'evidence') {
+      setMovement('all');
+      setEvidenceFilter('missing');
+      setTab('movements');
+    } else {
+      setCategory(filter === 'informationAssets' ? 'INFORMACION' : 'all');
+      setPending(filter === 'informationAssets' ? 'all' : filter);
+      setTab('register');
+    }
+  }
   async function exportReport() {
     setError('');
     setExporting(true);
@@ -82,8 +102,18 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       <div className="registry-tabs" aria-label="Ciclo de activos">
         <button aria-pressed={tab === 'register'} onClick={() => { setTab('register'); setPage(1); }}>Registro</button>
         <button aria-pressed={tab === 'movements'} onClick={() => { setTab('movements'); setPage(1); }}>Movimientos</button>
+        <button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>Pendientes</button>
+        {writer && <button aria-pressed={tab === 'departures'} onClick={() => setTab('departures')}>Bajas de personal</button>}
       </div>
-      <section className="data-panel" aria-busy={result.loading}>
+      {writer && tab === 'departures' && <AssetDepartures session={session} onExpired={onExpired} onChanged={reload} />}
+      {tab === 'pending' && (
+        <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
+          {counts.error && <div className="message error" role="alert">{counts.error}<button className="text-button" onClick={counts.reload}>Reintentar</button></div>}
+          {counts.loading && <EmptyState loading />}
+          {!counts.loading && counts.data && <PendingAssets counts={counts.data} onSelect={showPending} />}
+        </section>
+      )}
+      {(tab === 'register' || tab === 'movements') && <section className="data-panel" aria-busy={result.loading}>
         <form className="list-toolbar" onSubmit={(event) => {
           event.preventDefault(); setPage(1); setSearch(query.trim());
         }}>
@@ -101,20 +131,28 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                 <option value="all">Todas las categorías</option>
                 {choices(assetCategories).map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
               </select>
-              <select className="form-input" aria-label="Filtro de verificación" value={verification} onChange={(event) => {
-                setVerification(event.target.value); setPage(1);
+              <select className="form-input" aria-label="Pendiente" value={pending} onChange={(event) => {
+                setPending(event.target.value as typeof pending); setPage(1);
               }}>
-                <option value="all">Cualquier verificación</option>
-                <option value="due">Verificación pendiente</option>
+                <option value="all">Todos los activos</option>
+                {choices(assetPendingLabels).map((key) => <option key={key} value={key}>{assetPendingLabels[key]}</option>)}
               </select>
             </>
           ) : (
-            <select className="form-input" aria-label="Tipo de movimiento" value={movement} onChange={(event) => {
-              setMovement(event.target.value as typeof movement); setPage(1);
-            }}>
-              <option value="all">Todos los movimientos</option>
-              {choices(movementTypes).map((key) => <option key={key} value={key}>{movementTypes[key]}</option>)}
-            </select>
+            <>
+              <select className="form-input" aria-label="Tipo de movimiento" value={movement} onChange={(event) => {
+                setMovement(event.target.value as typeof movement); setPage(1);
+              }}>
+                <option value="all">Todos los movimientos</option>
+                {choices(movementTypes).map((key) => <option key={key} value={key}>{movementTypes[key]}</option>)}
+              </select>
+              <select className="form-input" aria-label="Evidencia" value={evidenceFilter} onChange={(event) => {
+                setEvidenceFilter(event.target.value); setPage(1);
+              }}>
+                <option value="all">Con o sin evidencia</option>
+                <option value="missing">Sin referencia</option>
+              </select>
+            </>
           )}
         </form>
         {result.error && <div className="message error" role="alert">{result.error}<button className="text-button" onClick={result.reload}>Reintentar</button></div>}
@@ -143,14 +181,42 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           </div>
         )}
         {tab === 'movements' && !movements.loading && !!movements.data?.items.length && (
-          <MovementList items={movements.data.items} onOpen={setTarget} />
+          <MovementList items={movements.data.items} onOpen={setTarget} onEvidence={writer ? setEvidence : undefined} />
         )}
         {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
-      </section>
+      </section>}
+      {evidence && <AssetEvidenceForm item={evidence} session={session} onExpired={onExpired} onClose={() => setEvidence(null)}
+        onSaved={() => { setEvidence(null); setPage(1); reload(); }} />}
       {target && <AssetDetailDialog key={assetPath(target)} target={target} session={session} onExpired={onExpired}
         onChanged={reload} onClose={closeTarget} onOpen={setTarget} />}
       {creating && <AssetProfileForm asset={null} session={session} onExpired={onExpired} onClose={() => setCreating(false)}
         onSaved={(asset) => { setCreating(false); setTarget(asset); reload(); }} />}
     </section>
+  );
+}
+
+const pendingCards = {
+  ...assetPendingLabels,
+  informationAssets: 'Activos de información registrados',
+  evidence: 'Movimientos sin referencia',
+} as const;
+
+function PendingAssets({ counts, onSelect }: {
+  counts: AssetPendingCounts;
+  onSelect: (key: keyof AssetPendingCounts) => void;
+}) {
+  return (
+    <>
+      <p className="registry-caption">Abre un grupo para revisar sus registros. Un activo puede tener varios pendientes.</p>
+      <div className="registry-summary">
+        {choices(pendingCards).map((key) => (
+          <button key={key} className="registry-summary-card" onClick={() => onSelect(key)}>
+            <span>{pendingCards[key]}</span>
+            <strong>{counts[key]}</strong>
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

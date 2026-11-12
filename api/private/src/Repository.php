@@ -32,6 +32,7 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     use ManagesEquipment;
     use ReadsEquipmentTracking;
     use ManagesAssets;
+    use ManagesAssetDepartures;
     use ReadsHistory;
     use ManagesKnowledge;
     use ManagesCustody;

@@ -43,6 +43,10 @@ const labels: Record<string, string> = {
   slot: 'Ranura',
   username: 'Usuario',
   email: 'Correo',
+  evidence: 'Evidencia',
+  folio: 'Folio de RH',
+  outcome: 'Resultado',
+  concept: 'Concepto',
 };
 const internal = new Set([
   'version',
