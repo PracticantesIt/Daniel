@@ -7,6 +7,8 @@ final class HttpFailure extends \RuntimeException
 {
     public function __construct(public int $status, string $message, public array $headers = []) { parent::__construct($message); }
 }
+const SESSION_IDLE_SECONDS = 1800;
+
 function base64url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
 function publicUser(array $user): array { return ['id' => (string) $user['id'], 'nombre_usuario' => $user['nombre_usuario'], 'roles' => $user['roles'] ?? []]; }
 function validPassword(mixed $value): bool
@@ -211,6 +213,11 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         if ($logger !== null) { $logger(['requestId' => $requestId, 'code' => (string) $error->getCode(), 'type' => get_class($error)]); }
         $status = 503;
         $payload = ['message' => 'El servicio no está disponible temporalmente. Intenta nuevamente.', 'requestId' => $requestId];
+    }
+    $sessionUser = $path === '/auth/login' ? ($current ?? null) : ($user ?? null);
+    if ($status >= 200 && $status < 300 && isset($sessionUser['session_max_age'])
+        && !in_array($path, ['/auth/logout','/auth/password'], true)) {
+        $headers['X-Session-Expires-In'] = (string)$sessionUser['session_max_age'];
     }
     if ($payload instanceof DocumentDownload) {
         $headers['Content-Type'] = $payload->contentType;

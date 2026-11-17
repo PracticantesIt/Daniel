@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { LogOut, Menu, UserRound } from 'lucide-react';
 import { api, ApiError, base, currentSession } from './shared/api';
+import { checkSessionExpiry, resetSessionExpiry, sessionExpiredEvent } from './shared/sessionExpiry';
 import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
@@ -96,6 +97,20 @@ export function App() {
     setSession(null);
     setNotice('Tu sesión terminó. Inicia sesión nuevamente.');
   }, []);
+  useEffect(() => {
+    function checkVisibleSession() {
+      if (document.visibilityState === 'visible') checkSessionExpiry();
+    }
+    window.addEventListener(sessionExpiredEvent, expired);
+    window.addEventListener('focus', checkVisibleSession);
+    document.addEventListener('visibilitychange', checkVisibleSession);
+    return () => {
+      window.removeEventListener(sessionExpiredEvent, expired);
+      window.removeEventListener('focus', checkVisibleSession);
+      document.removeEventListener('visibilitychange', checkVisibleSession);
+      resetSessionExpiry();
+    };
+  }, [expired]);
   const accountUpdated = useCallback((admin: Admin) => {
     setSession((current) =>
       current && current.user.id === admin.id

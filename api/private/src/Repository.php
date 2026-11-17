@@ -120,14 +120,17 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
             $this->query('UPDATE usuarios SET ultimo_acceso_en = UTC_TIMESTAMP(6) WHERE id = ?', [$current['id']]);
             $this->audit('AUTH_LOGIN', (string) $current['id'], (string) $current['id'], null, $requestId);
             $current['roles'] = $this->roles((string) $current['id']);
+            $current['session_max_age'] = SESSION_IDLE_SECONDS;
             return $current;
         });
     }
     public function findSession(string $hash): ?array
     {
-        $user = $this->query('SELECT u.id, u.nombre_usuario FROM sesiones_usuario s JOIN usuarios u ON u.id = s.usuario_id '
+        $user = $this->query('SELECT u.id, u.nombre_usuario, LEAST(' . SESSION_IDLE_SECONDS . ',
+            GREATEST(0,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(6),s.expira_en))) AS session_max_age
+            FROM sesiones_usuario s JOIN usuarios u ON u.id = s.usuario_id '
             . 'WHERE s.token_hash = ? AND s.revocada_en IS NULL AND s.expira_en > UTC_TIMESTAMP(6) '
-            . 'AND s.ultima_actividad_en > DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE) '
+            . 'AND s.ultima_actividad_en > DATE_SUB(UTC_TIMESTAMP(6), INTERVAL ' . SESSION_IDLE_SECONDS . ' SECOND) '
             . 'AND u.activo = 1 AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta <= UTC_TIMESTAMP(6))', [$hash])->fetch();
         if (!$user) { return null; }
         $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) WHERE token_hash = ? AND revocada_en IS NULL', [$hash]);

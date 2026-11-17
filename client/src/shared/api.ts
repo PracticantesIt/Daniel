@@ -1,4 +1,5 @@
 import { parseSession } from './types';
+import { recordSessionResponse, sessionRequest } from './sessionExpiry';
 
 export const base = import.meta.env.BASE_URL;
 export class ApiError extends Error {
@@ -20,6 +21,9 @@ export async function api(
   endpoint: string,
   { method = 'GET', body, csrf, signal }: Options = {},
 ): Promise<unknown> {
+  const generation = sessionRequest(endpoint);
+  if (generation === null) throw new ApiError('Tu sesión terminó. Inicia sesión nuevamente.', 401);
+  const startedAt = Date.now();
   let response: Response;
   const file = body instanceof Blob;
   try {
@@ -37,6 +41,7 @@ export async function api(
     if (signal?.aborted) throw error;
     throw new Error('No pudimos conectar con el servicio. Intenta nuevamente en unos momentos.');
   }
+  recordSessionResponse(response, endpoint, startedAt, generation);
   if (response.status === 204) return null;
   let payload: unknown;
   try {
@@ -81,6 +86,9 @@ async function download(
   { method = 'GET', body, csrf }: Options = {},
 ): Promise<void> {
   const { contentType, maximumBytes, filename, pattern } = downloadFormats[format];
+  const generation = sessionRequest(endpoint);
+  if (generation === null) throw new ApiError('Tu sesión terminó. Inicia sesión nuevamente.', 401);
+  const startedAt = Date.now();
   let response: Response;
   try {
     response = await fetch(base + 'api' + endpoint, {
@@ -96,6 +104,7 @@ async function download(
   } catch {
     throw new Error('No pudimos descargar el archivo. Intenta nuevamente.');
   }
+  recordSessionResponse(response, endpoint, startedAt, generation);
   if (!response.ok) {
     let payload: unknown;
     try {

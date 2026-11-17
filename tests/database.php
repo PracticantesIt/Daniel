@@ -23,7 +23,11 @@ scenario('MariaDB: login, rol, hash binario, perfil y auditoria', function () us
     check($response['body']['user']['roles'] === ['ADMIN'], 'rol SQL');
     $statement = $pdo->prepare('SELECT COUNT(*) FROM sesiones_usuario WHERE token_hash = ?'); $statement->execute([hash('sha256', token($response), true)]);
     check((int) $statement->fetchColumn() === 1, 'token binario SQL');
-    check(callApi($repo, '/auth/me', [], $response)['status'] === 200, 'perfil SQL');
+    $profile = callApi($repo, '/auth/me', [], $response);
+    check($profile['status'] === 200, 'perfil SQL');
+    check((int)$response['headers']['X-Session-Expires-In'] === Inventory\SESSION_IDLE_SECONDS, 'Ventana inicial de inactividad.');
+    check((int)$profile['headers']['X-Session-Expires-In'] === Inventory\SESSION_IDLE_SECONDS, 'Ventana actualizada por el servidor.');
+    check(!isset($profile['body']['user']['session_max_age']), 'Metadatos de sesión separados del usuario.');
     check((int) $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion = 'AUTH_LOGIN'")->fetchColumn() === 1, 'auditoria SQL');
     check($repo->findUser("' OR 1=1 --") === null, 'consulta parametrizada');
 });
@@ -31,6 +35,12 @@ scenario('MariaDB: expiracion absoluta, inactividad y logout', function () use (
     $session = login($repo);
     $pdo->prepare('UPDATE sesiones_usuario SET creada_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY), expira_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY) WHERE token_hash = ?')->execute([hash('sha256', token($session), true)]);
     check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'expirada');
+    $session = login($repo);
+    $pdo->prepare('UPDATE sesiones_usuario SET expira_en = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND) WHERE token_hash = ?')
+        ->execute([hash('sha256', token($session), true)]);
+    $profile = callApi($repo, '/auth/me', [], $session);
+    check($profile['status'] === 200 && (int)$profile['headers']['X-Session-Expires-In'] > 0
+        && (int)$profile['headers']['X-Session-Expires-In'] <= 60, 'La ventana respeta la expiración absoluta.');
     $session = login($repo);
     $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 31 MINUTE) WHERE token_hash = ?')->execute([hash('sha256', token($session), true)]);
     check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'inactiva');

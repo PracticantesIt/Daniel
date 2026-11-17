@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowRight, LockKeyhole, UserRound, ShieldCheck, Laptop, Monitor, Smartphone, Boxes, CircleCheck, ArrowUpRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { api } from '../../shared/api';
-import { parseSession, errorMessage } from '../../shared/types';
+import { api, ApiError, currentSession } from '../../shared/api';
+import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { Brand, PasswordField } from '../../shared/UI';
 import { DeviceIllustration } from './DeviceIllustration';
@@ -18,8 +18,17 @@ export function Login({ onLogin, notice }: { onLogin: (session: Session) => void
     event.preventDefault();
     if (busy) return;
     setBusy(true); setError('');
-    try { onLogin(parseSession(await api('/auth/login', { method: 'POST', body: { username, password } }))); }
-    catch (failure: unknown) { setError(errorMessage(failure)); setPassword(''); }
+    try {
+      await api('/auth/login', { method: 'POST', body: { username, password } });
+      try {
+        onLogin(await currentSession());
+      } catch (failure: unknown) {
+        if (failure instanceof ApiError && failure.status === 401) {
+          throw new Error('No se pudo confirmar la sesión en este navegador. Revisa las cookies del sitio y vuelve a ingresar.');
+        }
+        throw failure;
+      }
+    } catch (failure: unknown) { setError(errorMessage(failure)); setPassword(''); }
     finally { setBusy(false); }
   }
   return <div className="page">
