@@ -30,7 +30,7 @@ En una devolución fuera de una baja de personal, usa **Devolver equipo** en su 
 - En **Reasignaciones** puedes revisar posibles duplicados, nombres repetidos e historial de líneas. Confirma el identificador físico y el Id de responsable antes de corregir la ficha correspondiente.
 - El **Dashboard** filtra equipos registrados por área, tipo y responsable. **Disponibles** reúne equipos operativos o en almacén sin custodio. **Por revisar** puede incluir equipos asignados o disponibles con una revisión pendiente. Los enlaces abren la lista filtrada.
 - **Trazabilidad** reúne altas, entregas, transferencias, devoluciones, reparaciones, bajas y cambios de ubicación a partir de los registros de inventario.
-- **Exportar Excel** incluye Activos, Asignaciones, Transferencias, Devoluciones, Disposición, Verificación anual, Sin responsable y Movimientos. Las fechas de apertura y cierre de asignación se exportan en UTC.
+- **Exportar Excel** incluye Activos, Asignaciones, Transferencias, Devoluciones, Disposición, Verificación anual, Sin responsable, Movimientos e Histórico de asignaciones. Transferencias muestra los cambios entre custodios con los datos de ambas asignaciones, incluso si hubo un periodo en almacén. Histórico de asignaciones conserva todos los periodos, incluidas las primeras entregas. Las fechas de apertura y cierre de asignación se exportan en UTC.
 
 ## Puesta en operación
 

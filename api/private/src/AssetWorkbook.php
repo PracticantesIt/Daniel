@@ -109,6 +109,32 @@ function assetWorkbook(array $report): DocumentDownload
             }
         }
     };
+    $transferRows = static function () use ($report, $receipts): iterable {
+        $lastCustodianByEquipment = [];
+        $previousByAssignment = [];
+        // El informe recibe asignaciones en orden descendente de fecha e Id.
+        foreach (array_reverse($report['assignments']) as $assignment) {
+            if ($assignment['responsibleId'] === null) { continue; }
+            $equipmentId = $assignment['equipmentId'];
+            $previous = $lastCustodianByEquipment[$equipmentId] ?? null;
+            if ($previous !== null && $previous['responsibleId'] !== $assignment['responsibleId']) {
+                $previousByAssignment[$assignment['id']] = $previous;
+            }
+            $lastCustodianByEquipment[$equipmentId] = $assignment;
+        }
+        foreach ($report['assignments'] as $assignment) {
+            $previous = $previousByAssignment[$assignment['id']] ?? null;
+            if ($previous === null) { continue; }
+            $receipt = $receipts[$assignment['id']] ?? null;
+            yield [
+                $assignment['equipmentId'],$assignment['code'],$assignment['model'],
+                $previous['responsible'],$assignment['responsible'],$previous['area'],$assignment['area'],
+                $previous['location'],$assignment['location'],$assignment['from'],
+                $previous['id'],$assignment['id'],$assignment['deliveredBy'],
+                $receipt['date'] ?? null,$receipt['evidence'] ?? null,$report['signed'][$assignment['id']] ?? null,
+            ];
+        }
+    };
     $eventRows = static function (string $type) use ($report): iterable {
         foreach ($report['movements'] as $movement) {
             if ($movement['type'] === $type) {
@@ -137,11 +163,14 @@ function assetWorkbook(array $report): DocumentDownload
     $assetColumns = ['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra',
         'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo'];
     $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
+    $transferColumns = ['ID activo','Código','Modelo','Custodio anterior','Custodio nuevo','Área anterior','Área nueva',
+        'Ubicación anterior','Ubicación nueva','Fecha de transferencia (UTC)','ID asignación anterior','ID asignación nueva',
+        'Entregó','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
     $eventColumns = ['ID movimiento','ID activo','Origen','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
     $sheets = [
         ['Activos',$assetColumns,$assetRows()],
         ['Asignaciones',$assignmentColumns,$assignmentRows(true)],
-        ['Transferencias',$assignmentColumns,$assignmentRows(false)],
+        ['Transferencias',$transferColumns,$transferRows()],
         ['Devoluciones',$eventColumns,$eventRows('DEVOLUCION')],
         ['Disposición',[...$eventColumns,'Autorizó','Autorización','Método de borrado','Evidencia de borrado','Responsable de disposición'],
             $eventRows('DISPOSICION')],
@@ -149,6 +178,7 @@ function assetWorkbook(array $report): DocumentDownload
         ['Sin responsable',$assetColumns,$assetRows(true)],
         ['Movimientos',['ID activo','Origen','Activo','Movimiento','Fecha','Registro (UTC)','Registró','Resultado','Custodio anterior',
             'Custodio nuevo','Ubicación anterior','Ubicación nueva','Detalle','Evidencia'],$traceRows()],
+        ['Histórico de asignaciones',$assignmentColumns,$assignmentRows(false)],
     ];
 
     $file = tempnam(sys_get_temp_dir(), 'grammer-activos-');

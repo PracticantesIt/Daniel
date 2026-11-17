@@ -100,6 +100,67 @@ scenario('MariaDB trazabilidad: reasignaciones, responsables, líneas y coincide
     check($data($api('GET','/tracking/detail',[],['mode'=>'matches','key'=>$duplicates['items'][0]['key']]))['total'] === 2, 'Identidades separadas.');
 });
 
+$transferEquipment = null;
+scenario('MariaDB reporte: distingue primeras entregas de transferencias', function () use ($api,$data,$repo,&$transferEquipment) {
+    $options = $repo->equipmentOptions();
+    $model = array_values(array_filter($options['catalogs']->models, static fn($item) => $item->type->value === 'PC' && $item->active))[0];
+    $state = array_column($options['states'],'id','code')['OPERATIVO'];
+    $destination = static fn(string $name): array => [
+        'areaId'=>$options['catalogs']->areas[0]->id,'locationId'=>$options['catalogs']->locations[0]->id,
+        'responsibleId'=>null,'responsibleName'=>$name,
+    ];
+    $body = [
+        'type'=>'PC','modelId'=>$model->id,'stateId'=>$state,'code'=>'REPORTE-TRANSFERENCIA',
+        'serial'=>'SERIE-REPORTE-TRANSFERENCIA','hostname'=>null,'description'=>null,'notes'=>null,
+        'imeis'=>[],'line'=>null,'parentId'=>null,'version'=>null,'destination'=>$destination('Custodio anterior de reporte'),
+    ];
+    $initial = $data($api('POST','/equipment',$body),201)['item']->jsonSerialize();
+    $sameCustodian = array_replace($destination('Custodio anterior de reporte'),[
+        'areaId'=>$options['catalogs']->areas[1]->id,
+        'responsibleId'=>$initial['responsibleId'],
+        'responsibleName'=>null,
+    ]);
+    $moved = $data($api('POST','/equipment',array_replace($body,['destination'=>$sameCustodian])),200)['item']->jsonSerialize();
+    check($moved['responsibleId'] === $initial['responsibleId'], 'Cambiar de área conserva el custodio.');
+    $warehouse = $data($api('POST','/equipment',array_replace($body,[
+        'stateId'=>array_column($options['states'],'id','code')['ALMACEN'],
+    ])),200)['item']->jsonSerialize();
+    check($warehouse['responsibleId'] === null, 'El periodo en almacén no tiene custodio.');
+    $transferEquipment = $data($api('POST','/equipment',array_replace($body,[
+        'destination'=>$destination('Custodio nuevo de reporte'),
+    ])),200)['item']->jsonSerialize();
+    check($initial['id'] === $transferEquipment['id'] && $initial['responsibleId'] !== $transferEquipment['responsibleId'],
+        'El equipo conserva su identidad y cambia de custodio.');
+    $data($api('POST','/equipment',array_replace($body,[
+        'code'=>'REPORTE-PRIMERA-ENTREGA','serial'=>'SERIE-REPORTE-PRIMERA-ENTREGA',
+        'destination'=>$destination('Custodio de primera entrega'),
+    ])),201);
+});
+
+scenario('MariaDB activos: pérdida, robo y reparación se registran con sus datos', function () use ($api,$data,$event,$transferEquipment) {
+    $url = '/assets/equipo/' . $transferEquipment['id'] . '/movements';
+    $incident = array_replace($event,['type'=>'INCIDENTE','outcome'=>'ROBO','detail'=>null]);
+    check($api('POST',$url,$incident)['status'] === 400, 'El incidente requiere describir las acciones.');
+    $saved = $data($api('POST',$url,array_replace($incident,[
+        'detail'=>'Se reportó al equipo de seguridad.','evidence'=>'Ticket de prueba INC-01',
+    ])),201);
+    check($saved['type'] === 'INCIDENTE' && $saved['outcome'] === 'ROBO' && $saved['evidence'] === 'Ticket de prueba INC-01',
+        'Conserva el incidente y su referencia.');
+    $repair = array_replace($event,['type'=>'REPARACION','outcome'=>'ENVIADO','vendor'=>null,'approvedBy'=>null]);
+    check($api('POST',$url,$repair)['status'] === 400, 'El envío requiere proveedor y autorización.');
+    check($api('POST',$url,array_replace($repair,['vendor'=>'Proveedor de prueba']))['status'] === 400,
+        'El envío requiere quién autorizó.');
+    $saved = $data($api('POST',$url,array_replace($repair,[
+        'vendor'=>'Proveedor de prueba','approvedBy'=>'Coordinación de prueba','evidence'=>'Orden de prueba REP-01',
+    ])),201);
+    check($saved['vendor'] === 'Proveedor de prueba' && $saved['approvedBy'] === 'Coordinación de prueba',
+        'Conserva proveedor y autorización.');
+    $received = $data($api('POST',$url,array_replace($repair,[
+        'outcome'=>'RECIBIDO','vendor'=>'Proveedor de prueba','evidence'=>'Orden de prueba REP-01',
+    ])),201);
+    check($received['outcome'] === 'RECIBIDO', 'Registra la recepción del proveedor.');
+});
+
 scenario('MariaDB activos: evidencia, revisión de seguridad y devolución transaccional', function () use ($api,$data,$event,$returnInputs,$receiptFields,&$phone) {
     $path = '/assets/equipo/' . $phone['id'];
     $url = $path . '/movements';
@@ -150,7 +211,7 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check($data($api('GET',$url))['total'] === 5, 'Movimientos completos.');
 });
 
-scenario('MariaDB activos: disposición posterior a la baja y Excel con ocho pestañas', function () use ($api,$data,$profile,$event,$asset) {
+scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pestañas', function () use ($api,$data,$profile,$event,$asset) {
     $path = '/assets/catalogo/' . $asset['id'];
     $disposal = array_replace($event,['type'=>'DISPOSICION','outcome'=>'DESECHO_CERTIFICADO','evidence'=>'Acta de prueba']);
     check($api('POST',$path.'/movements',$disposal)['status'] === 409, 'Disposición requiere baja.');
@@ -167,12 +228,20 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con ocho pes
     try {
         $zip = new ZipArchive();
         check($zip->open($temp) === true, 'ZIP válido.');
-        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 8, 'Ocho pestañas.');
+        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 9, 'Nueve pestañas.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');
         check(str_contains($xml,'Activos de apoyo') && str_contains($xml,'000000000000001'), 'Relaciones de apoyo e IMEI en el registro.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet3.xml'),'Resguardo firmado de prueba'), 'Evidencia vinculada a la asignación.');
+        $transfers = $zip->getFromName('xl/worksheets/sheet3.xml');
+        check(str_contains($transfers,'Resguardo firmado de prueba'), 'Evidencia vinculada a la asignación.');
+        check(str_contains($transfers,'REPORTE-TRANSFERENCIA') && str_contains($transfers,'Custodio anterior de reporte') &&
+            str_contains($transfers,'Custodio nuevo de reporte'), 'La transferencia muestra ambos custodios.');
+        check(substr_count($transfers,'REPORTE-TRANSFERENCIA') === 1,
+            'El cambio de área y el periodo en almacén no crean transferencias adicionales.');
+        check(!str_contains($transfers,'REPORTE-PRIMERA-ENTREGA'), 'La primera entrega no aparece como transferencia.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet9.xml'),'REPORTE-PRIMERA-ENTREGA'),
+            'El historial conserva la asignación inicial.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet5.xml'),'Acta de prueba'), 'Evidencia de disposición.');
         $zip->close();
         if (getenv('TEST_ASSET_REPORT')) { file_put_contents(getenv('TEST_ASSET_REPORT'),$bytes); }
