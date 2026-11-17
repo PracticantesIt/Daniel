@@ -6,7 +6,9 @@ import { labelQrUrl, parseLabelQr } from '../client/src/shared/labelQr';
 import { entityId } from '../client/src/shared/types';
 import type { LineLabel } from '../client/src/shared/equipmentLabel';
 
-const label: LineLabel = { kind: 'line', id: entityId('18446744073709551615'), line: '', serial: '' };
+const label: LineLabel = {
+  kind: 'line', id: entityId('18446744073709551615'), responsible: 'Responsable', area: 'IT', model: 'Equipo', line: '', serial: '',
+};
 const appUrl = 'https://grammermx.com/Daniel/inventarioIt/';
 
 test('QR: enlace web con ID exacto y credenciales Unicode recuperables desde el fragmento', () => {

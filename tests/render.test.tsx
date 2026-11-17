@@ -6,6 +6,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { MarkdownContent } from '../client/src/modules/knowledge/MarkdownContent';
 import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor';
 import { LabelPrintDialog } from '../client/src/modules/equipment/LabelPrintDialog';
+import { equipmentLabel } from '../client/src/shared/equipmentLabel';
 import { entityId, parseOptionCreated } from '../client/src/shared/types';
 import { choiceLabel, resolveChoice } from '../client/src/shared/catalogChoices';
 import { CatalogChoiceField, filterCatalogChoices } from '../client/src/shared/CatalogChoiceField';
@@ -87,7 +88,7 @@ const sampleRecord: EquipmentRecord = {
   createdAt: '2026-11-05 00:00:00.000000',
   version: '2026-11-05 00:00:00.000000',
 };
-test('Etiquetas: línea editable y datos de desbloqueo opcionales para el QR', () => {
+test('Etiquetas: formato de inventario y datos de desbloqueo opcionales para el QR', () => {
   const render = (record: EquipmentRecord) =>
     renderToStaticMarkup(
       <LabelPrintDialog
@@ -98,9 +99,8 @@ test('Etiquetas: línea editable y datos de desbloqueo opcionales para el QR', (
       />,
     );
   const phone = render({ ...sampleRecord, type: 'TELEFONO', serial: null });
-  assert.match(phone, /<option value="line" selected="">Línea y equipo<\/option>/);
-  assert.match(phone, /<input[^>]*id="print-label-line"[^>]*value="\+524421111111"/);
-  assert.match(phone, /<input[^>]*id="print-label-serial"[^>]*value=""/);
+  assert.match(phone, /<option value="inventory" selected="">Inventario<\/option>/);
+  assert(phone.includes('Línea y equipo'));
   const computer = render(sampleRecord);
   assert.match(computer, /<option value="inventory" selected="">Inventario<\/option>/);
   for (const label of [phone, computer]) {
@@ -110,6 +110,9 @@ test('Etiquetas: línea editable y datos de desbloqueo opcionales para el QR', (
     assert(password?.includes('type="password"') && !/ (name|value|required)=/.test(password));
     assert(label.includes('Desbloqueo en el QR (opcional)'));
   }
+  assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null }).identifier, '+524421111111');
+  assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null, line: null }).identifier, '000000000000001');
+  assert.equal(equipmentLabel(sampleRecord).identifier, sampleRecord.serial);
 });
 
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {

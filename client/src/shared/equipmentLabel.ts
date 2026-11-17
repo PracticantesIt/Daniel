@@ -20,6 +20,9 @@ export interface EquipmentLabel {
 export interface LineLabel {
   kind: 'line';
   id: EntityId;
+  responsible: string;
+  area: string;
+  model: string;
   line: string;
   serial: string;
 }
@@ -42,7 +45,7 @@ export const lineLabelFields = [
 export function equipmentLabel(record: EquipmentRecord): EquipmentLabel {
   const primaryImei = record.imeis.find((imei) => imei.slot === 1) ?? record.imeis[0];
   const identifier =
-    record.type === 'TELEFONO' ? primaryImei?.value : record.type === 'OTRO' ? null : record.serial;
+    record.type === 'TELEFONO' ? record.line || primaryImei?.value : record.type === 'OTRO' ? null : record.serial;
   return {
     kind: 'inventory',
     id: record.id,
@@ -84,7 +87,7 @@ function equipmentQr(
 ): LabelQr {
   const payload = labelQrUrl(label, new URL(base, window.location.origin).href);
   const sizeError = 'El usuario y la contraseña son demasiado largos para el QR de esta etiqueta.';
-  const space = dot(label.kind === 'line' ? 160 : 147);
+  const space = dot(147);
   const minimumCell = dot(2.6);
   for (const correction of ['M', 'L'] as const) {
     const code = factory(0, correction);
@@ -122,57 +125,54 @@ function wrapValue(ctx: CanvasRenderingContext2D, value: string, width: number):
   return [...lines, line];
 }
 
-function drawLineLabel(
+function drawLineFields(
   ctx: CanvasRenderingContext2D,
   label: LineLabel,
-  qr: LabelQr,
   dot: (value: number) => number,
+  x: number,
   width: number,
 ) {
   const fields = [
-    { title: 'Id', value: label.id, singleLine: true },
-    { title: 'Línea asignada', value: label.line.trim() || 'Sin línea', singleLine: false },
-    { title: 'Serie', value: label.serial.trim() || 'Sin serie', singleLine: false },
+    { value: label.responsible, singleLine: true },
+    { value: label.area, singleLine: true },
+    { value: label.line.trim() || 'Sin línea', singleLine: false },
+    { value: label.serial.trim() || 'Sin serie', singleLine: false },
   ];
-  if (fields.some(({ value }) => /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)))
+  if ([label.line, label.serial].some((value) => /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)))
     throw new Error('Escribe una sola línea de texto por campo.');
 
-  const bodyHeight = dot(172);
-  const margin = dot(10);
-  const top = dot(60);
-  const textX = margin + qr.size + dot(8);
-  const textWidth = width - textX - dot(10);
-  const titleHeight = dot(15);
+  const top = dot(83);
+  const bodyHeight = dot(127);
   const gap = dot(5);
-  for (const size of [18, 16, 14]) {
-    const valueFont = '700 ' + dot(size) + 'px Consolas, monospace';
+  let best: { size: number; lineHeight: number; lineCount: number; wrapped: { singleLine: boolean; lines: string[] }[] } | null = null;
+  for (const size of [19, 17, 15, 13]) {
+    const valueFont = '700 ' + dot(size) + 'px Arial, sans-serif';
     const lineHeight = dot(size + 2);
     ctx.font = valueFont;
-    const wrapped = fields.map(({ title, value, singleLine }) => ({
-      title,
+    const wrapped = fields.map(({ value, singleLine }) => ({
       singleLine,
-      lines: singleLine ? [value] : wrapValue(ctx, value, textWidth),
+      lines: singleLine ? [value] : wrapValue(ctx, value, width),
     }));
-    const textHeight = wrapped.reduce((height, { lines }) => height + titleHeight + lines.length * lineHeight + gap, -gap);
+    const textHeight = wrapped.reduce((height, { lines }) => height + lines.length * lineHeight + gap, -gap);
     if (textHeight > bodyHeight) continue;
-
-    drawQr(ctx, qr, margin, top + Math.floor((bodyHeight - qr.size) / 2));
-    let y = top + Math.floor((bodyHeight - textHeight) / 2);
-    for (const { title, lines, singleLine } of wrapped) {
-      ctx.font = '700 ' + dot(13) + 'px Arial, sans-serif';
-      ctx.fillText(title, textX, y);
-      y += titleHeight;
-      ctx.font = valueFont;
-      for (const line of lines) {
-        if (singleLine) fitText(ctx, line, textX, y, textWidth, dot(size), dot(10));
-        else ctx.fillText(line, textX, y);
-        y += lineHeight;
-      }
-      y += gap;
+    const lineCount = wrapped.reduce((count, { lines }) => count + lines.length, 0);
+    if (best === null || lineCount < best.lineCount) {
+      best = { size, lineHeight, lineCount, wrapped };
     }
-    return;
+    if (lineCount === fields.length) break;
   }
-  throw new Error('La línea o serie es demasiado larga para la etiqueta de 1.6 × 1.2 pulgadas.');
+  if (!best) throw new Error('La línea o serie es demasiado larga para la etiqueta de 1.6 × 1.2 pulgadas.');
+  const valueFont = '700 ' + dot(best.size) + 'px Arial, sans-serif';
+  let y = top;
+  for (const { lines, singleLine } of best.wrapped) {
+    for (const line of lines) {
+      ctx.font = valueFont;
+      if (singleLine) fitText(ctx, line, x, y, width, dot(best.size), dot(10));
+      else ctx.fillText(line, x, y);
+      y += best.lineHeight;
+    }
+    y += gap;
+  }
 }
 
 function monochromeGraphic(ctx: CanvasRenderingContext2D, width: number, height: number) {
@@ -213,33 +213,33 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   ctx.fillStyle = '#000';
   ctx.textBaseline = 'top';
   const margin = dot(13);
-  const isLineLabel = label.kind === 'line';
-  const logoWidth = dot(isLineLabel ? 65 : 76);
+  const logoWidth = dot(76);
   ctx.drawImage(
     logo,
     margin,
-    dot(isLineLabel ? 7 : 9),
+    dot(9),
     logoWidth,
     Math.round((logoWidth * logo.naturalHeight) / logo.naturalWidth),
   );
-  const headerX = dot(isLineLabel ? 92 : 103);
-  fitText(ctx, 'IT Querétaro', headerX, dot(isLineLabel ? 13 : 19), width - headerX - margin, dot(30), dot(24));
-  ctx.fillRect(margin, dot(isLineLabel ? 53 : 61), width - 2 * margin, dot(2));
+  const headerX = dot(103);
+  fitText(ctx, 'IT Querétaro', headerX, dot(19), width - headerX - margin, dot(30), dot(24));
+  ctx.fillRect(margin, dot(61), width - 2 * margin, dot(2));
 
   const qr = equipmentQr(qrCode, label, dot);
+  const qrBox = dot(147);
+  const top = dot(65);
+  const qrOffset = Math.floor((qrBox - qr.size) / 2);
+  drawQr(ctx, qr, margin + qrOffset, top + qrOffset);
+  const bodyX = margin + qrBox + dot(4);
+  const bodyWidth = width - bodyX - margin;
   if (label.kind === 'line') {
-    drawLineLabel(ctx, label, qr, dot, width);
+    drawLineFields(ctx, label, dot, bodyX, bodyWidth);
   } else {
-    const top = dot(65);
-    drawQr(ctx, qr, margin, top);
-    const bodyX = margin + qr.size + dot(4);
-    const bodyWidth = width - bodyX - margin;
     fitText(ctx, label.responsible, bodyX, dot(83), bodyWidth, dot(19), dot(13));
     fitText(ctx, label.area, bodyX, dot(113), bodyWidth, dot(19), dot(13));
     fitText(ctx, label.identifier, bodyX, dot(143), bodyWidth, dot(19), dot(13));
-    const modelTop = Math.max(dot(196), top + qr.size + dot(2));
-    fitText(ctx, label.model, margin, modelTop, width - 2 * margin, dot(27), dot(17));
   }
+  fitText(ctx, label.model, margin, top + qrBox + dot(2), width - 2 * margin, dot(27), dot(17));
 
   const { stride, bitmap } = monochromeGraphic(ctx, width, height);
   const hex = Array.from(bitmap, (byte) => byte.toString(16).padStart(2, '0'))

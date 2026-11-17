@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Printer } from 'lucide-react';
 import { RecordDialog } from '../../shared/RecordsUI';
-import { lineLabelFields, equipmentLabel } from '../../shared/equipmentLabel';
+import { lineLabelFields, equipmentLabel, renderEquipmentLabel } from '../../shared/equipmentLabel';
 import type { LineLabel, ZebraLabel } from '../../shared/equipmentLabel';
 import type { EquipmentRecord } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
@@ -20,17 +20,46 @@ export function LabelPrintDialog({
   onPrinted: () => void;
   onClose: () => void;
 }) {
-  const [format, setFormat] = useState<ZebraLabel['kind']>(record.type === 'TELEFONO' ? 'line' : 'inventory');
-  const [fields, setFields] = useState<LineLabel>({
-    kind: 'line',
-    id: record.id,
-    line: record.line ?? '',
-    serial: record.serial ?? '',
+  const [format, setFormat] = useState<ZebraLabel['kind']>('inventory');
+  const [fields, setFields] = useState<LineLabel>(() => {
+    const label = equipmentLabel(record);
+    return {
+      kind: 'line', id: label.id, responsible: label.responsible, area: label.area, model: label.model,
+      line: record.line ?? '', serial: record.serial ?? '',
+    };
   });
   const usernameInput = useRef<HTMLInputElement>(null);
   const passwordInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [preview, setPreview] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  const [previewRevision, setPreviewRevision] = useState(0);
+
+  function refreshPreview() {
+    setPreview('');
+    setPreviewError('');
+    setError('');
+    setPreviewRevision((value) => value + 1);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      const label = format === 'inventory' ? equipmentLabel(record) : fields;
+      const username = usernameInput.current?.value ?? '';
+      const password = passwordInput.current?.value ?? '';
+      const previewLabel = username && password ? { ...label, unlock: { username, password } } : label;
+      renderEquipmentLabel(previewLabel, settings.dpi)
+        .then(({ canvas }) => {
+          if (active) setPreview(canvas.toDataURL('image/png'));
+        })
+        .catch((failure: unknown) => {
+          if (active) setPreviewError(errorMessage(failure));
+        });
+    }, 200);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [record, format, fields, settings.dpi, previewRevision]);
 
   async function print(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,6 +93,16 @@ export function LabelPrintDialog({
       busy={busy}
     >
       <form className="record-body" onSubmit={print} autoComplete="off">
+        <figure className="zebra-preview">
+          {previewError ? (
+            <p role="alert">{previewError}</p>
+          ) : preview ? (
+            <img src={preview} alt="Vista previa de la etiqueta del equipo" />
+          ) : (
+            <p role="status">Preparando vista previa…</p>
+          )}
+          <figcaption>Vista previa de la etiqueta</figcaption>
+        </figure>
         <div className="field">
           <label htmlFor="print-label-format">Tipo de etiqueta</label>
           <select
@@ -74,7 +113,7 @@ export function LabelPrintDialog({
             onChange={(event) => {
               const next = event.target.value === 'line' ? 'line' : 'inventory';
               setFormat(next);
-              setError('');
+              refreshPreview();
             }}
           >
             <option value="inventory">Inventario</option>
@@ -93,7 +132,10 @@ export function LabelPrintDialog({
                     type={key === 'line' ? 'tel' : 'text'}
                     maxLength={maxLength}
                     value={fields[key]}
-                    onChange={(event) => setFields({ ...fields, [key]: event.target.value })}
+                    onChange={(event) => {
+                      setFields({ ...fields, [key]: event.target.value });
+                      refreshPreview();
+                    }}
                     autoCapitalize="none"
                     spellCheck={false}
                     disabled={busy}
@@ -116,6 +158,7 @@ export function LabelPrintDialog({
               autoCapitalize="none"
               spellCheck={false}
               aria-describedby="print-label-qr-hint"
+              onChange={refreshPreview}
             />
           </div>
           <div className="field">
@@ -127,6 +170,7 @@ export function LabelPrintDialog({
               type="password"
               autoComplete="new-password"
               aria-describedby="print-label-qr-hint"
+              onChange={refreshPreview}
             />
           </div>
         </fieldset>
@@ -134,7 +178,7 @@ export function LabelPrintDialog({
           Al escanear el QR se abre una página con el Id del equipo y los datos de desbloqueo que agregues.
           Quien tenga la etiqueta podrá leerlos.
         </p>
-        {error && <div className="message error" role="alert">{error}</div>}
+        {error && error !== previewError && <div className="message error" role="alert">{error}</div>}
         <div className="dialog-actions">
           <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Cancelar</button>
           <button type="submit" className="primary-button" disabled={busy}>
