@@ -146,6 +146,11 @@ scenario('MariaDB activos: pérdida, robo y reparación se registran con sus dat
     ])),201);
     check($saved['type'] === 'INCIDENTE' && $saved['outcome'] === 'ROBO' && $saved['evidence'] === 'Ticket de prueba INC-01',
         'Conserva el incidente y su referencia.');
+    $lost = $data($api('POST',$url,array_replace($incident,[
+        'outcome'=>'PERDIDA','detail'=>'Se notificó la pérdida.','evidence'=>'Ticket de prueba INC-02',
+    ])),201);
+    check($lost['type'] === 'INCIDENTE' && $lost['outcome'] === 'PERDIDA' && $lost['evidence'] === 'Ticket de prueba INC-02',
+        'Conserva el reporte de pérdida y su referencia.');
     $repair = array_replace($event,['type'=>'REPARACION','outcome'=>'ENVIADO','vendor'=>null,'approvedBy'=>null]);
     check($api('POST',$url,$repair)['status'] === 400, 'El envío requiere proveedor y autorización.');
     check($api('POST',$url,array_replace($repair,['vendor'=>'Proveedor de prueba']))['status'] === 400,
