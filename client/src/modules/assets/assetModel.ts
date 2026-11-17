@@ -1,5 +1,7 @@
 import { equipmentStatusCode, parsePage } from '../../shared/records';
 import { entityId, integer, invalid, nullableText, object, text } from '../../shared/types';
+import { parseDisposal } from './operationalModel';
+import type { SecureDisposalDetails } from './operationalModel';
 import type { DeviceType, EntityId } from '../../shared/types';
 
 export const assetCategories = {
@@ -29,6 +31,8 @@ export const assetPendingLabels = {
   verification: 'Verificación física pendiente',
   security: 'Revisión de seguridad pendiente',
   disposal: 'Disposición final pendiente',
+  return: 'Devolución pendiente',
+  unassigned: 'Sin responsable',
 } as const;
 export type AssetPending = keyof typeof assetPendingLabels;
 export type AssetPendingCounts = Record<AssetPending | 'informationAssets' | 'evidence', number>;
@@ -135,6 +139,8 @@ export interface AssetMovement {
   vendor: string | null;
   approvedBy: string | null;
   controls: Controls | null;
+  disposal: SecureDisposalDetails | null;
+  returnChecklist: boolean;
   assignmentId: EntityId | null;
   actor: string;
 }
@@ -212,6 +218,7 @@ export function parseAssetDetail(value: unknown): AssetDetail {
 function parseMovement(value: unknown): AssetMovement {
   const row = object(value);
   const raw = row.controls === null ? null : object(row.controls);
+  if (typeof row.returnChecklist !== 'boolean') return invalid();
   const controls = raw
     ? (Object.fromEntries(choices(controlLabels).map((key) => [key, keyOf(raw[key], controlStates)])) as Controls)
     : null;
@@ -220,7 +227,8 @@ function parseMovement(value: unknown): AssetMovement {
     code: text(row.code), name: text(row.name), type: keyOf(row.type, movementTypes), date: text(row.date),
     outcome: text(row.outcome), custodian: nullableText(row.custodian), detail: nullableText(row.detail),
     evidence: nullableText(row.evidence), vendor: nullableText(row.vendor), approvedBy: nullableText(row.approvedBy),
-    controls, assignmentId: nullableId(row.assignmentId), actor: text(row.actor),
+    controls, disposal: parseDisposal(row.disposal), returnChecklist: row.returnChecklist,
+    assignmentId: nullableId(row.assignmentId), actor: text(row.actor),
   };
 }
 function parseGroup(value: unknown): TrackingGroup {

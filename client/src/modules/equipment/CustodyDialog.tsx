@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, Printer } from 'lucide-react';
 import { ApiError, downloadDocx } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { mexicoToday, parseCustodyList, parsePrices, peso } from '../../shared/custody';
+import { openPdfWindow } from '../../shared/pdf';
+import { SignedCustodySection } from '../assets/AssetAuditViews';
 import { errorMessage } from '../../shared/types';
 import type { CatalogModel, Session } from '../../shared/types';
 import type { EquipmentRecord } from '../../shared/records';
@@ -36,12 +38,14 @@ export function CustodyDialog({
   const availablePrices = prices.data?.filter((p) => p.currency === currency) ?? [];
   const selected = availablePrices.find((p) => p.id === priceId);
   const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
-  async function download(endpoint: string, body?: object, format: 'pdf' | 'word' = 'pdf') {
+  async function download(endpoint: string, body?: object, format: 'pdf' | 'word' | 'print' = 'pdf') {
     if (busy) return;
     setBusy(true);
     setError('');
     setNotice('');
+    let tab: Window | undefined;
     try {
+      if (format === 'print') tab = openPdfWindow();
       if (format === 'word')
         await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
       else {
@@ -51,10 +55,12 @@ export function CustodyDialog({
           session.csrfToken,
           body,
           record.type,
+          tab,
         );
       }
-      setNotice(format === 'pdf' ? 'Resguardo descargado en PDF.' : 'Resguardo descargado en Word.');
+      setNotice(format === 'print' ? 'Resguardo abierto para imprimir.' : format === 'pdf' ? 'Resguardo descargado en PDF.' : 'Resguardo descargado en Word.');
     } catch (failure: unknown) {
+      tab?.close();
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
     } finally {
@@ -287,11 +293,17 @@ export function CustodyDialog({
                   <Download size={15} />
                   Word
                 </button>
+                <button type="button" className="text-button" onClick={() => void download('/custody/' + item.id, undefined, 'print')} disabled={busy}>
+                  <Printer size={15} /> Imprimir
+                </button>
               </li>
             ))}
           </ul>
         )}
       </section>
+      <div className="record-body">
+        <SignedCustodySection equipment={record.id} session={session} onExpired={onExpired} />
+      </div>
     </RecordDialog>
   );
 }

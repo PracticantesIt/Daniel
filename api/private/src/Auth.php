@@ -62,15 +62,21 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         $method = $request['method'];
         $path = $request['path'];
         $body = [];
+        $signedUpload = $method === 'POST' && signedUploadPath($path);
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
-            if (strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0])) !== 'application/json') { throw new HttpFailure(415, 'Se requiere contenido JSON.'); }
-            $maximumBody = $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/') ? 131072 : 16384;
-            if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
-            try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
-            catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
-            if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
-            $body = get_object_vars($json);
+            $contentType = strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0]));
+            if ($contentType !== ($signedUpload ? SIGNED_PDF_MIME : 'application/json')) {
+                throw new HttpFailure(415, $signedUpload ? 'Selecciona un PDF.' : 'Se requiere contenido JSON.');
+            }
+            if (!$signedUpload) {
+                $maximumBody = $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/') ? 131072 : 16384;
+                if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
+                try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
+                catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+                if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+                $body = get_object_vars($json);
+            }
         }
         if (!defined('PASSWORD_ARGON2ID')) { throw new \RuntimeException('ARGON2_UNAVAILABLE'); }
         $token = $request['cookies'][cookieName($config)] ?? null;
@@ -141,7 +147,15 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             $actor = new UserId((string)$user['id']);
             if ($path === '/assets' || str_starts_with($path, '/assets/')) {
                 if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
-                [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
+                if ($signedUpload) {
+                    queryFields($request['query'] ?? [],[]);
+                    $assignment = new EntityId(explode('/',$path)[3]);
+                    $bytes = isset($request['readUpload']) ? $request['readUpload']() : $request['body'];
+                    $status = 201;
+                    $payload = $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId);
+                } else {
+                    [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
+                }
             } elseif ($path === '/tracking' || str_starts_with($path, '/tracking/')) {
                 if (!$repo instanceof EquipmentTrackingRepository) { throw new \RuntimeException('TRACKING_REPOSITORY'); }
                 [$status, $payload] = handleEquipmentTracking($method, $path, $request['query'] ?? [], $repo);
@@ -200,7 +214,7 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
     }
     if ($payload instanceof DocumentDownload) {
         $headers['Content-Type'] = $payload->contentType;
-        $headers['Content-Disposition'] = 'attachment; filename="'.$payload->filename.'"';
+        $headers['Content-Disposition'] = ($payload->inline ? 'inline' : 'attachment') . '; filename="'.$payload->filename.'"';
         $headers['Content-Length'] = (string)strlen($payload->bytes);
     }
     return ['status' => $status, 'headers' => $headers, 'body' => $payload];

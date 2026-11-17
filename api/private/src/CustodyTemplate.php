@@ -44,6 +44,7 @@ final class DocumentDownload
         public readonly string $filename,
         public readonly ?string $documentId = null,
         public readonly string $contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        public readonly bool $inline = false,
     ) {}
 }
 final class CustodyTemplate

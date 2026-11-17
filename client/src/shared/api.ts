@@ -21,16 +21,17 @@ export async function api(
   { method = 'GET', body, csrf, signal }: Options = {},
 ): Promise<unknown> {
   let response: Response;
+  const file = body instanceof Blob;
   try {
     response = await fetch(base + 'api' + endpoint, {
       method,
       credentials: 'same-origin',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(body ? { 'Content-Type': file ? 'application/pdf' : 'application/json' } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
       },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body ? { body: file ? body : JSON.stringify(body) } : {}),
     });
   } catch (error: unknown) {
     if (signal?.aborted) throw error;

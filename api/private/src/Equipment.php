@@ -89,7 +89,7 @@ interface EquipmentRepository
     public function equipmentOptions(): array;
     public function dashboard(): array;
     public function saveEquipment(UserId $actor, ?EntityId $id, EquipmentInput $input, string $requestId): array;
-    public function retireEquipment(UserId $actor, EntityId $id, string $version, string $reason, string $requestId): EquipmentRecord;
+    public function retireEquipment(UserId $actor, EntityId $id, array $input, string $requestId): EquipmentRecord;
 }
 trait ManagesEquipment
 {
@@ -262,6 +262,9 @@ trait ManagesEquipment
             if (!$model || $model['codigo']!==$input->type->value || !$model['activo'] && ($old['modelId']??null)!==$input->modelId->value) { throw new HttpFailure(400,'Selecciona un modelo activo del tipo de equipo actual.'); }
             $state=$this->query('SELECT codigo FROM estados_equipo WHERE id=?',[$input->stateId->value])->fetchColumn();
             if ($state===false) { throw new HttpFailure(400,'Estado no disponible.'); }
+            if ($state==='BAJA' && ($old['stateCode'] ?? null)!=='BAJA') {
+                throw new HttpFailure(409,'Usa Baja segura para registrar autorización, manejo de información y disposición.');
+            }
             $preserve=$target===null && !$created;
             $serial=$input->serial ?? ($preserve?$old['serial']:null);
             $hostname=$input->hostname ?? ($preserve?$old['hostname']:null);
@@ -306,18 +309,37 @@ trait ManagesEquipment
             return ['item'=>$after,'created'=>$created,'reassigned'=>$reassigned];
         });
     }
-    public function retireEquipment(UserId $actor, EntityId $id, string $version, string $reason, string $requestId): EquipmentRecord
+    public function retireEquipment(UserId $actor, EntityId $id, array $input, string $requestId): EquipmentRecord
     {
-        return $this->transaction(function () use ($actor,$id,$version,$reason,$requestId): EquipmentRecord {
-            $this->lockInventory(); $this->lockEditor($actor); $before=$this->equipment($id);
-            if ($before->version()!==$version) { throw new HttpFailure(409,'El equipo cambió. Recarga la lista antes de darlo de baja.'); }
-            if ($before->jsonSerialize()['stateCode']==='BAJA') { return $before; }
+        $this->requireOperationalSchema();
+        return $this->transaction(function () use ($actor,$id,$input,$requestId): EquipmentRecord {
+            $this->lockInventory();
+            $this->lockEditor($actor);
+            $before=$this->equipment($id);
+            $details = $input['details'];
+            $existing = $this->query("SELECT m.fecha,m.resultado,m.evidencia,m.detalle,m.baja_detalle FROM activos_movimientos m
+                JOIN activos_control c ON c.id=m.activo_id WHERE c.equipo_id=? AND m.tipo='DISPOSICION' AND m.baja_detalle IS NOT NULL
+                ORDER BY m.id DESC LIMIT 1 FOR UPDATE",[$id->value])->fetch();
+            if ($before->jsonSerialize()['stateCode']==='BAJA' && $existing) {
+                if ($existing['fecha']===$input['date'] && $existing['resultado']===$input['outcome']
+                    && $existing['evidencia']===$input['evidence'] && $existing['detalle']===$input['reason']
+                    && json_decode($existing['baja_detalle'],true,8,JSON_THROW_ON_ERROR)===$details) { return $before; }
+                throw new HttpFailure(409,'La baja segura ya está documentada. Consulta sus movimientos.');
+            }
+            if ($before->version()!==$input['version']) { throw new HttpFailure(409,'El equipo cambió. Abre de nuevo la baja segura.'); }
             $state=$this->query("SELECT id FROM estados_equipo WHERE codigo='BAJA'")->fetchColumn();
             if ($state===false) { throw new \RuntimeException('RETIRED_STATE_MISSING'); }
             $this->query('UPDATE equipos SET estado_id=?,actualizado_en=GREATEST(UTC_TIMESTAMP(6),DATE_ADD(actualizado_en,INTERVAL 1 MICROSECOND)) WHERE id=?',[$state,$id->value]);
             $this->updateDestination($id->value,null,$actor,$requestId); $this->updateLine($id->value,null,$actor,$requestId); $this->updateParent($id->value,null,$actor,$requestId);
             $this->closeChildren($id->value,$actor,$requestId);
-            $after=$this->equipment($id); $this->changeAudit('EQUIPO_BAJA','equipos',$id->value,$actor,$before,$after,$requestId,$id->value,$reason); return $after;
+            $after=$this->equipment($id);
+            $this->changeAudit('EQUIPO_BAJA','equipos',$id->value,$actor,$before,$after,$requestId,$id->value,$input['reason']);
+            $this->recordAssetMovement($actor,'equipo',$id,[
+                'type'=>'DISPOSICION','date'=>$input['date'],'outcome'=>$input['outcome'],'detail'=>$input['reason'],
+                'evidence'=>$input['evidence'],'vendor'=>null,'approvedBy'=>$details['authorizedBy'],'controls'=>null,
+                'assignmentId'=>null,'version'=>null,'disposal'=>$details,
+            ],$requestId);
+            return $after;
         });
     }
 }
@@ -333,8 +355,7 @@ function handleEquipment(string $method, string $path, array $query, array $body
         if ($method==='PATCH') { return [200,$repo->saveEquipment($actor,$id,EquipmentInput::parse($body,true),$requestId)]; }
     }
     if ($method==='POST' && preg_match('#^/equipment/([^/]+)/retire$#D',$path,$m)) {
-        exactFields($body,['version','reason']);
-        return [200,$repo->retireEquipment($actor,new EntityId($m[1]),dataVersion($body['version']),dataText($body['reason'],255),$requestId)];
+        return [200,$repo->retireEquipment($actor,new EntityId($m[1]),secureDisposalInput($body),$requestId)];
     }
     throw new HttpFailure(404,'Recurso no encontrado.');
 }

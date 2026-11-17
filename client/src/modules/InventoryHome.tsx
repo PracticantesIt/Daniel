@@ -1,7 +1,13 @@
-import { Archive, ArrowRight, ArrowUpRight, Boxes, Layers, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, UserRound } from 'lucide-react';
+import { CatalogChoiceField } from '../shared/CatalogChoiceField';
+import { resolveChoice } from '../shared/catalogChoices';
 import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
-import { parseDashboard } from '../shared/records';
+import { canEdit, parseDashboard, parseEquipmentOptions, typeLabels } from '../shared/records';
+import { errorMessage } from '../shared/types';
+import { dashboardCategories, dashboardHref, defaultDashboardFilters, parseAssetDashboard } from './assets/operationalModel';
+import type { DashboardCategory, DashboardFilters } from './assets/operationalModel';
 import type { Session } from '../shared/types';
 
 const managementCopy: Record<string, string> = {
@@ -16,15 +22,22 @@ const number = new Intl.NumberFormat('es-MX');
 
 export function InventoryHome({ session, onExpired }: { session: Session; onExpired: () => void }) {
   const dashboard = useResource('/dashboard', parseDashboard, onExpired);
-  const counts = dashboard.data && Object.values(dashboard.data.types);
-  const total = counts?.reduce((sum, type) => sum + type.total, 0);
-  const assigned = counts?.reduce((sum, type) => sum + type.assigned, 0);
-  const retired = counts?.reduce((sum, type) => sum + type.retired, 0);
+  const [filters, setFilters] = useState<DashboardFilters>(defaultDashboardFilters);
+  const [draft, setDraft] = useState(defaultDashboardFilters);
+  const [responsible, setResponsible] = useState('');
+  const [filterError, setFilterError] = useState('');
+  const control = useResource('/assets/dashboard?' + new URLSearchParams({ ...filters }), parseAssetDashboard, onExpired);
+  const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
+  const people = options.data?.responsibles.map(({ id, name, area }) => ({ id, name, detail: area ?? undefined })) ?? [];
   const metrics = [
-    { title: 'Equipos registrados', count: total, icon: Boxes, detail: 'Incluye equipos dados de baja' },
-    { title: 'Con responsable', count: assigned, icon: UserRound, detail: 'Asignaciones vigentes' },
-    { title: 'Dados de baja', count: retired, icon: Archive, detail: 'Conservados en el histórico' },
-  ];
+    { group: undefined, title: 'Total de activos', count: control.data?.total, icon: Boxes, detail: 'Equipos registrados, incluidas bajas' },
+    { group: 'assigned', title: 'Asignados', count: control.data?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
+    { group: 'available', title: 'Disponibles', count: control.data?.available, icon: PackageCheck, detail: 'Operativos o en almacén, sin custodio' },
+    { group: 'review', title: 'Por revisar', count: control.data?.review, icon: ClipboardCheck, detail: 'Verificación, seguridad o estatus' },
+  ] as const;
+  function clear() {
+    setFilters(defaultDashboardFilters); setDraft(defaultDashboardFilters); setResponsible(''); setFilterError('');
+  }
   const admin = session.user.roles.includes('ADMIN');
   return (
     <section className="module-page control-home">
@@ -38,16 +51,63 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
             <a href="#reasignaciones" className="control-text-link">Ver reasignaciones <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
         </div>
-        <div className="control-metrics" aria-label="Resumen del inventario" aria-busy={dashboard.loading}>
+        <div className="control-metrics" aria-label="Resumen del inventario" aria-busy={control.loading}>
           {metrics.map((metric) => (
-            <div className="control-metric" key={metric.title}>
+            <a className="control-metric" key={metric.title} href={dashboardHref(filters, metric.group)}>
               <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
               <div><h2>{metric.title}</h2><p>{metric.detail}</p></div>
-              <strong>{metric.count === undefined ? '—' : number.format(metric.count)}</strong>
-            </div>
+              <strong>{metric.count === undefined || control.loading ? '—' : number.format(metric.count)}</strong>
+            </a>
           ))}
         </div>
       </header>
+      <section className="data-panel control-filters" aria-label="Filtros y listas de seguimiento">
+        <form className="list-toolbar" onSubmit={(event) => {
+          event.preventDefault();
+          try {
+            const selected = draft.responsibleId === 'none' ? null : resolveChoice(responsible, people);
+            if (draft.responsibleId !== 'none' && responsible.trim() && !selected)
+              throw new Error('Selecciona un responsable registrado.');
+            setFilters({ ...draft, responsibleId: draft.responsibleId === 'none' ? 'none' : selected?.id ?? 'all' });
+            setFilterError('');
+          } catch (error: unknown) { setFilterError(errorMessage(error)); }
+        }}>
+          <label className="field">
+            <span>Área</span>
+            <select className="form-input" aria-label="Área" value={draft.areaId} onChange={(event) => setDraft({ ...draft, areaId: event.target.value })}>
+              <option value="all">Todas las áreas</option><option value="none">Sin área</option>
+              {options.data?.catalogs.areas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>Tipo de equipo</span>
+            <select className="form-input" aria-label="Tipo de equipo" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })}>
+              <option value="all">Todos los tipos</option>
+              {Object.entries(typeLabels).map(([type, label]) => <option value={type} key={type}>{label}</option>)}
+            </select>
+          </label>
+          <CatalogChoiceField id="dashboard-responsible" label="Responsable" value={responsible} choices={people}
+            disabled={options.loading || draft.responsibleId === 'none'} nameLimit={180}
+            onChange={setResponsible} />
+          <label className="checkbox-field control-no-owner">
+            <input type="checkbox" checked={draft.responsibleId === 'none'}
+              onChange={(event) => setDraft({ ...draft, responsibleId: event.target.checked ? 'none' : 'all' })} /> Sin responsable
+          </label>
+          <button className="primary-button">Aplicar filtros</button>
+          <button className="secondary-button" type="button" onClick={clear}>Limpiar</button>
+        </form>
+        {(filterError || options.error) && <p className="message error" role="alert">{filterError || options.error}</p>}
+        {control.error && <div className="message error" role="alert">{control.error}<button className="text-button" onClick={control.reload}>Reintentar</button></div>}
+        <div className="control-followups">
+          {(['receipt', 'return', 'unassigned'] satisfies DashboardCategory[]).map((group) => (
+            <a href={dashboardHref(filters, group)} key={group}>
+              <strong>{control.loading || !control.data ? '—' : number.format(control.data[group])}</strong>
+              {dashboardCategories[group]} <ArrowUpRight size={15} aria-hidden="true" />
+            </a>
+          ))}
+          {canEdit(session.user.roles) && <a href="#activos?tab=signed">Resguardos firmados <ArrowUpRight size={15} aria-hidden="true" /></a>}
+        </div>
+      </section>
       {dashboard.error && (
         <div className="message error" role="alert">
           {dashboard.error}<button className="text-button" onClick={dashboard.reload}>Reintentar</button>

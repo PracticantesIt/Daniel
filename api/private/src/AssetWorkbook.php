@@ -73,8 +73,9 @@ function workbookAssetSupport(array $links): ?string
 
 function assetWorkbook(array $report): DocumentDownload
 {
-    $assetRows = static function () use ($report): iterable {
+    $assetRows = static function (bool $unassigned = false) use ($report): iterable {
         foreach ($report['assets'] as $asset) {
+            if ($unassigned && ($asset['kind'] !== 'equipo' || $asset['custodian'] !== null || workbookAssetStatus($asset) === 'Baja')) { continue; }
             yield [
                 $asset['id'],$asset['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',$asset['code'],$asset['name'],
                 $asset['type'] ?? $asset['category'],$asset['brand'],$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
@@ -97,7 +98,7 @@ function assetWorkbook(array $report): DocumentDownload
             yield [
                 $assignment['id'],$assignment['equipmentId'],$assignment['code'],$assignment['model'],$assignment['responsible'],
                 $assignment['area'],$assignment['location'],$assignment['from'],$assignment['until'],$assignment['deliveredBy'],
-                $assignment['closedBy'],$receipt['date'] ?? null,$receipt['evidence'] ?? null,
+                $assignment['closedBy'],$receipt['date'] ?? null,$receipt['evidence'] ?? null,$report['signed'][$assignment['id']] ?? null,
             ];
         }
         if ($current) {
@@ -115,20 +116,39 @@ function assetWorkbook(array $report): DocumentDownload
                     $movement['id'],$movement['assetId'],$movement['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',
                     $movement['code'],$movement['name'],$movement['date'],$movement['outcome'],$movement['custodian'],
                     $movement['actor'],$movement['detail'],$movement['evidence'],$movement['assignmentId'],
+                    ...($type === 'DISPOSICION' ? [
+                        $movement['disposal']['authorizedBy'] ?? null,$movement['disposal']['authorization'] ?? null,
+                        $movement['disposal']['wipeMethod'] ?? null,$movement['disposal']['wipeEvidence'] ?? null,
+                        $movement['disposal']['disposedBy'] ?? null,
+                    ] : []),
                 ];
             }
         }
     };
-    $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción'];
+    $traceRows = static function () use ($report): iterable {
+        foreach ($report['trace'] as $entry) {
+            yield [
+                $entry['assetId'],$entry['kind'],$entry['name'],$entry['typeLabel'],$entry['date'],$entry['recordedAt'],
+                $entry['actor'],$entry['outcome'],$entry['from'],$entry['to'],$entry['oldLocation'],$entry['newLocation'],
+                $entry['detail'],$entry['evidence'],
+            ];
+        }
+    };
+    $assetColumns = ['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra',
+        'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo'];
+    $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
     $eventColumns = ['ID movimiento','ID activo','Origen','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
     $sheets = [
-        ['Activos',['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra','Propietario','Estado',
-            'Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo'],$assetRows()],
+        ['Activos',$assetColumns,$assetRows()],
         ['Asignaciones',$assignmentColumns,$assignmentRows(true)],
         ['Transferencias',$assignmentColumns,$assignmentRows(false)],
         ['Devoluciones',$eventColumns,$eventRows('DEVOLUCION')],
-        ['Disposición',$eventColumns,$eventRows('DISPOSICION')],
+        ['Disposición',[...$eventColumns,'Autorizó','Autorización','Método de borrado','Evidencia de borrado','Responsable de disposición'],
+            $eventRows('DISPOSICION')],
         ['Verificación anual',$eventColumns,$eventRows('VERIFICACION')],
+        ['Sin responsable',$assetColumns,$assetRows(true)],
+        ['Movimientos',['ID activo','Origen','Activo','Movimiento','Fecha','Registro (UTC)','Registró','Resultado','Custodio anterior',
+            'Custodio nuevo','Ubicación anterior','Ubicación nueva','Detalle','Evidencia'],$traceRows()],
     ];
 
     $file = tempnam(sys_get_temp_dir(), 'grammer-activos-');

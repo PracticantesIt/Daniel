@@ -23,7 +23,8 @@ trait ManagesAssetDepartures
     private function departureSelect(): string
     {
         return "SELECT s.*,r.nombre AS responsable,creador.nombre_usuario AS creador,cierre.nombre_usuario AS cierre,
-            (SELECT COUNT(*) FROM activos_salida_items i WHERE i.salida_id=s.id AND i.resultado='PENDIENTE') AS pendientes
+            (SELECT COUNT(*) FROM activos_salida_items i WHERE i.salida_id=s.id AND
+                (i.resultado='PENDIENTE' OR (s.cerrado_en IS NULL AND i.tipo='ACCESOS' AND i.sap_estado IS NULL))) AS pendientes
             FROM activos_salidas s JOIN responsables r ON r.id=s.responsable_id JOIN usuarios creador ON creador.id=s.creado_por
             LEFT JOIN usuarios cierre ON cierre.id=s.cerrado_por";
     }
@@ -62,14 +63,14 @@ trait ManagesAssetDepartures
             'assignmentId'=>$row['asignacion_id'] === null ? null : (string)$row['asignacion_id'],
             'assignmentActive'=>$row['vigente'] !== null, 'outcome'=>$row['resultado'], 'date'=>$row['fecha'],
             'evidence'=>$row['evidencia'], 'movementId'=>$row['movimiento_id'] === null ? null : (string)$row['movimiento_id'],
-            'checkedBy'=>$row['revisor'],
+            'checkedBy'=>$row['revisor'], 'sap'=>$row['sap_estado'], 'returnChecklist'=>$row['acta_devolucion'] !== null,
         ];
     }
 
     private function departureItemSelect(): string
     {
-        return 'SELECT i.*,a.equipo_id,a.vigente,u.nombre_usuario AS revisor FROM activos_salida_items i
-            LEFT JOIN asignaciones a ON a.id=i.asignacion_id LEFT JOIN usuarios u ON u.id=i.revisado_por';
+        return 'SELECT i.*,a.equipo_id,a.vigente,u.nombre_usuario AS revisor,d.asignacion_id AS acta_devolucion FROM activos_salida_items i
+            LEFT JOIN activos_devoluciones d ON d.movimiento_id=i.movimiento_id LEFT JOIN asignaciones a ON a.id=i.asignacion_id LEFT JOIN usuarios u ON u.id=i.revisado_por';
     }
 
     public function departureDetail(EntityId $id): array
@@ -84,7 +85,8 @@ trait ManagesAssetDepartures
         $row = $this->query($this->departureSelect() . ' WHERE s.id=?' . $locking, [$id->value])->fetch();
         if (!$row) { throw new HttpFailure(404, 'Expediente no encontrado.'); }
         $items = $this->query($this->departureItemSelect() . ' WHERE i.salida_id=? ORDER BY i.id' . $locking, [$id->value])->fetchAll();
-        $row['pendientes'] = count(array_filter($items, static fn(array $item): bool => $item['resultado'] === 'PENDIENTE'));
+        $row['pendientes'] = count(array_filter($items, static fn(array $item): bool =>
+            $item['resultado'] === 'PENDIENTE' || ($row['cerrado_en'] === null && $item['tipo'] === 'ACCESOS' && $item['sap_estado'] === null)));
         return ['departure'=>$this->departureRecord($row), 'items'=>array_map(fn(array $item): array => $this->departureItemRecord($item), $items)];
     }
 
@@ -110,8 +112,8 @@ trait ManagesAssetDepartures
     {
         $this->requireDepartureSchema();
         return $this->transaction(function () use ($actor,$responsible,$folio,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $existing = $this->query('SELECT id FROM activos_salidas WHERE responsable_id=? AND folio=? FOR UPDATE',
                 [$responsible->value,$folio])->fetchColumn();
             if ($existing !== false) { return $this->readDeparture(new EntityId((string)$existing), true); }
@@ -121,28 +123,22 @@ trait ManagesAssetDepartures
             $this->query('INSERT INTO activos_salidas(responsable_id,folio,creado_por) VALUES (?,?,?)', [$responsible->value,$folio,$actor->value]);
             $id = new EntityId((string)$this->connection()->lastInsertId());
             $this->addDepartureAssignments($id,$responsible->value);
-            $this->query("INSERT INTO activos_salida_items(salida_id,tipo,concepto) VALUES (?,'ACCESOS','Retiro de accesos')", [$id->value]);
+            $this->query("INSERT INTO activos_salida_items(salida_id,tipo,concepto) VALUES (?,'ACCESOS','Retiro de accesos y SAP')", [$id->value]);
             $saved = $this->readDeparture($id, true);
             $this->changeAudit('BAJA_PERSONAL_ABIERTA', 'activos_salidas', $id->value, $actor, null, $saved, $requestId);
             return $saved;
         });
     }
 
-    private function completeDepartureReturn(UserId $actor, array $item, array $input, string $requestId): string
+    private function existingDepartureReturn(array $item): string
     {
-        $assignment = (string)$item['asignacion_id'];
         if ($item['vigente'] !== null) {
-            $movement = $this->recordAssetMovement($actor,'equipo',new EntityId((string)$item['equipo_id']),[
-                'type'=>'DEVOLUCION', 'date'=>$input['date'], 'outcome'=>'RECIBIDO', 'assignmentId'=>$assignment,
-                'detail'=>'Devolución por baja de personal.', 'evidence'=>$input['evidence'], 'vendor'=>null,
-                'approvedBy'=>null, 'controls'=>null, 'version'=>null,
-            ],$requestId);
-            return $movement['id'];
+            throw new HttpFailure(409,'Completa el checklist de devolución de esta asignación.');
         }
         $movement = $this->query("SELECT id FROM activos_movimientos WHERE asignacion_id=? AND tipo='DEVOLUCION'
-            AND resultado='RECIBIDO' ORDER BY fecha DESC,id DESC LIMIT 1 FOR UPDATE", [$assignment])->fetchColumn();
+            AND resultado='RECIBIDO' ORDER BY fecha DESC,id DESC LIMIT 1 FOR UPDATE", [(string)$item['asignacion_id']])->fetchColumn();
         if ($movement === false) {
-            throw new HttpFailure(409, 'La asignación ya cambió y no tiene devolución registrada. Documenta lo ocurrido como excepción.');
+            throw new HttpFailure(409,'La asignación cambió y carece de devolución registrada. Documenta lo ocurrido como excepción.');
         }
         return (string)$movement;
     }
@@ -152,14 +148,20 @@ trait ManagesAssetDepartures
         $item = $this->query($this->departureItemSelect() . ' WHERE i.id=? AND i.salida_id=? FOR UPDATE',
             [$input['item']->value,$id->value])->fetch();
         if (!$item) { throw new HttpFailure(404, 'Punto del expediente no encontrado.'); }
-        if ($item['resultado'] !== 'PENDIENTE') {
-            if ($item['resultado'] === $input['outcome'] && $item['fecha'] === $input['date'] && $item['evidencia'] === $input['evidence']) { return; }
+        $access = $item['tipo'] === 'ACCESOS';
+        if ($access && ($input['sap'] === null || $input['outcome'] !== 'COMPLETADO')) {
+            throw new HttpFailure(400,'Documenta el bloqueo de SAP o confirma con evidencia que la persona carece de cuenta.');
+        }
+        if (!$access && $input['sap'] !== null) { throw new HttpFailure(400,'Registra el estado de SAP en el punto de accesos.'); }
+        if ($item['resultado'] !== 'PENDIENTE' && !($access && $item['sap_estado'] === null)) {
+            if ($item['resultado'] === $input['outcome'] && $item['fecha'] === $input['date'] &&
+                $item['evidencia'] === $input['evidence'] && $item['sap_estado'] === $input['sap']) { return; }
             throw new HttpFailure(409, 'Ese punto ya está resuelto. Actualiza el expediente.');
         }
         $movement = $item['tipo'] === 'EQUIPO' && $input['outcome'] === 'COMPLETADO'
-            ? $this->completeDepartureReturn($actor,$item,$input,$requestId) : null;
-        $this->query('UPDATE activos_salida_items SET resultado=?,fecha=?,evidencia=?,movimiento_id=?,revisado_por=?,revisado_en=UTC_TIMESTAMP(6)
-            WHERE id=?', [$input['outcome'],$input['date'],$input['evidence'],$movement,$actor->value,$input['item']->value]);
+            ? $this->existingDepartureReturn($item) : null;
+        $this->query('UPDATE activos_salida_items SET resultado=?,fecha=?,evidencia=?,sap_estado=?,movimiento_id=?,revisado_por=?,revisado_en=UTC_TIMESTAMP(6)
+            WHERE id=?', [$input['outcome'],$input['date'],$input['evidence'],$input['sap'],$movement,$actor->value,$input['item']->value]);
         $saved = $this->query($this->departureItemSelect() . ' WHERE i.id=? FOR UPDATE', [$input['item']->value])->fetch();
         $this->changeAudit('BAJA_PERSONAL_PUNTO_RESUELTO', 'activos_salida_items', $input['item']->value, $actor,
             $this->departureItemRecord($item), $this->departureItemRecord($saved), $requestId,
@@ -170,8 +172,8 @@ trait ManagesAssetDepartures
     {
         $this->requireDepartureSchema();
         return $this->transaction(function () use ($actor,$id,$action,$input,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $row = $this->query('SELECT responsable_id,cerrado_en FROM activos_salidas WHERE id=? FOR UPDATE', [$id->value])->fetch();
             if (!$row) { throw new HttpFailure(404, 'Expediente no encontrado.'); }
             if ($row['cerrado_en'] !== null) {
@@ -198,6 +200,9 @@ trait ManagesAssetDepartures
                     $this->resolveDepartureItem($actor,$id,$input,$requestId);
                     break;
                 case 'close':
+                    if ($this->query("SELECT 1 FROM activos_salida_items WHERE salida_id=? AND tipo='ACCESOS' AND sap_estado IS NULL LIMIT 1 FOR UPDATE", [$id->value])->fetchColumn()) {
+                        throw new HttpFailure(409,'Registra el estado de SAP antes de cerrar el expediente.');
+                    }
                     if ($this->query("SELECT 1 FROM activos_salida_items WHERE salida_id=? AND resultado='PENDIENTE' LIMIT 1 FOR UPDATE", [$id->value])->fetchColumn()) {
                         throw new HttpFailure(409, 'Resuelve los puntos pendientes antes de cerrar el expediente.');
                     }
@@ -241,14 +246,14 @@ function handleAssetDepartures(string $method, string $path, array $query, array
             return [200,$repo->updateDeparture($actor,$id,'add',['concept'=>dataText($body['concept'],180)],$requestId)];
         }
         if ($method === 'PATCH' && $section === 'items' && $item !== null) {
-            exactFields($body, ['outcome','date','evidence']);
+            exactFields($body, ['outcome','date','evidence', ...(array_key_exists('sap',$body) ? ['sap'] : [])]);
             $input = [
                 'item'=>new EntityId($item),
                 'outcome'=>assetChoice($body['outcome'], ['COMPLETADO','EXCEPCION'], 'Resultado de revisión inválido.'),
-                'date'=>assetDate($body['date']),
+                'date'=>operationalDate($body['date']),
+                'sap'=>!isset($body['sap']) ? null : assetChoice($body['sap'],['BLOQUEADO','SIN_CUENTA'],'Estado de SAP inválido.'),
                 'evidence'=>dataText($body['evidence'],500),
             ];
-            if ($input['date'] > gmdate('Y-m-d')) { throw new HttpFailure(400, 'La fecha de revisión debe ser hoy o anterior.'); }
             return [200,$repo->updateDeparture($actor,$id,'resolve',$input,$requestId)];
         }
     }

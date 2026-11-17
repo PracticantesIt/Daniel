@@ -129,7 +129,15 @@ scenario('MariaDB accesorios: vínculo con equipo principal y rechazo de padre i
     check(moduleApi('POST','/equipment',equipmentBody('OTRO',['parentId'=>$phone['id']]))['status']===400,'teléfono no es padre de estación');
 });
 scenario('MariaDB bajas: conserva identidad, cierra asignaciones y no da de baja accesorios',function()use(&$laptop,&$accessory){
-    $retired=moduleData(moduleApi('POST','/equipment/'.$laptop['id'].'/retire',['version'=>$laptop['version'],'reason'=>'Baja de prueba']));
+    $path='/equipment/'.$laptop['id'].'/retire';
+    check(moduleApi('POST',$path,['version'=>$laptop['version'],'reason'=>'Baja incompleta'])['status']===400,'Requiere checklist de baja.');
+    $body=['version'=>$laptop['version'],'reason'=>'Baja de prueba','date'=>(new DateTimeImmutable('now',new DateTimeZone('America/Mexico_City')))->format('Y-m-d'),
+        'authorizedBy'=>'Autorizador de prueba','authorization'=>'AUT-001','wipeMethod'=>'SOBRESCRITURA','wipeEvidence'=>'BOR-001',
+        'outcome'=>'BORRADO_RECICLAJE','evidence'=>'DIS-001','disposedBy'=>'Responsable de prueba'];
+    $retired=moduleData(moduleApi('POST',$path,$body));
+    check(moduleApi('POST',$path,$body)['status']===200,'Permite repetir la misma solicitud de baja segura.');
+    $movements=moduleData(moduleApi('GET','/assets/equipo/'.$laptop['id'].'/movements'));
+    check($movements['total']===1 && $movements['items'][0]['disposal']['wipeEvidence']==='BOR-001','Método y evidencia auditables.');
     check($retired['stateCode']==='BAJA'&&$retired['serial']===$laptop['serial']&&$retired['areaId']===null,'baja trazable');
     $accessory=moduleData(moduleApi('GET','/equipment/'.$accessory['id']));check($accessory['parentId']===null&&$accessory['stateCode']==='OPERATIVO','accesorio vigente sin vínculo');
     $reactivated=moduleData(moduleApi('POST','/equipment',equipmentBody('LAPTOP',['serial'=>$laptop['serial'],'destination'=>destination('Responsable reactivado')])));

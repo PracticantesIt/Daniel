@@ -8,8 +8,9 @@ import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from 
 import { formatDate, parseEquipmentOptions, parsePage } from '../../shared/records';
 import { entityId, errorMessage, integer, invalid, nullableText, object, text } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
+import { AssetReturnDialog } from './AssetReturnDialog';
 import { EvidenceReference } from './AssetEvidence';
-import { today } from './AssetForms';
+import { mexicoToday } from '../../shared/custody';
 import { calendarDate } from './assetModel';
 
 const departuresPath = '/assets/departures';
@@ -20,6 +21,8 @@ const departureOutcomes = {
 } as const;
 type DepartureOutcome = keyof typeof departureOutcomes;
 type Resolution = Exclude<DepartureOutcome, 'PENDIENTE'>;
+const sapLabels = { BLOQUEADO: 'Cuenta bloqueada en SAP', SIN_CUENTA: 'Sin cuenta SAP confirmada' } as const;
+type SapStatus = keyof typeof sapLabels;
 
 interface Departure {
   id: EntityId;
@@ -45,6 +48,8 @@ interface DepartureItem {
   evidence: string | null;
   movementId: EntityId | null;
   checkedBy: string | null;
+  sap: SapStatus | null;
+  returnChecklist: boolean;
 }
 
 interface DepartureDetail { departure: Departure; items: DepartureItem[] }
@@ -60,15 +65,16 @@ function parseDeparture(value: unknown): Departure {
 }
 function parseDepartureItem(value: unknown): DepartureItem {
   const row = object(value);
-  const { type, outcome, assignmentActive } = row;
+  const { type, outcome, assignmentActive, sap, returnChecklist } = row;
   if (type !== 'EQUIPO' && type !== 'ACCESOS' && type !== 'OTRO') return invalid();
   if (outcome !== 'PENDIENTE' && outcome !== 'COMPLETADO' && outcome !== 'EXCEPCION') return invalid();
-  if (typeof assignmentActive !== 'boolean') return invalid();
+  if (typeof assignmentActive !== 'boolean' || typeof returnChecklist !== 'boolean') return invalid();
+  if (sap !== 'BLOQUEADO' && sap !== 'SIN_CUENTA' && sap !== null) return invalid();
   const idOrNull = (value: unknown) => value === null ? null : entityId(value);
   return {
     id: entityId(row.id), type, concept: text(row.concept), equipmentId: idOrNull(row.equipmentId),
     assignmentId: idOrNull(row.assignmentId), assignmentActive, outcome, date: nullableText(row.date),
-    evidence: nullableText(row.evidence), movementId: idOrNull(row.movementId), checkedBy: nullableText(row.checkedBy),
+    evidence: nullableText(row.evidence), movementId: idOrNull(row.movementId), checkedBy: nullableText(row.checkedBy), sap, returnChecklist,
   };
 }
 function parseDepartureDetail(value: unknown): DepartureDetail {
@@ -200,6 +206,7 @@ function DepartureDialog({ id, session, onExpired, onClose, onChanged }: Departu
   const path = departurePath(id);
   const detail = useResource(path, parseDepartureDetail, onExpired);
   const [concept, setConcept] = useState('');
+  const [returnId, setReturnId] = useState<EntityId | null>(null);
   const [review, setReview] = useState<DepartureItem | null>(null);
   const [closing, setClosing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -262,10 +269,19 @@ function DepartureDialog({ id, session, onExpired, onClose, onChanged }: Departu
                   </div>
                   {item.equipmentId && <p>Equipo Id {item.equipmentId} · Asignación {item.assignmentId}</p>}
                   {item.date && <p>{calendarDate(item.date)} · {item.checkedBy}</p>}
+                  {item.sap && <p>{sapLabels[item.sap]}</p>}
+                  {item.type === 'ACCESOS' && !item.sap && !entry.closedAt && <p>Pendiente de confirmación manual en SAP.</p>}
                   {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}
                   {item.movementId && <p>Devolución registrada · Movimiento {item.movementId}</p>}
-                  {!entry.closedAt && item.outcome === 'PENDIENTE' &&
-                    <button className="text-button" disabled={busy} onClick={() => setReview(item)}>Registrar revisión</button>}
+                  {item.assignmentId && (item.returnChecklist || (!entry.closedAt && item.outcome === 'PENDIENTE' && item.assignmentActive)) && (
+                    <button className="text-button" disabled={busy} onClick={() => setReturnId(item.assignmentId)}>
+                      {item.returnChecklist ? 'Ver comprobante' : 'Devolver equipo'}
+                    </button>
+                  )}
+                  {!entry.closedAt && (item.outcome === 'PENDIENTE' || (item.type === 'ACCESOS' && !item.sap)) &&
+                    <button className="text-button" disabled={busy} onClick={() => setReview(item)}>
+                      {item.type === 'EQUIPO' && item.assignmentActive ? 'Registrar excepción' : item.type === 'ACCESOS' ? 'Confirmar SAP y accesos' : 'Registrar revisión'}
+                    </button>}
                 </li>
               ))}
             </ul>
@@ -282,6 +298,8 @@ function DepartureDialog({ id, session, onExpired, onClose, onChanged }: Departu
           </div>
         )}
       </RecordDialog>
+      {returnId && <AssetReturnDialog assignment={returnId} session={session} onExpired={onExpired}
+        onClose={() => setReturnId(null)} onSaved={() => { detail.reload(); onChanged(); }} />}
       {review && <DepartureReview item={review} onExpired={onExpired} onClose={() => setReview(null)}
         onSave={async (body) => { await save('/items/' + review.id, body, 'PATCH'); setReview(null); }} />}
       {closing && <Confirmation title="Cerrar expediente" description="Confirma que las devoluciones y las excepciones están documentadas."
@@ -294,10 +312,12 @@ function DepartureReview({ item, onExpired, onClose, onSave }: {
   item: DepartureItem;
   onExpired: () => void;
   onClose: () => void;
-  onSave: (body: { outcome: Resolution; date: string; evidence: string }) => Promise<void>;
+  onSave: (body: { outcome: Resolution; date: string; evidence: string; sap: SapStatus | null }) => Promise<void>;
 }) {
-  const [outcome, setOutcome] = useState<Resolution>('COMPLETADO');
-  const [date, setDate] = useState(today);
+  const activeEquipment = item.type === 'EQUIPO' && item.assignmentActive;
+  const [outcome, setOutcome] = useState<Resolution>(activeEquipment ? 'EXCEPCION' : 'COMPLETADO');
+  const [sap, setSap] = useState<SapStatus | ''>('');
+  const [date, setDate] = useState(mexicoToday);
   const [evidence, setEvidence] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -305,7 +325,7 @@ function DepartureReview({ item, onExpired, onClose, onSave }: {
     event.preventDefault();
     if (busy || !evidence.trim()) return;
     setBusy(true); setError('');
-    try { await onSave({ outcome, date, evidence: evidence.trim() }); }
+    try { await onSave({ outcome, date, evidence: evidence.trim(), sap: sap || null }); }
     catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
@@ -319,25 +339,33 @@ function DepartureReview({ item, onExpired, onClose, onSave }: {
             <label htmlFor="departure-outcome">Resultado</label>
             <select className="form-input" id="departure-outcome" value={outcome}
               onChange={(event) => setOutcome(event.target.value === 'EXCEPCION' ? 'EXCEPCION' : 'COMPLETADO')}>
-              <option value="COMPLETADO">{item.type === 'EQUIPO' ? 'Equipo recibido' : 'Completado'}</option>
-              <option value="EXCEPCION">Excepción</option>
+              {!activeEquipment && <option value="COMPLETADO">{item.type === 'EQUIPO' ? 'Vincular devolución registrada' : 'Completado'}</option>}
+              {item.type !== 'ACCESOS' && <option value="EXCEPCION">Excepción</option>}
             </select>
           </div>
           <div className="field">
             <label htmlFor="departure-date">Fecha de revisión</label>
-            <input className="form-input" id="departure-date" type="date" min="1900-01-01" max={today()} required
+            <input className="form-input" id="departure-date" type="date" min="1900-01-01" max={mexicoToday()} required
               value={date} onChange={(event) => setDate(event.target.value)} />
           </div>
+          {item.type === 'ACCESOS' && (
+            <div className="field form-span">
+              <label htmlFor="departure-sap">Verificación de cuenta SAP</label>
+              <select id="departure-sap" className="form-input" required value={sap}
+                onChange={(event) => setSap(event.target.value as SapStatus | '')}>
+                <option value="">Selecciona la confirmación</option>
+                {Object.entries(sapLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+              </select>
+              <p className="field-hint">El responsable de accesos realiza el bloqueo manualmente en SAP. Registra aquí su confirmación.</p>
+            </div>
+          )}
           <div className="field form-span">
             <label htmlFor="departure-evidence">{outcome === 'EXCEPCION' ? 'Motivo y referencia de la excepción' : 'Folio o enlace a la evidencia'}</label>
             <input className="form-input" id="departure-evidence" value={evidence} onChange={(event) => setEvidence(event.target.value)}
               maxLength={500} required />
             {item.type === 'EQUIPO' && outcome === 'COMPLETADO' && (
-              <p className="field-hint">{item.assignmentActive
-                ? 'Al guardar se registra la devolución y se cierra esta asignación.'
-                : 'Al guardar se vincula la devolución registrada para esta asignación.'}</p>
+              <p className="field-hint">Se vinculará la devolución registrada para esta asignación.</p>
             )}
-            {item.type === 'ACCESOS' && <p className="field-hint">Registra el ticket después de que el responsable de accesos confirme el retiro.</p>}
           </div>
         </fieldset>
         {error && <div className="message error" role="alert">{error}</div>}

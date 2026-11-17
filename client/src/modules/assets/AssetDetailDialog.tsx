@@ -7,20 +7,26 @@ import { equipmentTypes, modules } from '../../shared/modules';
 import { canEdit, typeLabels } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
+import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
+import { SignedCustodySection } from './AssetAuditViews';
+import { AssetReturnDialog } from './AssetReturnDialog';
+import { wipeMethods } from './operationalModel';
+import type { EntityId } from '../../shared/types';
 import { AssetEvidenceForm, EvidenceReference } from './AssetEvidence';
 import { AssetMovementForm, AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPendingLabels, assetPath, assetStatus, calendarDate, choices,
+  assetCategories, assetClasses, assetIdentifier, assetPendingLabels, assetPath, assetStatus, calendarDate, choices, assetRetired,
   controlLabels, controlStates, impacts, movementTypes, outcomeLabel, parseAssetDetail,
   parseAssets, parseMovements,
 } from './assetModel';
 import type { AssetLink, AssetMovement, AssetRecord, AssetRef } from './assetModel';
 import { AssignmentHistory } from './TrackingPage';
 
-export function MovementList({ items, onOpen, onEvidence }: {
+export function MovementList({ items, onOpen, onEvidence, onReturn }: {
   items: AssetMovement[];
   onOpen?: (ref: AssetRef) => void;
   onEvidence?: (item: AssetMovement) => void;
+  onReturn?: (id: EntityId) => void;
 }) {
   return (
     <ul className="registry-events">
@@ -37,8 +43,20 @@ export function MovementList({ items, onOpen, onEvidence }: {
           {onEvidence && <button className="text-button" onClick={() => onEvidence(item)}>
             {item.evidence ? 'Editar referencia' : 'Agregar evidencia'}
           </button>}
+          {item.disposal && (
+            <dl className="registry-facts">
+              <div><dt>Autorizó</dt><dd>{item.disposal.authorizedBy}</dd></div>
+              <div><dt>Autorización</dt><dd><EvidenceReference value={item.disposal.authorization} /></dd></div>
+              <div><dt>Eliminación de información</dt><dd>{wipeMethods[item.disposal.wipeMethod]}</dd></div>
+              <div><dt>Evidencia de eliminación</dt><dd><EvidenceReference value={item.disposal.wipeEvidence} /></dd></div>
+              <div><dt>Responsable de disposición</dt><dd>{item.disposal.disposedBy}</dd></div>
+            </dl>
+          )}
+          {item.returnChecklist && item.assignmentId && onReturn && (
+            <button className="text-button" onClick={() => onReturn(item.assignmentId!)}>Ver comprobante de devolución</button>
+          )}
           {item.vendor && <p><strong>Proveedor</strong> {item.vendor}</p>}
-          {item.approvedBy && <p><strong>Autorizó</strong> {item.approvedBy}</p>}
+          {item.approvedBy && !item.disposal && <p><strong>Autorizó</strong> {item.approvedBy}</p>}
           {item.controls && (
             <dl className="registry-facts">
               {choices(controlLabels).map((key) => (
@@ -61,8 +79,9 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   onOpen: (ref: AssetRef) => void;
 }) {
   const endpoint = assetPath(target);
-  const [section, setSection] = useState<'profile' | 'movements' | 'assignments'>('profile');
-  const [editor, setEditor] = useState<'profile' | 'movement' | 'link' | null>(null);
+  const [section, setSection] = useState<'profile' | 'movements' | 'assignments' | 'signed'>('profile');
+  const [editor, setEditor] = useState<'profile' | 'movement' | 'link' | 'disposal' | null>(null);
+  const [returnId, setReturnId] = useState<EntityId | null>(null);
   const [evidence, setEvidence] = useState<AssetMovement | null>(null);
   const [remove, setRemove] = useState<AssetLink | null>(null);
   const [page, setPage] = useState(1);
@@ -95,10 +114,19 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                   {asset.kind === 'equipo' && (
                     <button aria-pressed={section === 'assignments'} onClick={() => setSection('assignments')}>Asignaciones</button>
                   )}
+                  {writer && asset.kind === 'equipo' && (
+                    <button aria-pressed={section === 'signed'} onClick={() => setSection('signed')}>Resguardos firmados</button>
+                  )}
                 </div>
                 {writer && (
                   <div className="registry-actions">
                     <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
+                    {asset.kind === 'equipo' && asset.assignmentId && asset.custodian && !assetRetired(asset) && (
+                      <button className="secondary-button" onClick={() => setReturnId(asset.assignmentId)}>Devolver equipo</button>
+                    )}
+                    {asset.kind === 'equipo' && (!assetRetired(asset) || pending.includes('disposal')) && (
+                      <button className="secondary-button" onClick={() => setEditor('disposal')}>Baja segura</button>
+                    )}
                     <button className="primary-button" onClick={() => setEditor('movement')}><ClipboardPlus size={17} /> Registrar movimiento</button>
                   </div>
                 )}
@@ -142,10 +170,14 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
               {section === 'movements' && (
                 <>
                   {movements.error && <div className="message error" role="alert">{movements.error}</div>}
-                  {movements.data?.items.length ? <MovementList items={movements.data.items} onEvidence={writer ? setEvidence : undefined} /> :
+                  {movements.data?.items.length ? <MovementList items={movements.data.items} onEvidence={writer ? setEvidence : undefined} onReturn={writer ? setReturnId : undefined} /> :
                     !movements.error && <EmptyState loading={movements.loading} hint="Los movimientos registrados aparecerán aquí." />}
                   {movements.data && <PageFooter {...movements.data} loading={movements.loading} onPage={setPage} />}
                 </>
+              )}
+              {asset.kind === 'equipo' && writer && section === 'signed' && (
+                <SignedCustodySection equipment={asset.id} session={session} onExpired={onExpired}
+                  onUploaded={() => { detail.reload(); onChanged(); }} />
               )}
               {section === 'assignments' && (
                 <AssignmentHistory mode="reassignments" groupKey={asset.id} onExpired={onExpired} />
@@ -154,6 +186,12 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
           )}
         </div>
       </RecordDialog>
+      {asset?.kind === 'equipo' && editor === 'disposal' && (
+        <SecureDisposalDialog id={asset.id} session={session} onExpired={onExpired} onClose={() => setEditor(null)}
+          onSaved={() => { setSection('movements'); setPage(1); saved(); }} />
+      )}
+      {returnId && <AssetReturnDialog key={returnId} assignment={returnId} session={session} onExpired={onExpired}
+        onClose={() => setReturnId(null)} onSaved={() => { detail.reload(); movements.reload(); onChanged(); }} />}
       {asset && editor === 'profile' && (
         <AssetProfileForm asset={asset} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
       )}

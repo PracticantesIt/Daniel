@@ -32,12 +32,28 @@ $event = [
     'evidence'=>null,'vendor'=>null,'approvedBy'=>null,'controls'=>null,'assignmentId'=>null,'version'=>null,
 ];
 
+$returnInputs = static function (string $assignment) use ($api,$data): array {
+    $path = '/assets/assignments/'.$assignment.'/return';
+    $context = $data($api('GET',$path));
+    $prepare = ['version'=>null,'identityConfirmed'=>true,'responsibleId'=>$context['responsibleId'],'identifier'=>$context['identifiers'][0],
+        'date'=>Inventory\operationalDate((new DateTimeImmutable('now',new DateTimeZone('America/Mexico_City')))->format('Y-m-d')),
+        'condition'=>'BUENO','accessories'=>'Cargador verificado','damage'=>'Sin daños ni faltantes','backup'=>null];
+    return [$path,$prepare];
+};
+$receiptFields = ['printed'=>true,'deliveredBy'=>'Quien entrega de prueba','receivedBy'=>'Quien recibe de prueba','evidence'=>'Comprobante con firmas'];
+
 $phone = null;
 $asset = null;
 scenario('MariaDB activos: equipos previos, clasificación y vínculos con auditoría', function () use ($api,$data,$profile,&$phone,&$asset) {
     $found = $data($api('GET','/assets',[],['q'=>'TEL-PRUEBA-01'],true));
     check($found['total'] === 1, 'Equipo anterior visible sin ficha de control.');
     $phone = $found['items'][0];
+    $equipment = $api('GET','/equipment/'.$phone['id'])['body']->jsonSerialize();
+    $filters = ['type'=>'TELEFONO','areaId'=>$equipment['areaId'],'responsibleId'=>$equipment['responsibleId']];
+    $dashboard = $data($api('GET','/assets/dashboard',[],$filters,true));
+    check($dashboard['total']>0 && $dashboard['total']===$dashboard['assigned'] && $dashboard['available']===0,'Cruza los tres filtros.');
+    $listed = $data($api('GET','/assets',[],$filters+['scope'=>'equipment','pending'=>'assigned'],true));
+    check($listed['total']===$dashboard['assigned'],'El enlace del dashboard conserva los filtros.');
     $pending = $data($api('GET','/assets/pending',[],[],true));
     check($pending['receipt'] > 0 && $pending['owner'] > 0, 'Pendientes sobre equipos existentes.');
     check($data($api('GET','/assets',[],['q'=>$phone['code'],'pending'=>'receipt']))['total'] === 1, 'El contador y el filtro usan el mismo criterio.');
@@ -84,7 +100,7 @@ scenario('MariaDB trazabilidad: reasignaciones, responsables, líneas y coincide
     check($data($api('GET','/tracking/detail',[],['mode'=>'matches','key'=>$duplicates['items'][0]['key']]))['total'] === 2, 'Identidades separadas.');
 });
 
-scenario('MariaDB activos: evidencia, revisión de seguridad y devolución transaccional', function () use ($api,$data,$event,&$phone) {
+scenario('MariaDB activos: evidencia, revisión de seguridad y devolución transaccional', function () use ($api,$data,$event,$returnInputs,$receiptFields,&$phone) {
     $path = '/assets/equipo/' . $phone['id'];
     $url = $path . '/movements';
     $receipt = array_replace($event,['type'=>'RECEPCION','outcome'=>'FIRMADA','assignmentId'=>$phone['assignmentId']]);
@@ -113,14 +129,28 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check($history['total'] === 1, 'La referencia queda auditada una sola vez.');
     check($data($api('GET','/assets/movements',[],['type'=>'SEGURIDAD']))['total'] === 1, 'Filtro global.');
     $ret = array_replace($event,['type'=>'DEVOLUCION','outcome'=>'RECIBIDO','assignmentId'=>$phone['assignmentId'],'evidence'=>'Devolución de prueba']);
-    check($api('POST',$url,array_replace($ret,['assignmentId'=>'999999']))['status'] === 409, 'Asignación obsoleta.');
-    check($data($api('POST',$url,$ret),201)['custodian'] === $phone['custodian'], 'Custodio anterior conservado.');
-    check($data($api('GET',$path))['asset']['assignmentId'] === null, 'Asociación cerrada.');
-    check($api('POST',$url,$ret)['status'] === 409, 'La repetición no duplica la devolución.');
+    check($api('POST',$url,$ret)['status'] === 409, 'La recepción de equipos requiere el checklist.');
+    [$return,$prepare] = $returnInputs($phone['assignmentId']);
+    check($api('POST',$return,array_replace($prepare,['identityConfirmed'=>false]))['status']===400,'Identidad obligatoria.');
+    check($api('POST',$return,array_replace($prepare,['identifier'=>'IMEI-INCORRECTO']))['status']===409,'Valida el IMEI.');
+    check($api('POST',$return,array_replace($prepare,['damage'=>'']))['status']===400,'Inspección obligatoria.');
+    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $receipt = $receiptFields+['version'=>$draft['version']];
+    check($api('POST',$return.'/complete',$receipt)['status']===409,'Exige abrir el comprobante para imprimir.');
+    check($data($api('GET','/assets',[],['pending'=>'return','q'=>$phone['code']]))['total']===1,'Muestra devoluciones sin cerrar.');
+    $data($api('POST',$return.'/print',['version'=>$draft['version']]));
+    $updated = $data($api('POST',$return,array_replace($prepare,['version'=>$draft['version'],'damage'=>'Desgaste registrado'])))['draft'];
+    check(!$updated['printed'] && $updated['version']!==$draft['version'],'Editar requiere imprimir la revisión nueva.');
+    $receipt['version'] = $updated['version'];
+    $data($api('POST',$return.'/print',['version'=>$updated['version']]));
+    $finished = $data($api('POST',$return.'/complete',$receipt))['draft'];
+    check($finished['movementId']!==null && $finished['checklist']['responsible']===$phone['custodian'], 'Custodio anterior conservado.');
+    check($data($api('GET',$path))['asset']['assignmentId']===null, 'Asociación cerrada.');
+    check($data($api('POST',$return.'/complete',$receipt))['draft']['movementId']===$finished['movementId'],'Reintento sin duplicar.');
     check($data($api('GET',$url))['total'] === 5, 'Movimientos completos.');
 });
 
-scenario('MariaDB activos: disposición posterior a la baja y Excel con seis pestañas', function () use ($api,$data,$profile,$event,$asset) {
+scenario('MariaDB activos: disposición posterior a la baja y Excel con ocho pestañas', function () use ($api,$data,$profile,$event,$asset) {
     $path = '/assets/catalogo/' . $asset['id'];
     $disposal = array_replace($event,['type'=>'DISPOSICION','outcome'=>'DESECHO_CERTIFICADO','evidence'=>'Acta de prueba']);
     check($api('POST',$path.'/movements',$disposal)['status'] === 409, 'Disposición requiere baja.');
@@ -137,7 +167,8 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con seis pes
     try {
         $zip = new ZipArchive();
         check($zip->open($temp) === true, 'ZIP válido.');
-        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 6, 'Seis pestañas.');
+        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 8, 'Ocho pestañas.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');
         check(str_contains($xml,'Activos de apoyo') && str_contains($xml,'000000000000001'), 'Relaciones de apoyo e IMEI en el registro.');
@@ -148,7 +179,7 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con seis pes
     } finally { unlink($temp); }
 });
 
-scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación exacta', function () use ($api,$data,$repo,$config,$event) {
+scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación exacta', function () use ($api,$data,$repo,$config,$event,$returnInputs,$receiptFields) {
     $options = $repo->equipmentOptions();
     $model = array_values(array_filter($options['catalogs']->models, static fn($item) => $item->type->value === 'PC' && $item->active))[0];
     $state = array_column($options['states'],'id','code')['OPERATIVO'];
@@ -180,45 +211,102 @@ scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación ex
     $badge = end($added['items']);
     check($data($api('POST',$url.'/items',['concept'=>'Gafete de prueba']))['departure']['pending'] === 4, 'El reintento no agrega otro gafete.');
 
-    $resolve = static fn(array $item, string $outcome, string $evidence): array =>
-        $api('PATCH',$url.'/items/'.$item['id'],['outcome'=>$outcome,'date'=>$event['date'],'evidence'=>$evidence]);
+    $resolve = static fn(array $item, string $outcome, string $evidence, ?string $sap = null): array =>
+        $api('PATCH',$url.'/items/'.$item['id'],['outcome'=>$outcome,'date'=>$event['date'],'evidence'=>$evidence,'sap'=>$sap]);
+    check($resolve($access,'COMPLETADO','Sin confirmar SAP')['status']===400,'El cierre exige confirmación manual de SAP.');
+    check($resolve($first,'COMPLETADO','Sin checklist')['status']===409,'El expediente exige el flujo con checklist.');
+    [$return,$prepare] = $returnInputs($first['assignmentId']);
+    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $data($api('POST',$return.'/print',['version'=>$draft['version']]));
+    $receipt = $receiptFields+['version'=>$draft['version']];
     $equipmentRoute = '/assets/equipo/' . $equipment['id'];
     $pdo = new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$config['database'],
         $config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     $pdo->exec("CREATE TRIGGER test_departure_rollback BEFORE UPDATE ON activos_salida_items FOR EACH ROW
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture rollback'");
     try {
-        check($resolve($first,'COMPLETADO','Devolución 01')['status'] === 503, 'Simula el fallo al resolver el punto.');
+        check($api('POST',$return.'/complete',$receipt)['status'] === 503, 'Simula el fallo al resolver el punto.');
         check($data($api('GET',$equipmentRoute))['asset']['assignmentId'] === $first['assignmentId'], 'El fallo conserva la asignación.');
         check($data($api('GET',$equipmentRoute.'/movements'))['total'] === 0, 'El fallo revierte el movimiento.');
     } finally { $pdo->exec('DROP TRIGGER test_departure_rollback'); }
 
-    $resolved = $data($resolve($first,'COMPLETADO','Devolución 01'));
+    $data($api('POST',$return.'/complete',$receipt));
+    $resolved = $data($api('GET',$url));
     $movement = array_column($resolved['items'],null,'id')[$first['id']]['movementId'];
     check($movement !== null && $data($api('GET',$equipmentRoute))['asset']['assignmentId'] === null, 'Resuelve el punto y cierra la custodia.');
-    $data($resolve($first,'COMPLETADO','Devolución 01'));
+    $data($api('POST',$return.'/complete',$receipt));
     check($data($api('GET',$equipmentRoute.'/movements'))['total'] === 1, 'Un reintento no duplica la devolución.');
 
     $newCustodian = $create('BAJA-PRUEBA-2','Otro custodio de prueba',200);
     check($resolve($second,'COMPLETADO','Sin devolución')['status'] === 409, 'No cierra la asignación de otro custodio.');
     $data($resolve($second,'EXCEPCION','Reasignado antes de la devolución · Ticket PR-02'));
     check($data($api('GET','/assets/equipo/'.$reassigned['id']))['asset']['custodian'] === $newCustodian['responsible'], 'El nuevo custodio permanece.');
-    $data($resolve($access,'COMPLETADO','Ticket de retiro ACC-01'));
+    $data($resolve($access,'COMPLETADO','Ticket de retiro ACC-01','BLOQUEADO'));
     $data($resolve($badge,'COMPLETADO','Acta de recepción de gafete'));
 
     $late = $create('BAJA-PRUEBA-3',$person);
     check($api('POST',$url.'/close')['status'] === 409, 'Detecta una asignación agregada durante el expediente.');
     $sync = $data($api('POST',$url.'/sync'));
     $lateItem = array_column($sync['items'],null,'equipmentId')[$late['id']];
-    $existing = $data($api('POST','/assets/equipo/'.$late['id'].'/movements',array_replace($event,[
-        'type'=>'DEVOLUCION','outcome'=>'RECIBIDO','assignmentId'=>$lateItem['assignmentId'],'evidence'=>'Acta existente',
-    ])),201);
-    $linked = $data($resolve($lateItem,'COMPLETADO','Acta existente'));
-    check(array_column($linked['items'],null,'id')[$lateItem['id']]['movementId'] === $existing['id'], 'Vincula la devolución de la misma asignación.');
+    [$return,$prepare] = $returnInputs($lateItem['assignmentId']);
+    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $data($api('POST',$return.'/print',['version'=>$draft['version']]));
+    $existing = $data($api('POST',$return.'/complete',$receiptFields+['version'=>$draft['version']]))['draft'];
+    $linked = $data($api('GET',$url));
+    check(array_column($linked['items'],null,'id')[$lateItem['id']]['movementId'] === $existing['movementId'], 'Vincula la devolución de la misma asignación.');
     $closed = $data($api('POST',$url.'/close'));
     check($closed['departure']['closedAt'] !== null && $closed['departure']['pending'] === 0, 'El expediente cierra con la evidencia registrada.');
     check($api('POST',$url.'/items',['concept'=>'Tardío'])['status'] === 409, 'Cierre conserva el expediente.');
     check($data($api('GET',$endpoint,[],['status'=>'closed','q'=>'RH-PRUEBA-01']))['total'] === 1, 'Consulta expedientes cerrados por folio.');
     $audit = $data($api('GET','/history',[],['entity'=>'activos','q'=>'BAJA_PERSONAL_CERRADA']));
     check($audit['total'] === 1 && $audit['items'][0]['entityId'] === $id, 'Cierre en el histórico.');
+});
+
+scenario('MariaDB PDF firmados: autorización, integridad y vinculación con el custodio exacto', function () use ($config,$api,$data,$phone,$admin,$reader) {
+    $directory = tempnam(sys_get_temp_dir(),'signed-inventory-');
+    if ($directory === false || !unlink($directory) || !mkdir($directory,0700)) { throw new RuntimeException('Directorio temporal.'); }
+    $storage = new Inventory\DatabaseRepository($config+['signed_directory'=>$directory]);
+    $route = '/assets/assignments/'.$phone['assignmentId'].'/signed';
+    $file = "%PDF-1.4\n";
+    $offsets = [0];
+    foreach ([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>',
+    ] as $index=>$object) {
+        $offsets[] = strlen($file);
+        $file .= ($index+1)." 0 obj\n".$object."\nendobj\n";
+    }
+    $xref = strlen($file);
+    $file .= "xref\n0 4\n0000000000 65535 f \n";
+    foreach (array_slice($offsets,1) as $offset) { $file .= sprintf("%010d 00000 n \n",$offset); }
+    $file .= "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n".$xref."\n%%EOF\n";
+    $receive = static fn(string $bytes, ?array $session, array $headers = []): array => callApi($storage,$route,[],$session,[
+        'body'=>$bytes, 'headers'=>['content-type'=>'application/pdf']+$headers,
+    ]);
+    try {
+        check($receive($file,null)['status']===401,'Sesión obligatoria.');
+        check($receive($file,$reader)['status']===403,'Lector sin acceso al archivo.');
+        check($receive($file,$admin,['x-csrf-token'=>'incorrecto'])['status']===403,'CSRF obligatorio.');
+        check($receive('<?php echo "probe";',$admin)['status']===415,'Rechaza bytes que no son PDF.');
+        check($receive(str_repeat('a',Inventory\SIGNED_PDF_LIMIT+1),$admin)['status']===413,'Limita el tamaño.');
+        $saved = $data($receive($file,$admin),201);
+        check($saved['equipmentId']===$phone['id'] && $saved['assignmentId']===$phone['assignmentId'],'Conserva custodia histórica.');
+        check($data($receive($file,$admin),201)['id']===$saved['id'],'Reintento idempotente.');
+        $paths = glob($directory.'/*.pdf');
+        check(count($paths)===1,'Un solo archivo en el directorio privado.');
+        $endpoint = '/assets/signed/'.$saved['id'].'/pdf';
+        $pdf = callApi($storage,$endpoint,[],$admin,['method'=>'GET']);
+        check($pdf['status']===200 && $pdf['body']->bytes===$file && str_starts_with($pdf['headers']['Content-Disposition'],'inline;'),
+            'Visualización autenticada del PDF original.');
+        check($api('GET',$endpoint,[],[],true)['status']===403,'El visor conserva permisos.');
+        $listing = $data($api('GET','/assets/equipo/'.$phone['id'].'/signed'));
+        check($listing['total']===1 && $listing['items'][0]['id']===$saved['id'] && $listing['current']===null,'Historial y asignación vigente separados.');
+        check($api('GET','/assets/report')['status']===200,'El Excel acepta referencias a los PDF.');
+        file_put_contents($paths[0],'alterado');
+        check(callApi($storage,$endpoint,[],$admin,['method'=>'GET'])['status']===503,'Detecta archivos alterados.');
+    } finally {
+        foreach (glob($directory.'/*.pdf') as $filePath) { unlink($filePath); }
+        rmdir($directory);
+    }
 });

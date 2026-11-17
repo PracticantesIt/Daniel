@@ -192,9 +192,10 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
   const unavailable: Partial<Record<MovementType, string>> = {
     RECEPCION: assigned && asset.custodian ? undefined : ' · requiere custodio',
     DEVOLUCION: assigned ? undefined : ' · requiere asignación',
-    DISPOSICION: assetRetired(asset) ? undefined : ' · requiere baja',
+    DISPOSICION: asset.kind === 'equipo' ? ' · usa Baja segura' : assetRetired(asset) ? undefined : ' · requiere baja',
   };
-  const outcomesForType: Readonly<Record<string, string>> = outcomes[type];
+  const outcomesForType: Readonly<Record<string, string>> = type === 'DEVOLUCION' && asset.kind === 'equipo'
+    ? { PENDIENTE: outcomes.DEVOLUCION.PENDIENTE } : outcomes[type];
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;

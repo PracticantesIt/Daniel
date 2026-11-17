@@ -1,0 +1,102 @@
+import { parsePage } from '../../shared/records';
+import { entityId, integer, invalid, nullableText, object, text } from '../../shared/types';
+import type { EntityId } from '../../shared/types';
+import type { AssetKind } from './assetModel';
+
+export const dashboardCategories = {
+  assigned: 'Asignados', available: 'Disponibles', review: 'Por revisar',
+  receipt: 'Sin resguardo firmado', return: 'Pendientes de devolución', unassigned: 'Sin responsable',
+} as const;
+export type DashboardCategory = keyof typeof dashboardCategories;
+export type AssetDashboardCounts = Record<DashboardCategory | 'total', number>;
+
+export function parseAssetDashboard(value: unknown): AssetDashboardCounts {
+  const row = object(value);
+  return {
+    total: integer(row.total), assigned: integer(row.assigned), available: integer(row.available),
+    review: integer(row.review), receipt: integer(row.receipt), return: integer(row.return), unassigned: integer(row.unassigned),
+  };
+}
+
+export interface DashboardFilters { type: string; areaId: string; responsibleId: string }
+export const defaultDashboardFilters: DashboardFilters = { type: 'all', areaId: 'all', responsibleId: 'all' };
+
+export function dashboardHref(filters: DashboardFilters, group?: DashboardCategory): string {
+  return '#activos?' + new URLSearchParams({ ...filters, scope: 'equipment', ...(group ? { pending: group } : {}) });
+}
+
+export interface SignedCustody {
+  id: EntityId;
+  assignmentId: EntityId;
+  equipmentId: EntityId;
+  model: string;
+  responsible: string;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+export function parseSignedCustody(value: unknown): SignedCustody {
+  const row = object(value);
+  return {
+    id: entityId(row.id), assignmentId: entityId(row.assignmentId), equipmentId: entityId(row.equipmentId),
+    model: text(row.model), responsible: text(row.responsible), uploadedBy: text(row.uploadedBy), uploadedAt: text(row.uploadedAt),
+  };
+}
+export function parseSignedCustodies(value: unknown) {
+  const row = object(value);
+  const current = row.current === null ? null : object(row.current);
+  if (!Array.isArray(row.assignments)) return invalid();
+  return {
+    assignments: row.assignments.map((value) => {
+      const row = object(value);
+      if (typeof row.active !== 'boolean') return invalid();
+      return { id: entityId(row.id), responsible: text(row.responsible), from: text(row.from), active: row.active };
+    }),
+    ...parsePage(row, parseSignedCustody),
+    current: current ? { assignmentId: entityId(current.assignmentId), responsible: text(current.responsible) } : null,
+  };
+}
+
+export const traceTypes = {
+  ALTA: 'Alta', ENTREGA: 'Entrega', TRANSFERENCIA: 'Transferencia', UBICACION: 'Cambio de ubicación',
+  DEVOLUCION: 'Devolución', REPARACION: 'Reparación', BAJA: 'Baja', DISPOSICION: 'Disposición final',
+  RECEPCION: 'Recepción firmada', INCIDENTE: 'Incidente', VERIFICACION: 'Verificación física',
+  SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',
+} as const;
+export function parseTrace(value: unknown) {
+  return parsePage(value, (value) => {
+    const row = object(value);
+    if ((row.kind !== 'equipo' && row.kind !== 'catalogo') ||
+        (row.source !== 'auditoria' && row.source !== 'movimiento')) return invalid();
+    return {
+      id: entityId(row.id), source: row.source, kind: row.kind as AssetKind, assetId: entityId(row.assetId),
+      name: text(row.name), type: text(row.type), label: text(row.typeLabel), date: text(row.date), actor: nullableText(row.actor),
+      outcome: nullableText(row.outcome), from: nullableText(row.from), to: nullableText(row.to),
+      oldLocation: nullableText(row.oldLocation), newLocation: nullableText(row.newLocation),
+      detail: nullableText(row.detail), evidence: nullableText(row.evidence),
+    };
+  });
+}
+
+export const wipeMethods = {
+  BORRADO_CRIPTOGRAFICO: 'Borrado criptográfico',
+  SOBRESCRITURA: 'Sobrescritura',
+  DESTRUCCION_FISICA: 'Destrucción física del medio',
+  NO_APLICA: 'Sin medio de almacenamiento',
+} as const;
+export interface SecureDisposalDetails {
+  authorizedBy: string;
+  authorization: string;
+  wipeMethod: keyof typeof wipeMethods;
+  wipeEvidence: string;
+  disposedBy: string;
+}
+export function parseDisposal(value: unknown): SecureDisposalDetails | null {
+  if (value === null) return null;
+  const row = object(value);
+  const method = text(row.wipeMethod);
+  if (!Object.hasOwn(wipeMethods, method)) return invalid();
+  return {
+    wipeMethod: method as keyof typeof wipeMethods, authorizedBy: text(row.authorizedBy),
+    authorization: text(row.authorization), wipeEvidence: text(row.wipeEvidence), disposedBy: text(row.disposedBy),
+  };
+}

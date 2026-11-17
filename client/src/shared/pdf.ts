@@ -20,23 +20,41 @@ async function fonts(): Promise<PdfFonts> {
   ]);
   return { regular, bold, serif, serifBold };
 }
-function save(bytes: Uint8Array, filename: string): void {
+export function openPdfWindow(): Window {
+  const tab = window.open('', '_blank');
+  if (!tab) throw new Error('Permite abrir una pestaña para ver e imprimir el PDF.');
+  tab.opener = null;
+  tab.document.title = 'Preparando PDF';
+  return tab;
+}
+
+function pdfUrl(bytes: Uint8Array): string {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/pdf' }));
+  window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+  return url;
+}
+
+export function displayPdf(tab: Window, bytes: Uint8Array): void {
+  if (tab.closed) throw new Error('Abre de nuevo el comprobante para imprimirlo.');
+  tab.location.replace(pdfUrl(bytes));
+}
+
+function save(bytes: Uint8Array, filename: string): void {
   const anchor = document.createElement('a');
-  anchor.href = url;
+  anchor.href = pdfUrl(bytes);
   anchor.download = filename;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 export async function downloadCustodyPdf(
   endpoint: string,
   csrf: string,
   body?: object,
   type: DeviceType = 'TELEFONO',
+  preview?: Window,
 ): Promise<void> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
   const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
@@ -49,5 +67,7 @@ export async function downloadCustodyPdf(
   // Load protected resources before saving the canonical Word/snapshot.
   const snapshot =
     existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
-  save(await render.renderCustodyPdf(template, snapshot, resources), 'resguardo-' + snapshot.id + '.pdf');
+  const bytes = await render.renderCustodyPdf(template, snapshot, resources);
+  if (preview) displayPdf(preview, bytes);
+  else save(bytes, 'resguardo-' + snapshot.id + '.pdf');
 }

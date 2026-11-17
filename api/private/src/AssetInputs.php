@@ -18,6 +18,22 @@ const ASSET_OUTCOMES = [
 ];
 const ASSET_CONTROLS = ['bitlocker','defender','intune','mfa','screenLock','antivirus'];
 const ASSET_CONTROL_STATES = ['PENDIENTE','VERIFICADO','NO_CUMPLE','NO_APLICA'];
+const WIPE_METHODS = ['BORRADO_CRIPTOGRAFICO','SOBRESCRITURA','DESTRUCCION_FISICA','NO_APLICA'];
+
+function secureDisposalInput(array $body): array
+{
+    exactFields($body,['version','reason','date','authorizedBy','authorization','wipeMethod','wipeEvidence','outcome','evidence','disposedBy']);
+    return [
+        'version'=>dataVersion($body['version']),'reason'=>dataText($body['reason'],255),'date'=>operationalDate($body['date']),
+        'outcome'=>assetChoice($body['outcome'],ASSET_OUTCOMES['DISPOSICION'],'Selecciona el método de disposición final.'),
+        'evidence'=>dataText($body['evidence'],500),
+        'details'=>[
+            'authorizedBy'=>dataText($body['authorizedBy'],180),'authorization'=>dataText($body['authorization'],500),
+            'wipeMethod'=>assetChoice($body['wipeMethod'],WIPE_METHODS,'Selecciona cómo se trató la información.'),
+            'wipeEvidence'=>dataText($body['wipeEvidence'],500),'disposedBy'=>dataText($body['disposedBy'],180),
+        ],
+    ];
+}
 
 function assetKind(mixed $value): string
 {

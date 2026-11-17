@@ -46,8 +46,8 @@ trait ManagesCustody
         if ($id!==null && !is_bool($body['active'])) { throw new HttpFailure(400,'Estado inválido.'); }
         try {
             return $this->transaction(function()use($actor,$id,$body,$requestId,$label,$amount,$model,$version,$currency):array{
-                $this->lockEditor($actor);
                 $this->lockInventory();
+                $this->lockEditor($actor);
                 if ($id===null) {
                     $m=$this->query('SELECT activo FROM modelos WHERE id=? FOR UPDATE',[$model->value])->fetch();
                     if (!$m || !$m['activo']) { throw new HttpFailure(400,'Selecciona un modelo activo.'); }
@@ -75,8 +75,8 @@ trait ManagesCustody
         $label=$body['savePrice']?dataText($body['priceLabel'],100):null;
         if (!$body['savePrice'] && $body['priceLabel']!==null) { throw new HttpFailure(400,'Etiqueta de precio inválida.'); }
         return $this->transaction(function()use($actor,$equipment,$body,$fields,$version,$priceId,$label,$template,$requestId):DocumentDownload{
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $unit=$this->query('SELECT e.modelo_id,e.actualizado_en,t.codigo AS tipo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE e.id=? FOR UPDATE',[$equipment->value])->fetch();
             if (!$unit) { throw new HttpFailure(404,'Equipo no encontrado.'); }
             if ($unit['actualizado_en']!==$version) { throw new HttpFailure(409,'El equipo cambió. Vuelve a abrirlo antes de generar el resguardo.'); }

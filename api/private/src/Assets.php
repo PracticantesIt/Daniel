@@ -5,11 +5,15 @@ if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 require_once __DIR__ . '/AssetInputs.php';
 require_once __DIR__ . '/AssetWorkbook.php';
 require_once __DIR__ . '/AssetDepartures.php';
+require_once __DIR__ . '/SignedCustody.php';
+require_once __DIR__ . '/AssetReturns.php';
+require_once __DIR__ . '/AssetTrace.php';
 
-interface AssetRepository extends AssetDepartureRepository
+interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository
 {
     public function assetPage(array $query): array;
     public function assetPending(): array;
+    public function assetDashboard(array $query): array;
     public function saveMovementEvidence(UserId $actor, EntityId $id, ?string $previous, string $evidence, string $requestId): array;
     public function assetDetail(string $kind, EntityId $id): array;
     public function saveAsset(UserId $actor, string $kind, ?EntityId $id, array $input, string $requestId): array;
@@ -29,6 +33,13 @@ trait ManagesAssets
         if ($ready !== 3) { throw new HttpFailure(503, 'Para activar el ciclo de activos, importa 005_ciclo_activos.sql en phpMyAdmin.'); }
     }
 
+    private function requireOperationalSchema(): void
+    {
+        $ready = (int)$this->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME IN ('activos_devoluciones','resguardos_firmados')")->fetchColumn();
+        if ($ready !== 2) { throw new HttpFailure(503,'Importa 009_control_operativo.sql para activar los controles de inventario.'); }
+    }
+
     private function assetSelect(?string $kind = null): string
     {
         $verification = "(SELECT MAX(v.fecha) FROM activos_movimientos v
@@ -36,12 +47,12 @@ trait ManagesAssets
         $equipment = "SELECT 'equipo' AS origen,i.id AS referencia,c.id AS perfil,i.codigo_inventario AS codigo,i.modelo AS nombre,
                     COALESCE(c.categoria,'HARDWARE') AS categoria,i.tipo,i.marca,i.numero_serie,i.estado_operativo AS estado,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=i.id) AS imeis,
-                    i.asignacion_id,i.responsable AS custodio,i.area AS departamento,i.ubicacion,
+                    i.asignacion_id,i.responsable_id,i.area_id,i.responsable AS custodio,i.area AS departamento,i.ubicacion,
                     c.propietario,c.fecha_compra,c.clasificacion,c.confidencialidad,c.integridad,c.disponibilidad,c.descripcion,
                     COALESCE(c.actualizado_en,i.actualizado_en) AS version,$verification AS verificado
                 FROM v_inventario_actual i LEFT JOIN activos_control c ON c.equipo_id=i.id";
         $catalog = "SELECT 'catalogo' AS origen,c.id AS referencia,c.id AS perfil,c.codigo,c.nombre,c.categoria,
-                    NULL AS tipo,NULL AS marca,NULL AS numero_serie,c.estado,NULL AS imeis,NULL AS asignacion_id,c.custodio,
+                    NULL AS tipo,NULL AS marca,NULL AS numero_serie,c.estado,NULL AS imeis,NULL AS asignacion_id,NULL AS responsable_id,NULL AS area_id,c.custodio,
                     c.departamento,c.ubicacion,c.propietario,c.fecha_compra,c.clasificacion,c.confidencialidad,c.integridad,
                     c.disponibilidad,c.descripcion,c.actualizado_en AS version,$verification AS verificado
                 FROM activos_control c WHERE c.equipo_id IS NULL";
@@ -68,31 +79,67 @@ trait ManagesAssets
     public function assetPage(array $query): array
     {
         $this->requireAssetSchema();
-        queryFields($query, ['q','category','verification','pending','page']);
-        $search = queryText($query, 'q');
-        $category = queryText($query, 'category', 24, 'all');
-        $verification = assetChoice(queryText($query, 'verification', 12, 'all'), ['all','due'], 'Filtro de verificación inválido.');
-        $select = 'SELECT * FROM (' . $this->assetSelect() . ') activos WHERE 1=1';
-        $parameters = [];
-        if ($category !== 'all') {
-            $select .= ' AND categoria=?';
-            $parameters[] = assetChoice($category, ASSET_CATEGORIES, 'Categoría de activo inválida.');
-        }
-        $conditions = $this->assetPendingConditions();
-        $pending = assetChoice(queryText($query, 'pending', 24, 'all'), ['all', ...array_keys($conditions)], 'Filtro de pendiente inválido.');
-        if ($verification === 'due') { $select .= ' AND (' . $conditions['verification'] . ')'; }
-        if ($pending !== 'all' && !($verification === 'due' && $pending === 'verification')) {
-            $select .= ' AND (' . $conditions[$pending] . ')';
-        }
-        if ($search !== '') {
-            $select .= " AND (codigo LIKE ? ESCAPE '=' OR nombre LIKE ? ESCAPE '=' OR propietario LIKE ? ESCAPE '='
-                OR custodio LIKE ? ESCAPE '=' OR numero_serie LIKE ? ESCAPE '=' OR CAST(referencia AS CHAR)=?
-                OR (origen='equipo' AND EXISTS (SELECT 1 FROM equipo_imeis mi WHERE mi.equipo_id=referencia AND mi.imei LIKE ? ESCAPE '=')))";
-            $term = searchLike($search);
-            $parameters = array_merge($parameters, [$term,$term,$term,$term,$term,$search,$term]);
-        }
+        $this->requireOperationalSchema();
+        queryFields($query, ['q','category','verification','pending','scope','type','areaId','responsibleId','page']);
+        [$select,$parameters] = $this->assetListSelect($query);
         return $this->registryPage($select, $parameters, ' ORDER BY origen,referencia DESC', queryPage($query),
             fn(array $row): array => $this->assetRecord($row));
+    }
+
+    private function assetListSelect(array $query): array
+    {
+        $select = 'SELECT * FROM (' . $this->assetSelect() . ') activos WHERE 1=1';
+        $parameters = [];
+        if (assetChoice(queryText($query,'scope',10,'all'),['all','equipment'],'Origen de activo inválido.') === 'equipment') {
+            $select .= " AND origen='equipo'";
+        }
+        $category = queryText($query,'category',24,'all');
+        if ($category !== 'all') {
+            $select .= ' AND categoria=?';
+            $parameters[] = assetChoice($category,ASSET_CATEGORIES,'Categoría de activo inválida.');
+        }
+        $type = queryText($query,'type',20,'all');
+        if ($type !== 'all') {
+            if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400,'Tipo de equipo inválido.'); }
+            $select .= ' AND tipo=?';
+            $parameters[] = $type;
+        }
+        foreach (['areaId'=>'area_id','responsibleId'=>'responsable_id'] as $key=>$column) {
+            $value = queryText($query,$key,20,'all');
+            if ($value === 'none') {
+                $select .= ' AND ' . $column . ' IS NULL';
+            } elseif ($value !== 'all') {
+                $select .= ' AND ' . $column . '=?';
+                $parameters[] = EntityId::parse($value)->value;
+            }
+        }
+        $conditions = $this->assetPendingConditions();
+        $pending = assetChoice(queryText($query,'pending',24,'all'),['all',...array_keys($conditions)],'Filtro de pendiente inválido.');
+        $verification = assetChoice(queryText($query,'verification',12,'all'),['all','due'],'Filtro de verificación inválido.');
+        if ($verification === 'due') { $select .= ' AND (' . $conditions['verification'] . ')'; }
+        if ($pending !== 'all') { $select .= ' AND (' . $conditions[$pending] . ')'; }
+        $search = queryText($query,'q');
+        if ($search !== '') {
+            $select .= " AND (codigo LIKE ? ESCAPE '=' OR nombre LIKE ? ESCAPE '=' OR propietario LIKE ? ESCAPE '='
+                OR custodio LIKE ? ESCAPE '=' OR numero_serie LIKE ? ESCAPE '=' OR CAST(referencia AS CHAR)=? OR imeis LIKE ? ESCAPE '=')";
+            $term = searchLike($search);
+            array_push($parameters,$term,$term,$term,$term,$term,$search,$term);
+        }
+        return [$select,$parameters];
+    }
+
+    public function assetDashboard(array $query): array
+    {
+        $this->requireAssetSchema();
+        $this->requireOperationalSchema();
+        queryFields($query,['type','areaId','responsibleId']);
+        [$select,$values] = $this->assetListSelect($query+['scope'=>'equipment']);
+        $conditions = $this->assetPendingConditions();
+        $counts = ['COUNT(*) AS total'];
+        foreach (['assigned','available','review','receipt','return','unassigned'] as $key) {
+            $counts[] = "COUNT(CASE WHEN " . $conditions[$key] . " THEN 1 END) AS `$key`";
+        }
+        return array_map('intval',$this->query('SELECT '.implode(',',$counts).' FROM ('.$select.') activos',$values)->fetch());
     }
 
     private function retiredAssetCondition(): string
@@ -107,7 +154,7 @@ trait ManagesAssets
             ORDER BY m.fecha DESC,m.id DESC LIMIT 1";
         $unresolved = implode(' OR ', array_map(static fn(string $key): string =>
             "COALESCE(JSON_VALUE(m.controles,'$.$key'),'PENDIENTE') NOT IN ('VERIFICADO','NO_APLICA')", ASSET_CONTROLS));
-        return [
+        $conditions = [
             'owner'=>"NOT $retired AND propietario IS NULL",
             'inventory'=>"NOT $retired AND (departamento IS NULL OR ubicacion IS NULL OR (origen='equipo' AND
                 (fecha_compra IS NULL OR (tipo IN ('LAPTOP','PC') AND numero_serie IS NULL)
@@ -121,7 +168,9 @@ trait ManagesAssets
                     AND (p.equipo_id IS NULL OR (e.estado_operativo NOT IN ('BAJA','LEGADO_3')
                         AND (e.tipo<>'OTRO' OR e.estado_operativo<>'LEGADO_0'))))",
             'status'=>"tipo='TELEFONO' AND estado='LEGADO_0'",
-            'receipt'=>"NOT $retired AND origen='equipo' AND asignacion_id IS NOT NULL AND custodio IS NOT NULL AND NOT EXISTS (
+            'receipt'=>"NOT $retired AND origen='equipo' AND asignacion_id IS NOT NULL AND custodio IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM resguardos_firmados f WHERE f.asignacion_id=activos.asignacion_id)
+                AND NOT EXISTS (
                 SELECT 1 FROM activos_movimientos m WHERE m.activo_id=activos.perfil AND m.asignacion_id=activos.asignacion_id
                     AND m.tipo='RECEPCION' AND m.resultado='FIRMADA' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL)",
             'verification'=>"NOT $retired AND (verificado IS NULL OR DATE_ADD(verificado,INTERVAL 1 YEAR)<=UTC_DATE()
@@ -130,15 +179,29 @@ trait ManagesAssets
             'security'=>"NOT $retired AND tipo IN ('LAPTOP','PC','TELEFONO') AND COALESCE((SELECT
                 NULLIF(TRIM(m.evidencia),'') IS NULL OR ($unresolved) FROM activos_movimientos m WHERE $review),1)=1",
             'disposal'=>"$retired AND NOT EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.activo_id=activos.perfil
-                AND m.tipo='DISPOSICION' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL)",
+                AND m.tipo='DISPOSICION' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL
+                AND (activos.origen='catalogo' OR m.baja_detalle IS NOT NULL))",
+            'return'=>"origen='equipo' AND custodio IS NOT NULL AND (
+                EXISTS (SELECT 1 FROM activos_salida_items i JOIN activos_salidas s ON s.id=i.salida_id
+                    WHERE i.asignacion_id=activos.asignacion_id AND i.resultado='PENDIENTE' AND s.cerrado_en IS NULL)
+                OR EXISTS (SELECT 1 FROM activos_devoluciones d WHERE d.asignacion_id=activos.asignacion_id AND d.movimiento_id IS NULL)
+                OR EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=activos.asignacion_id
+                    AND m.tipo='DEVOLUCION' AND m.resultado='PENDIENTE'))",
+            'unassigned'=>"origen='equipo' AND NOT $retired AND custodio IS NULL",
+            'assigned'=>"origen='equipo' AND NOT $retired AND custodio IS NOT NULL",
         ];
+        $conditions['available'] = "(".$conditions['unassigned'].") AND (estado IN ('OPERATIVO','LEGADO_1','ALMACEN')
+            OR (tipo IN ('LAPTOP','PC') AND estado='LEGADO_0'))";
+        $conditions['review'] = implode(' OR ',array_map(static fn(string $key): string => '(' . $conditions[$key] . ')',
+            ['verification','security','status','disposal'])) . " OR estado IN ('MANTENIMIENTO','LEGADO_2','DANADO','EXTRAVIADO')";
+        return $conditions;
     }
 
     public function assetPending(): array
     {
         $this->requireAssetSchema();
         $columns = ['COUNT(CASE WHEN categoria=\'INFORMACION\' THEN 1 END) AS informationAssets'];
-        foreach ($this->assetPendingConditions() as $key => $predicate) {
+        foreach (array_diff_key($this->assetPendingConditions(),array_flip(['assigned','available','review'])) as $key => $predicate) {
             $columns[] = "COUNT(CASE WHEN $predicate THEN 1 END) AS `$key`";
         }
         $counts = $this->query('SELECT ' . implode(',', $columns) . ' FROM (' . $this->assetSelect() . ') activos')->fetch();
@@ -151,7 +214,7 @@ trait ManagesAssets
         $select = $this->assetSelect($kind);
         if ($includePending) {
             $columns = ['activos.*'];
-            foreach ($this->assetPendingConditions() as $key => $predicate) {
+            foreach (array_diff_key($this->assetPendingConditions(),array_flip(['assigned','available','review'])) as $key => $predicate) {
                 $columns[] = "($predicate) AS `pending_$key`";
             }
             $select = 'SELECT ' . implode(',', $columns) . ' FROM (' . $select . ') activos';
@@ -173,7 +236,8 @@ trait ManagesAssets
     {
         $this->requireAssetSchema();
         $row = $this->assetRow($kind, $id, true);
-        $pending = array_keys(array_filter($this->assetPendingConditions(), fn(string $key): bool => (bool)$row['pending_' . $key], ARRAY_FILTER_USE_KEY));
+        $pending = array_keys(array_filter(array_diff_key($this->assetPendingConditions(),array_flip(['assigned','available','review'])),
+            fn(string $key): bool => (bool)$row['pending_' . $key], ARRAY_FILTER_USE_KEY));
         $links = [];
         if ($row['perfil'] !== null) {
             $profile = (string)$row['perfil'];
@@ -199,8 +263,8 @@ trait ManagesAssets
     {
         $this->requireAssetSchema();
         return $this->transaction(function () use ($actor,$kind,$id,$input,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $before = $id === null ? null : $this->assetRow($kind, $id);
             if ($before !== null && $before['version'] !== $input['version']) {
                 throw new HttpFailure(409, 'El activo cambió. Vuelve a abrir su ficha.');
@@ -242,8 +306,9 @@ trait ManagesAssets
     private function movementSelect(): string
     {
         return "SELECT m.*,c.equipo_id,c.id AS perfil,COALESCE(i.codigo_inventario,c.codigo) AS codigo,
-                    COALESCE(i.modelo,c.nombre) AS nombre,u.nombre_usuario AS actor
+                    COALESCE(i.modelo,c.nombre) AS nombre,u.nombre_usuario AS actor,d.asignacion_id AS acta_devolucion
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
+                LEFT JOIN activos_devoluciones d ON d.movimiento_id=m.id
                 LEFT JOIN v_inventario_actual i ON i.id=c.equipo_id JOIN usuarios u ON u.id=m.actor_id";
     }
 
@@ -258,6 +323,8 @@ trait ManagesAssets
             'controls'=>$row['controles'] === null ? null : json_decode($row['controles'], true, 8, JSON_THROW_ON_ERROR),
             'assignmentId'=>$row['asignacion_id'] === null ? null : (string)$row['asignacion_id'],
             'actor'=>$row['actor'], 'createdAt'=>$row['creado_en'],
+            'disposal'=>$row['baja_detalle'] === null ? null : json_decode($row['baja_detalle'],true,8,JSON_THROW_ON_ERROR),
+            'returnChecklist'=>($row['acta_devolucion'] ?? null) !== null,
         ];
     }
 
@@ -292,9 +359,15 @@ trait ManagesAssets
     public function addAssetMovement(UserId $actor, string $kind, EntityId $id, array $input, string $requestId): array
     {
         $this->requireAssetSchema();
+        if ($kind === 'equipo' && $input['type'] === 'DEVOLUCION' && $input['outcome'] === 'RECIBIDO') {
+            throw new HttpFailure(409,'Usa Devolver equipo para validar el checklist y registrar el comprobante firmado.');
+        }
+        if ($kind === 'equipo' && $input['type'] === 'DISPOSICION') {
+            throw new HttpFailure(409,'Usa Baja segura para documentar la autorización y el manejo de la información.');
+        }
         return $this->transaction(function () use ($actor,$kind,$id,$input,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             return $this->recordAssetMovement($actor,$kind,$id,$input,$requestId);
         });
     }
@@ -320,10 +393,11 @@ trait ManagesAssets
         }
         $profile = $this->assetProfile($row, $actor);
         $this->query('INSERT INTO activos_movimientos(activo_id,asignacion_id,tipo,fecha,resultado,custodio,detalle,evidencia,
-            proveedor,autorizado_por,controles,actor_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+            proveedor,autorizado_por,controles,baja_detalle,actor_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$profile,$assignmentId,$input['type'],$input['date'],$input['outcome'],$row['custodio'],$input['detail'],
              $input['evidence'],$input['vendor'],$input['approvedBy'],
-             $input['controls'] === null ? null : json_encode($input['controls'], JSON_THROW_ON_ERROR),$actor->value]);
+             $input['controls'] === null ? null : json_encode($input['controls'], JSON_THROW_ON_ERROR),
+             isset($input['disposal']) ? json_encode($input['disposal'],JSON_THROW_ON_ERROR) : null,$actor->value]);
         $movement = (string)$this->connection()->lastInsertId();
         if ($input['type'] === 'DEVOLUCION' && $input['outcome'] === 'RECIBIDO') {
             if ($kind === 'equipo') {
@@ -343,8 +417,8 @@ trait ManagesAssets
     {
         $this->requireAssetSchema();
         return $this->transaction(function () use ($actor,$id,$previous,$evidence,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $row = $this->query('SELECT m.evidencia,c.equipo_id FROM activos_movimientos m
                 JOIN activos_control c ON c.id=m.activo_id WHERE m.id=? FOR UPDATE', [$id->value])->fetch();
             if (!$row) { throw new HttpFailure(404, 'Movimiento no encontrado.'); }
@@ -365,8 +439,8 @@ trait ManagesAssets
     {
         $this->requireAssetSchema();
         return $this->transaction(function () use ($actor,$kind,$id,$targetKind,$target,$requestId): array {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $source = $this->assetRow($kind, $id);
             $destination = $this->assetRow($targetKind, $target);
             if ($source['categoria'] !== 'INFORMACION' || $destination['categoria'] === 'INFORMACION') {
@@ -391,8 +465,8 @@ trait ManagesAssets
     {
         $this->requireAssetSchema();
         $this->transaction(function () use ($actor,$kind,$id,$link,$requestId): void {
-            $this->lockEditor($actor);
             $this->lockInventory();
+            $this->lockEditor($actor);
             $source = $this->assetRow($kind, $id);
             $before = $this->query('SELECT id,apoyo_id FROM activos_apoyos WHERE id=? AND informacion_id=? FOR UPDATE',
                 [$link->value,$source['perfil']])->fetch();
@@ -429,6 +503,9 @@ trait ManagesAssets
         }
         return [
             'support'=>$supportByAsset,
+            'trace'=>$this->assetTraceForReport($limit),
+            'signed'=>$this->query('SELECT asignacion_id,CAST(MAX(id) AS CHAR) AS id FROM resguardos_firmados GROUP BY asignacion_id')
+                ->fetchAll(\PDO::FETCH_KEY_PAIR),
             'assets'=>array_map(fn(array $row): array => $this->assetRecord($row), $registrations),
             'assignments'=>array_map(fn(array $row): array => $this->trackingRow($row), $assignments),
             'movements'=>array_map(fn(array $row): array => $this->assetMovementRecord($row), $events),
@@ -438,12 +515,31 @@ trait ManagesAssets
 
 function handleAssets(string $method, string $path, array $query, array $body, AssetRepository $repo, UserId $actor, bool $editor, string $requestId): array
 {
+    if (preg_match('#^/assets/assignments/([1-9][0-9]{0,19})/return(?:/(print|complete))?$#D',$path,$return)) {
+        if (!$editor) { throw new HttpFailure(403,'Las devoluciones requieren permiso de edición.'); }
+        queryFields($query,[]);
+        return handleAssetReturns($method,$return,$body,$repo,$actor,$requestId);
+    }
+    if ($method === 'GET' && ($path === '/assets/signed' || preg_match('#^/assets/(equipo|signed)/([1-9][0-9]{0,19})(/signed|/pdf)$#D',$path,$document))) {
+        if (!$editor) { throw new HttpFailure(403, 'Los resguardos firmados requieren permiso de edición.'); }
+        if ($path === '/assets/signed') { return [200,$repo->signedCustodyPage($query)]; }
+        if ($document[1] === 'equipo' && $document[3] === '/signed') { return [200,$repo->signedCustodyPage($query,new EntityId($document[2]))]; }
+        if ($document[1] === 'signed' && $document[3] === '/pdf') {
+            queryFields($query,[]);
+            return [200,$repo->signedCustodyPdf(new EntityId($document[2]))];
+        }
+        throw new HttpFailure(404, 'Recurso no encontrado.');
+    }
     if ($path === '/assets/departures' || str_starts_with($path, '/assets/departures/')) {
         return handleAssetDepartures($method,$path,$query,$body,$repo,$actor,$editor,$requestId);
     }
     if ($path === '/assets') {
         if ($method === 'GET') { return [200,$repo->assetPage($query)]; }
         if ($method === 'POST') { return [201,$repo->saveAsset($actor,'catalogo',null,assetProfileInput('catalogo',$body,false),$requestId)]; }
+    } elseif ($method === 'GET' && $path === '/assets/trace') {
+        return [200,$repo->assetTracePage($query)];
+    } elseif ($method === 'GET' && $path === '/assets/dashboard') {
+        return [200,$repo->assetDashboard($query)];
     } elseif ($method === 'GET' && $path === '/assets/pending') {
         queryFields($query, []);
         return [200,$repo->assetPending()];

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Eye, History, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
-import { api } from '../../shared/api';
-import { Confirmation, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
   downloadCsv,
@@ -16,6 +15,7 @@ import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../sha
 import { EquipmentEditor } from './EquipmentEditor';
 
 import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
+import { SecureDisposalDialog } from './SecureDisposalDialog';
 import { CustodyDialog } from './CustodyDialog';
 import { LabelPrintDialog } from './LabelPrintDialog';
 import { LabelSettingsDialog } from './LabelSettingsDialog';
@@ -338,7 +338,7 @@ export function EquipmentPage({
                     <button
                       className="icon-button"
                       aria-label={'Dar de baja equipo ' + record.id}
-                      title="Dar de baja"
+                      title="Baja segura"
                       onClick={() => setRetiring(record)}
                     >
                       <Archive size={15} />
@@ -464,31 +464,17 @@ export function EquipmentPage({
         />
       )}
       {retiring && (
-        <Confirmation
-          title="Eliminar equipo del inventario activo"
-          description={
-            'El equipo con Id ' +
-            retiring.id +
-            (retiring.type === 'TELEFONO'
-              ? ' se marcará como baja. Se conservarán sus IMEI e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
-              : isComputer(retiring.type)
-                ? ' se marcará como baja. Se conservarán su número de serie e histórico, y se cerrarán sus asignaciones y vínculos vigentes.'
-                : ' se marcará como baja. Se conservarán sus datos e histórico, y se cerrarán sus asignaciones y vínculos vigentes.')
-          }
-          action="Eliminar equipo"
-          reason
-          onClose={() => setRetiring(null)}
+        <SecureDisposalDialog
+          id={retiring.id}
+          session={session}
           onExpired={onExpired}
-          onConfirm={async (reason) => {
-            await api('/equipment/' + retiring.id + '/retire', {
-              method: 'POST',
-              body: { version: retiring.version, reason },
-              csrf: session.csrfToken,
-            });
-            setNotice('Equipo dado de baja. Su histórico se conserva.');
+          onClose={() => setRetiring(null)}
+          onSaved={() => {
+            setNotice('Baja segura registrada.');
             setLastSaved(null);
             if (editor.record?.id === retiring.id) selectEquipment(null);
             setView((current) => (current?.id === retiring.id ? null : current));
+            setRetiring(null);
             list.reload();
             options.reload();
           }}
