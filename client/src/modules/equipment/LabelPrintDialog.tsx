@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Printer } from 'lucide-react';
 import { RecordDialog } from '../../shared/RecordsUI';
@@ -27,6 +27,8 @@ export function LabelPrintDialog({
     line: record.line ?? '',
     serial: record.serial ?? '',
   });
+  const usernameInput = useRef<HTMLInputElement>(null);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,7 +41,13 @@ export function LabelPrintDialog({
       const label = format === 'inventory'
         ? equipmentLabel(record)
         : fields;
-      await sendZebraLabel(settings, label);
+      const unlock = {
+        username: usernameInput.current?.value ?? '',
+        password: passwordInput.current?.value ?? '',
+      };
+      await sendZebraLabel(settings, unlock.username || unlock.password ? { ...label, unlock } : label);
+      if (usernameInput.current) usernameInput.current.value = '';
+      if (passwordInput.current) passwordInput.current.value = '';
       onPrinted();
     } catch (failure: unknown) {
       setError(errorMessage(failure));
@@ -95,7 +103,36 @@ export function LabelPrintDialog({
             </div>
           </>
         )}
-        <p className="field-hint">El QR contiene el Id numérico del equipo.</p>
+        <fieldset className="form-grid" disabled={busy}>
+          <legend className="form-section-title">Desbloqueo en el QR (opcional)</legend>
+          <div className="field">
+            <label htmlFor="print-label-account">Usuario de desbloqueo</label>
+            <input
+              ref={usernameInput}
+              id="print-label-account"
+              className="form-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby="print-label-qr-hint"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="print-label-password">Contraseña de desbloqueo</label>
+            <input
+              ref={passwordInput}
+              id="print-label-password"
+              className="form-input"
+              type="password"
+              autoComplete="new-password"
+              aria-describedby="print-label-qr-hint"
+            />
+          </div>
+        </fieldset>
+        <p className="field-hint" id="print-label-qr-hint">
+          El QR siempre incluye el Id del equipo. Quien lo escanee podrá leer los datos de desbloqueo que agregues.
+        </p>
         {error && <div className="message error" role="alert">{error}</div>}
         <div className="dialog-actions">
           <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Cancelar</button>

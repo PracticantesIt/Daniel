@@ -83,6 +83,15 @@ try{
             check($snapshot['equipment']['recipient']===($data['responsible']??''),'responsable real');
             $pdo->prepare('UPDATE equipos SET nombre_equipo=?,descripcion=? WHERE id=?')->execute(['PC-CAMBIADO','Datos modificados después',$id->value]);
             check($repo->custodySnapshot($doc)===$snapshot&&$repo->custodyDownload($doc)->bytes===$generated->bytes,'equipo editado conserva Word y PDF');
+            $pdo->prepare("UPDATE resguardos SET datos_equipo=JSON_SET(datos_equipo, '$.condition', ?) WHERE id=?")
+                ->execute(['Estado anterior: 1 (sin reinterpretar).',$doc->value]);
+            $migration = $pdo->query(file_get_contents(dirname(__DIR__).'/database/migrations/010_texto_estatus_legado.sql'));
+            while ($migration->nextRowset()) {}
+            $migration->closeCursor();
+            $corrected = $repo->custodySnapshot($doc);
+            $snapshot['equipment']['condition'] = 'Operativo';
+            check($corrected===$snapshot && $repo->custodyDownload($doc)->bytes===$generated->bytes,
+                'Depura la condición de los datos PDF y conserva el Word archivado.');
             $legacy=$pdo->query("SELECT id FROM resguardos WHERE moneda='MXN' LIMIT 1")->fetchColumn();
             $pdo->prepare('UPDATE resguardos SET precio_monto=NULL,datos_equipo=NULL WHERE id=?')->execute([$legacy]);
             $old=$repo->custodySnapshot(new Inventory\EntityId((string)$legacy));check($old['currency']==='MXN'&&$old['amount']!==''&&$old['equipment']===null,'lectura de resguardo histórico');

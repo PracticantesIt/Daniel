@@ -37,6 +37,6 @@ En una devolución fuera de una baja de personal, usa **Devolver equipo** en su 
 1. El IT Coordinator valida el alcance, las funciones responsables, el acceso a evidencias y el calendario de verificación local.
 2. Cada área confirma sus activos de información, propietario, clasificación y sistemas de apoyo. Por ejemplo, vincula los planos de Ingeniería con el repositorio y el servicio de respaldo que realmente utilicen.
 3. TI documenta una entrega firmada, una verificación física, una baja de personal y una disposición con registros reales. Comprueba que cada folio se pueda consultar desde la ficha o su fuente autorizada.
-4. Usa cuentas nominativas para registrar las acciones y valida con TI corporativo los requisitos de acceso y MFA. Reemplaza las etiquetas anteriores que contengan contraseñas y gestiona el cambio de esas credenciales con sus responsables.
+4. Usa cuentas nominativas para registrar las acciones y valida con TI corporativo los requisitos de acceso y MFA. Reemplaza las etiquetas anteriores que muestren contraseñas como texto y gestiona el cambio de esas credenciales con sus responsables. Los datos de desbloqueo que se agreguen al QR quedan disponibles para quien escanee la etiqueta.
 
 El alcance de evaluación se acuerda según el manual de participación de ENX y el alcance del sistema de gestión de seguridad de la información de la organización. [Manual de TISAX](https://portal.enx.com/handbook/) · [ISO/IEC 27001](https://www.iso.org/standard/27001)

@@ -23,7 +23,15 @@ export interface LineLabel {
   serial: string;
 }
 
-export type ZebraLabel = EquipmentLabel | LineLabel;
+export type ZebraLabel = (EquipmentLabel | LineLabel) & {
+  unlock?: { username: string; password: string };
+};
+
+type LabelQr = {
+  code: ReturnType<typeof qrCodeFactory>;
+  cell: number;
+  size: number;
+};
 
 export const lineLabelFields = [
   { key: 'line', title: 'Línea asignada', maxLength: 24 },
@@ -68,18 +76,50 @@ function fitText(
   ctx.fillText(text, x, y);
 }
 
-function drawQr(
-  ctx: CanvasRenderingContext2D,
-  qr: ReturnType<typeof qrCodeFactory>,
-  x: number,
-  y: number,
-  cell: number,
-) {
-  const modules = qr.getModuleCount();
+function equipmentQr(
+  factory: typeof qrCodeFactory,
+  label: ZebraLabel,
+  dot: (value: number) => number,
+): LabelQr {
+  if (!label.unlock) {
+    const code = factory(1, 'M');
+    code.addData(label.id, 'Numeric');
+    code.make();
+    const cell = dot(4);
+    return { code, cell, size: (code.getModuleCount() + 8) * cell };
+  }
+
+  const { username, password } = label.unlock;
+  const invalid = /[\p{Cc}\p{Zl}\p{Zp}]/u;
+  if (!username || !password || invalid.test(username) || invalid.test(password)) {
+    throw new Error('Completa el usuario y la contraseña de desbloqueo en una sola línea por campo.');
+  }
+
+  const bytes = new TextEncoder().encode('Usuario: ' + username + '\nContraseña: ' + password + '\nId: ' + label.id);
+  const sizeError = 'El usuario y la contraseña son demasiado largos para el QR de esta etiqueta.';
+  if (bytes.length > 200) throw new Error(sizeError);
+
+  // La biblioteca recibe una cadena de bytes para el modo Byte.
+  const payload = String.fromCharCode(...bytes);
+  const space = dot(label.kind === 'line' ? 160 : 147);
+  const minimumCell = dot(2.6);
+  for (const correction of ['M', 'L'] as const) {
+    const code = factory(0, correction);
+    code.addData(payload, 'Byte');
+    code.make();
+    const modules = code.getModuleCount() + 8;
+    const cell = Math.min(dot(4), Math.floor(space / modules));
+    if (cell >= minimumCell) return { code, cell, size: modules * cell };
+  }
+  throw new Error(sizeError);
+}
+
+function drawQr(ctx: CanvasRenderingContext2D, { code, cell }: LabelQr, x: number, y: number) {
+  const modules = code.getModuleCount();
   const quietZone = 4 * cell;
   for (let row = 0; row < modules; row++) {
     for (let column = 0; column < modules; column++) {
-      if (qr.isDark(row, column))
+      if (code.isDark(row, column))
         ctx.fillRect(x + quietZone + column * cell, y + quietZone + row * cell, cell, cell);
     }
   }
@@ -102,24 +142,22 @@ function wrapValue(ctx: CanvasRenderingContext2D, value: string, width: number):
 function drawLineLabel(
   ctx: CanvasRenderingContext2D,
   label: LineLabel,
-  qr: ReturnType<typeof qrCodeFactory>,
+  qr: LabelQr,
   dot: (value: number) => number,
   width: number,
 ) {
   const fields = [
-    { title: 'Id', value: label.id },
-    { title: 'Línea asignada', value: label.line.trim() || 'Sin línea' },
-    { title: 'Serie', value: label.serial.trim() || 'Sin serie' },
+    { title: 'Id', value: label.id, singleLine: true },
+    { title: 'Línea asignada', value: label.line.trim() || 'Sin línea', singleLine: false },
+    { title: 'Serie', value: label.serial.trim() || 'Sin serie', singleLine: false },
   ];
   if (fields.some(({ value }) => /[\p{Cc}\p{Zl}\p{Zp}]/u.test(value)))
     throw new Error('Escribe una sola línea de texto por campo.');
 
-  const cell = dot(4);
-  const qrSize = (qr.getModuleCount() + 8) * cell;
   const bodyHeight = dot(172);
   const margin = dot(10);
   const top = dot(60);
-  const textX = margin + qrSize + dot(8);
+  const textX = margin + qr.size + dot(8);
   const textWidth = width - textX - dot(10);
   const titleHeight = dot(15);
   const gap = dot(5);
@@ -127,19 +165,24 @@ function drawLineLabel(
     const valueFont = '700 ' + dot(size) + 'px Consolas, monospace';
     const lineHeight = dot(size + 2);
     ctx.font = valueFont;
-    const wrapped = fields.map(({ title, value }) => ({ title, lines: wrapValue(ctx, value, textWidth) }));
+    const wrapped = fields.map(({ title, value, singleLine }) => ({
+      title,
+      singleLine,
+      lines: singleLine ? [value] : wrapValue(ctx, value, textWidth),
+    }));
     const textHeight = wrapped.reduce((height, { lines }) => height + titleHeight + lines.length * lineHeight + gap, -gap);
     if (textHeight > bodyHeight) continue;
 
-    drawQr(ctx, qr, margin, top + Math.floor((bodyHeight - qrSize) / 2), cell);
+    drawQr(ctx, qr, margin, top + Math.floor((bodyHeight - qr.size) / 2));
     let y = top + Math.floor((bodyHeight - textHeight) / 2);
-    for (const { title, lines } of wrapped) {
+    for (const { title, lines, singleLine } of wrapped) {
       ctx.font = '700 ' + dot(13) + 'px Arial, sans-serif';
       ctx.fillText(title, textX, y);
       y += titleHeight;
       ctx.font = valueFont;
       for (const line of lines) {
-        ctx.fillText(line, textX, y);
+        if (singleLine) fitText(ctx, line, textX, y, textWidth, dot(size), dot(10));
+        else ctx.fillText(line, textX, y);
         y += lineHeight;
       }
       y += gap;
@@ -200,20 +243,19 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   fitText(ctx, 'IT Querétaro', headerX, dot(isLineLabel ? 13 : 19), width - headerX - margin, dot(30), dot(24));
   ctx.fillRect(margin, dot(isLineLabel ? 53 : 61), width - 2 * margin, dot(2));
 
-  const qr = qrCode(1, 'M');
-  qr.addData(label.id, 'Numeric');
-  qr.make();
+  const qr = equipmentQr(qrCode, label, dot);
   if (label.kind === 'line') {
     drawLineLabel(ctx, label, qr, dot, width);
   } else {
-    const cell = dot(4);
-    drawQr(ctx, qr, margin, dot(68), cell);
-    const bodyX = margin + (qr.getModuleCount() + 8) * cell + dot(4);
+    const top = dot(label.unlock ? 65 : 68);
+    drawQr(ctx, qr, margin, top);
+    const bodyX = margin + qr.size + dot(4);
     const bodyWidth = width - bodyX - margin;
     fitText(ctx, label.responsible, bodyX, dot(83), bodyWidth, dot(19), dot(13));
     fitText(ctx, label.area, bodyX, dot(113), bodyWidth, dot(19), dot(13));
     fitText(ctx, label.identifier, bodyX, dot(143), bodyWidth, dot(19), dot(13));
-    fitText(ctx, label.model, margin, dot(196), width - 2 * margin, dot(27), dot(17));
+    const modelTop = Math.max(dot(196), top + qr.size + dot(2));
+    fitText(ctx, label.model, margin, modelTop, width - 2 * margin, dot(27), dot(17));
   }
 
   const { stride, bitmap } = monochromeGraphic(ctx, width, height);

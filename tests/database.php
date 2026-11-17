@@ -8,7 +8,7 @@ $testPort = (int) (getenv('TEST_DB_PORT') ?: 3306);
 check($testPort >= 1 && $testPort <= 65535, 'Puerto de prueba valido.');
 $pdo = new PDO('mysql:host=' . getenv('TEST_DB_HOST') . ';port=' . $testPort . ';dbname=' . $database . ';charset=utf8mb4', getenv('TEST_DB_USER'), getenv('TEST_DB_PASS'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 check($pdo->query('SHOW TABLES')->fetchAll() === [], 'La base de prueba debe estar vacia.');
-foreach (['001_inventario.sql', '002_autenticacion.sql', '003_resguardos_precios.sql', '004_resguardo_computo.sql', '005_ciclo_activos.sql', '006_estatus_almacen.sql', '007_observaciones_equipos.sql', '008_salidas_activos.sql', '009_control_operativo.sql'] as $file) {
+foreach (['001_inventario.sql', '002_autenticacion.sql', '003_resguardos_precios.sql', '004_resguardo_computo.sql', '005_ciclo_activos.sql', '006_estatus_almacen.sql', '007_observaciones_equipos.sql', '008_salidas_activos.sql', '009_control_operativo.sql', '010_texto_estatus_legado.sql'] as $file) {
     $statement = $pdo->query(file_get_contents(dirname(__DIR__) . '/database/migrations/' . $file));
     while ($statement->nextRowset()) {}
     $statement->closeCursor();

@@ -187,6 +187,27 @@ scenario('MariaDB observaciones: elimina referencias CSV y conserva comentarios,
     $custody = Inventory\CustodyEquipment::fromRecord($repo->equipment(new Inventory\EntityId($clean['id'])));
     check($custody->accessories==='Monitor y teclado', 'los accesorios siguen disponibles para el resguardo');
 });
+scenario('MariaDB estatus heredado: depura notas del histórico sin modificar estados ni comentarios reales',function()use($pdo){
+    $marker = "Estado\nanterior1\n(sin\nreinterpre\ntar).";
+    $pdo->exec("UPDATE estados_equipo SET nombre='Estado anterior: 0 (sin reinterpretar).' WHERE codigo='LEGADO_0'");
+    $save = $pdo->prepare("INSERT INTO auditoria_eventos(accion,entidad,antes,despues) VALUES ('PRUEBA_NOTA_LEGADA','equipos',?,?)");
+    $snapshot = ['stateCode'=>'LEGADO_1','stateName'=>$marker,'type'=>'PC','notes'=>"Observación real.\r\n".$marker."\r\nRevisión pendiente."];
+    $save->execute([json_encode($snapshot,JSON_THROW_ON_ERROR),json_encode(array_replace($snapshot,['notes'=>$marker]),JSON_THROW_ON_ERROR)]);
+    $log = (string)$pdo->lastInsertId();
+    $migration = file_get_contents(dirname(__DIR__).'/database/migrations/010_texto_estatus_legado.sql');
+    for ($attempt=0; $attempt<2; $attempt++) {
+        $statement = $pdo->query($migration);
+        while ($statement->nextRowset()) {}
+        $statement->closeCursor();
+    }
+    $row = $pdo->query('SELECT antes,despues FROM auditoria_eventos WHERE id='.(int)$log)->fetch();
+    $before = json_decode($row['antes'],true,8,JSON_THROW_ON_ERROR);
+    $after = json_decode($row['despues'],true,8,JSON_THROW_ON_ERROR);
+    check($before===array_replace($snapshot,['stateName'=>'Operativo','notes'=>"Observación real.\r\nRevisión pendiente."]), 'Preserva las dos notas reales.');
+    check($after===array_replace($snapshot,['stateName'=>'Operativo','notes'=>null]), 'Conserva el evento cuando la nota queda vacía.');
+    check($pdo->query("SELECT nombre FROM estados_equipo WHERE codigo='LEGADO_0'")->fetchColumn()==='Por confirmar','Etiqueta del catálogo sin cambiar el código.');
+    check((int)$pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion='TEXTO_ESTATUS_DEPURADO'")->fetchColumn()===1,'La migración se puede repetir.');
+});
 scenario('MariaDB catálogos: edición y desactivación preservan referencias y detectan conflictos',function()use($laptop){
     $c=moduleData(moduleApi('GET','/catalogs'));$model=array_values(array_filter($c['models'],static fn(array$m):bool=>$m['id']===$laptop['modelId']))[0];
     $body=['name'=>$model['name'].' PRUEBA','brand'=>$model['brand'],'type'=>$model['type'],'active'=>true,'version'=>$model['version']];

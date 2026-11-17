@@ -87,7 +87,7 @@ const sampleRecord: EquipmentRecord = {
   createdAt: '2026-11-05 00:00:00.000000',
   version: '2026-11-05 00:00:00.000000',
 };
-test('Etiquetas: identificadores del equipo y línea editable', () => {
+test('Etiquetas: línea editable y datos de desbloqueo opcionales para el QR', () => {
   const render = (record: EquipmentRecord) =>
     renderToStaticMarkup(
       <LabelPrintDialog
@@ -101,12 +101,15 @@ test('Etiquetas: identificadores del equipo y línea editable', () => {
   assert.match(phone, /<option value="line" selected="">Línea y equipo<\/option>/);
   assert.match(phone, /<input[^>]*id="print-label-line"[^>]*value="\+524421111111"/);
   assert.match(phone, /<input[^>]*id="print-label-serial"[^>]*value=""/);
-  assert(!phone.includes('id="print-label-account"'));
-  assert(!phone.includes('id="print-label-password"'));
-  assert(phone.includes('El QR contiene el Id numérico del equipo.'));
   const computer = render(sampleRecord);
   assert.match(computer, /<option value="inventory" selected="">Inventario<\/option>/);
-  assert(!computer.includes('id="print-label-password"'));
+  for (const label of [phone, computer]) {
+    const username = label.match(/<input[^>]*id="print-label-account"[^>]*>/)?.[0];
+    const password = label.match(/<input[^>]*id="print-label-password"[^>]*>/)?.[0];
+    assert(username && !/ (name|value|required)=/.test(username));
+    assert(password?.includes('type="password"') && !/ (name|value|required)=/.test(password));
+    assert(label.includes('Desbloqueo en el QR (opcional)'));
+  }
 });
 
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
