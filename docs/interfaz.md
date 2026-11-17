@@ -2,6 +2,8 @@
 
 El espacio de trabajo utiliza el logo original, superficies blancas y acentos en azul GRAMMER. Inicio muestra los totales de la API, accesos directos a los equipos y un panel de gestión adaptado a los permisos de la cuenta.
 
+El botón de luna o sol en la cabecera permite cambiar entre modo claro y oscuro, desde el login, el inventario y la lectura de etiquetas. Inicia en modo claro y recuerda la elección en el navegador, incluso al volver a abrir la página. Si el almacenamiento está bloqueado, el cambio funciona durante la visita.
+
 **Cómo usar esta sección** abre una guía opcional de tres pasos para cada módulo. Se puede avanzar, retroceder y cerrar; cambiar de sección reinicia la guía. Las instrucciones son locales y no realizan acciones sobre los registros.
 
 **Vista → Cómoda / Compacta** cambia la separación de las tablas. La preferencia se guarda localmente como una opción de presentación; el sistema funciona también cuando el navegador bloquea ese almacenamiento. El Id permanece visible al desplazar el inventario horizontalmente, se conservan todas las columnas y la zona de acciones tiene espacio para sus botones.

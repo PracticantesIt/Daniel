@@ -6,6 +6,7 @@ import { api, ApiError, currentSession } from '../../shared/api';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { Brand, PasswordField } from '../../shared/UI';
+import { ThemeToggle } from '../../shared/ThemeToggle';
 import { DeviceIllustration } from './DeviceIllustration';
 const deviceTypes: ReadonlyArray<readonly [string, LucideIcon]> = [['Laptops', Laptop], ['PC', Monitor], ['Teléfonos', Smartphone], ['Otros', Boxes]];
 
@@ -33,7 +34,7 @@ export function Login({ onLogin, notice }: { onLogin: (session: Session) => void
   }
   return <div className="page">
     <header className="topbar"><div className="topbar-inner"><Brand />
-      <span className="internal-label"><span className="small-dot" /> Portal interno</span>
+      <div className="topbar-actions"><span className="internal-label"><span className="small-dot" /> Portal interno</span><ThemeToggle /></div>
     </div></header>
     <main className="login-layout">
       <section className="hero">

@@ -1,13 +1,14 @@
 import { base } from '../../shared/api';
 import { parseLabelQr } from '../../shared/labelQr';
 import { Brand } from '../../shared/UI';
+import { ThemeToggle } from '../../shared/ThemeToggle';
 
 export function LabelView({ hash }: { hash: string }) {
   const label = parseLabelQr(hash);
   return (
     <div className="page">
       <header className="topbar">
-        <div className="topbar-inner"><Brand /></div>
+        <div className="topbar-inner"><Brand /><ThemeToggle /></div>
       </header>
       <main className="label-view">
         <h1>Datos de la etiqueta</h1>

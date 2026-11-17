@@ -5,6 +5,7 @@ import { checkSessionExpiry, resetSessionExpiry, sessionExpiredEvent } from './s
 import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
+import { ThemeToggle } from './shared/ThemeToggle';
 import { currentModule, equipmentTypes, modules } from './shared/modules';
 import type { ModuleKey } from './shared/modules';
 import { SectionGuide } from './shared/SectionGuide';
@@ -209,6 +210,7 @@ export function App() {
             <option value="compact">Compacta</option>
           </select>
         </label>
+        <ThemeToggle />
         <button
           className="secondary-button logout-button"
           onClick={logout}
