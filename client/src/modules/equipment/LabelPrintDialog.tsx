@@ -131,7 +131,8 @@ export function LabelPrintDialog({
           </div>
         </fieldset>
         <p className="field-hint" id="print-label-qr-hint">
-          El QR siempre incluye el Id del equipo. Quien lo escanee podrá leer los datos de desbloqueo que agregues.
+          Al escanear el QR se abre una página con el Id del equipo y los datos de desbloqueo que agregues.
+          Quien tenga la etiqueta podrá leerlos.
         </p>
         {error && <div className="message error" role="alert">{error}</div>}
         <div className="dialog-actions">

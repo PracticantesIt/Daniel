@@ -2,6 +2,7 @@ import type qrCodeFactory from 'qrcode-generator';
 import { base } from './api';
 import type { EquipmentRecord } from './records';
 import type { EntityId } from './types';
+import { labelQrUrl } from './labelQr';
 
 export const labelDpis = [203, 300, 600] as const;
 export type LabelDpi = (typeof labelDpis)[number];
@@ -81,26 +82,8 @@ function equipmentQr(
   label: ZebraLabel,
   dot: (value: number) => number,
 ): LabelQr {
-  if (!label.unlock) {
-    const code = factory(1, 'M');
-    code.addData(label.id, 'Numeric');
-    code.make();
-    const cell = dot(4);
-    return { code, cell, size: (code.getModuleCount() + 8) * cell };
-  }
-
-  const { username, password } = label.unlock;
-  const invalid = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-  if (!username || !password || invalid.test(username) || invalid.test(password)) {
-    throw new Error('Completa el usuario y la contraseña de desbloqueo en una sola línea por campo.');
-  }
-
-  const bytes = new TextEncoder().encode('Usuario: ' + username + '\nContraseña: ' + password + '\nId: ' + label.id);
+  const payload = labelQrUrl(label, new URL(base, window.location.origin).href);
   const sizeError = 'El usuario y la contraseña son demasiado largos para el QR de esta etiqueta.';
-  if (bytes.length > 200) throw new Error(sizeError);
-
-  // La biblioteca recibe una cadena de bytes para el modo Byte.
-  const payload = String.fromCharCode(...bytes);
   const space = dot(label.kind === 'line' ? 160 : 147);
   const minimumCell = dot(2.6);
   for (const correction of ['M', 'L'] as const) {
@@ -247,7 +230,7 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   if (label.kind === 'line') {
     drawLineLabel(ctx, label, qr, dot, width);
   } else {
-    const top = dot(label.unlock ? 65 : 68);
+    const top = dot(65);
     drawQr(ctx, qr, margin, top);
     const bodyX = margin + qr.size + dot(4);
     const bodyWidth = width - bodyX - margin;
