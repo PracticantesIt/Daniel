@@ -117,6 +117,26 @@ test('Etiquetas: formato de inventario y datos de desbloqueo opcionales para el 
   assert.equal(equipmentLabel(sampleRecord).identifier, sampleRecord.serial);
 });
 
+test('Etiquetas: muestra la última entrega en almacén y el responsable actual en equipos asignados', () => {
+  for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
+    const stored: EquipmentRecord = {
+      ...sampleRecord, type, stateCode: 'ALMACEN', responsibleId: null, responsible: null,
+      warehouseReturnerId: sampleId, warehouseReturner: 'Persona que entregó',
+    };
+    assert.equal(equipmentLabel(stored).responsible, 'Persona que entregó');
+    assert.equal(equipmentLabel({ ...stored, warehouseReturner: null }).responsible, 'Sin asignar');
+    assert.equal(
+      equipmentLabel({ ...stored, stateCode: 'OPERATIVO', responsible: 'Responsable actual' }).responsible,
+      'Responsable actual',
+    );
+    assert.equal(equipmentLabel({ ...stored, stateCode: 'OPERATIVO' }).responsible, 'Sin asignar');
+  }
+  assert.equal(equipmentLabel({ ...sampleRecord, stateCode: 'LEGADO_0', responsible: null,
+    warehouseReturner: 'Entrega anterior' }).responsible, 'Entrega anterior');
+  assert.equal(equipmentLabel({ ...sampleRecord, type: 'OTRO', stateCode: 'LEGADO_0', responsible: null,
+    warehouseReturner: 'Entrega anterior' }).responsible, 'Sin asignar');
+});
+
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
   const computerColumns = [
     'Id',
