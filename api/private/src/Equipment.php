@@ -5,7 +5,7 @@ if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 
 final class Destination
 {
-    public function __construct(public readonly EntityId $areaId, public readonly EntityId $locationId,
+    public function __construct(public readonly ?EntityId $areaId, public readonly ?EntityId $locationId,
         public readonly ?EntityId $responsibleId, public readonly ?string $responsibleName) {}
     public static function parse(mixed $value): ?self
     {
@@ -14,7 +14,7 @@ final class Destination
         $data = get_object_vars($value); exactFields($data, ['areaId', 'locationId', 'responsibleId', 'responsibleName']);
         $id = EntityId::optional($data['responsibleId']); $name = optionalText($data['responsibleName'], 180);
         if ($id !== null && $name !== null) { throw new HttpFailure(400, 'Selecciona un responsable existente o escribe uno nuevo.'); }
-        return new self(EntityId::parse($data['areaId']), EntityId::parse($data['locationId']), $id, $name);
+        return new self(EntityId::optional($data['areaId']), EntityId::optional($data['locationId']), $id, $name);
     }
 }
 final class EquipmentInput
@@ -66,11 +66,13 @@ final class EquipmentRecord implements \JsonSerializable
                 $reportedAccessories = trim($match[1]);
             }
         }
+        $delivery = isset($r['entrega_almacen']) ? json_decode($r['entrega_almacen'], true, 8, JSON_THROW_ON_ERROR) : null;
         return new self(['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'serial'=>$r['numero_serie'],'type'=>EquipmentType::from($r['tipo'])->value,
             'modelId'=>(string)$r['modelo_id'],'model'=>$r['modelo'],'brand'=>$r['marca'],'stateId'=>(string)$r['estado_id'],'stateCode'=>$r['estado_codigo'],'stateName'=>$r['estado_nombre'],
             'hostname'=>$r['nombre_equipo'],'description'=>$r['descripcion'],'notes'=>$notes===''?null:$notes,
             'reportedAccessories'=>$reportedAccessories,
             'responsibleId'=>$r['responsable_id']===null?null:(string)$r['responsable_id'],'responsible'=>$r['responsable'],
+            'warehouseReturnerId'=>$delivery['responsibleId'] ?? null,'warehouseReturner'=>$delivery['name'] ?? null,
             'areaId'=>$r['area_id']===null?null:(string)$r['area_id'],'area'=>$r['area'],
             'locationId'=>$r['ubicacion_id']===null?null:(string)$r['ubicacion_id'],'location'=>$r['ubicacion'],
             'imeis'=>json_decode($r['imeis'] ?? '[]', true, 8, JSON_THROW_ON_ERROR),'line'=>$r['linea'],
@@ -99,6 +101,7 @@ trait ManagesEquipment
             a.responsable_id, r.nombre AS responsable, a.area_id, ar.nombre AS area, a.ubicacion_id, u.nombre AS ubicacion,
             (SELECT JSON_ARRAYAGG(JSON_OBJECT('value', i.imei, 'slot', i.ranura) ORDER BY i.ranura) FROM equipo_imeis i WHERE i.equipo_id=e.id) AS imeis,
             (SELECT l.numero_e164 FROM equipo_lineas el JOIN lineas_telefonicas l ON l.id=el.linea_id WHERE el.equipo_id=e.id AND el.vigente=1 AND el.ranura=1 LIMIT 1) AS linea,
+            (SELECT ev.despues FROM auditoria_eventos ev WHERE ev.equipo_id=e.id AND ev.accion='ENTREGA_ALMACEN_REGISTRADA' ORDER BY ev.id DESC LIMIT 1) AS entrega_almacen,
             p.equipo_padre_id AS padre_id, padre.codigo_inventario AS padre_codigo,
             (SELECT JSON_ARRAYAGG(JSON_OBJECT('id', CAST(h.id AS CHAR), 'code', h.codigo_inventario, 'model', hm.nombre))
                 FROM equipo_componentes c JOIN equipos h ON h.id=c.equipo_hijo_id JOIN modelos hm ON hm.id=h.modelo_id WHERE c.equipo_padre_id=e.id AND c.vigente=1) AS componentes
@@ -121,9 +124,9 @@ trait ManagesEquipment
         if ($type !== 'all') { if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400, 'Tipo inválido.'); } $where .= ' AND t.codigo=?'; $values[]=$type; }
         if ($state !== 'all') { $where.=' AND e.estado_id=?'; $values[]=EntityId::parse($state)->value; }
         if ($search !== '') {
-            $where.=" AND (CAST(e.id AS CHAR) = ? OR e.codigo_inventario LIKE ? ESCAPE '=' OR e.numero_serie LIKE ? ESCAPE '=' OR e.nombre_equipo LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '=' OR r.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '=' OR u.nombre LIKE ? ESCAPE '=' OR EXISTS (SELECT 1 FROM equipo_imeis si WHERE si.equipo_id=e.id AND si.imei LIKE ? ESCAPE '=') OR EXISTS (SELECT 1 FROM equipo_lineas sl JOIN lineas_telefonicas ln ON ln.id=sl.linea_id WHERE sl.equipo_id=e.id AND sl.vigente=1 AND ln.numero_e164 LIKE ? ESCAPE '='))";
+            $where.=" AND (CAST(e.id AS CHAR) = ? OR e.codigo_inventario LIKE ? ESCAPE '=' OR e.numero_serie LIKE ? ESCAPE '=' OR e.nombre_equipo LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '=' OR r.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '=' OR u.nombre LIKE ? ESCAPE '=' OR EXISTS (SELECT 1 FROM equipo_imeis si WHERE si.equipo_id=e.id AND si.imei LIKE ? ESCAPE '=') OR EXISTS (SELECT 1 FROM equipo_lineas sl JOIN lineas_telefonicas ln ON ln.id=sl.linea_id WHERE sl.equipo_id=e.id AND sl.vigente=1 AND ln.numero_e164 LIKE ? ESCAPE '=') OR (s.codigo='ALMACEN' AND (SELECT JSON_UNQUOTE(JSON_EXTRACT(ev.despues,'$.name')) FROM auditoria_eventos ev WHERE ev.equipo_id=e.id AND ev.accion='ENTREGA_ALMACEN_REGISTRADA' ORDER BY ev.id DESC LIMIT 1) LIKE ? ESCAPE '='))";
             $values[]=$search;
-            array_push($values, ...array_fill(0,9,searchLike($search)));
+            array_push($values, ...array_fill(0,10,searchLike($search)));
         }
         $select = $this->equipmentSelect().$where;
         $total = (int)$this->query('SELECT COUNT(*) FROM ('.$select.') matches_equipment', $values)->fetchColumn();
@@ -161,7 +164,7 @@ trait ManagesEquipment
         if (count($matches)>1 || $target!==null && count($matches)===1 && (string)$matches[0]!==$target->value) { throw new HttpFailure(409,'El serial, IMEI o código corresponde a equipos distintos. Revisa sus identidades; no se unieron los registros.'); }
         return $matches===[]?null:(string)$matches[0];
     }
-    private function resolveResponsibleName(string $name, string $areaId): string
+    private function resolveResponsibleName(string $name, ?string $areaId): string
     {
         $matches=$this->query(
             "SELECT r.id,EXISTS(SELECT 1 FROM asignaciones a WHERE a.responsable_id=r.id AND a.area_id=?) AS en_area
@@ -177,6 +180,18 @@ trait ManagesEquipment
         $this->query('INSERT INTO responsables (codigo,tipo,nombre) VALUES (?, ?, ?)',
             ['RESP-'.strtoupper(bin2hex(random_bytes(8))),'PERSONA',$name]);
         return (string)$this->connection()->lastInsertId();
+    }
+
+    private function warehouseReturner(Destination $destination): array
+    {
+        $responsible = $destination->responsibleId?->value;
+        if ($responsible === null && $destination->responsibleName !== null) {
+            $responsible = $this->resolveResponsibleName($destination->responsibleName, $destination->areaId?->value);
+        }
+        if ($responsible === null) { return ['responsibleId'=>null,'name'=>null]; }
+        $row = $this->query('SELECT nombre FROM responsables WHERE id=? AND activo=1',[$responsible])->fetch();
+        if (!$row) { throw new HttpFailure(400,'Responsable no disponible.'); }
+        return ['responsibleId'=>$responsible,'name'=>$row['nombre']];
     }
 
     private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId): bool
@@ -290,12 +305,20 @@ trait ManagesEquipment
             $this->query('DELETE FROM equipo_imeis WHERE equipo_id=?',[$id]);
             foreach ($imeis as $imei) { $this->query('INSERT INTO equipo_imeis (imei,equipo_id,ranura) VALUES (?,?,?)',[$imei['value'],$id,$imei['slot']]); }
             $destination=$input->destination;
+            $returner = null;
+            if ($destination !== null && (($destination->areaId === null) !== ($destination->locationId === null))) {
+                throw new HttpFailure(400,'Selecciona tanto el área como la ubicación, o deja ambos campos vacíos.');
+            }
             if ($state==='ALMACEN') {
                 if ($destination!==null) {
-                    $destination=new Destination($destination->areaId,$destination->locationId,null,null);
+                    $returner = $this->warehouseReturner($destination);
+                    $destination = $destination->areaId === null
+                        ? null : new Destination($destination->areaId,$destination->locationId,null,null);
                 } elseif ($preserve && isset($old['areaId'],$old['locationId'])) {
-                    $destination=new Destination(new EntityId($old['areaId']),new EntityId($old['locationId']),null,null);
+                    $destination = new Destination(new EntityId($old['areaId']),new EntityId($old['locationId']),null,null);
                 }
+            } elseif ($destination !== null && $destination->areaId === null) {
+                throw new HttpFailure(400,'Selecciona un área y una ubicación para la asignación.');
             }
             $reassigned=false;
             if ($state==='BAJA' || $state==='ALMACEN' || !$preserve || $destination!==null) {
@@ -304,6 +327,12 @@ trait ManagesEquipment
             if ($state==='BAJA' || !$preserve || $input->line!==null) { $this->updateLine($id,$state==='BAJA'?null:$input->line,$actor,$requestId); }
             if ($state==='BAJA' || !$preserve || $input->parentId!==null) { $this->updateParent($id,$state==='BAJA'?null:$input->parentId,$actor,$requestId); }
             if ($state==='BAJA') { $this->closeChildren($id,$actor,$requestId); }
+            if ($returner !== null) {
+                $previous = ['responsibleId'=>$old['warehouseReturnerId'] ?? null,'name'=>$old['warehouseReturner'] ?? null];
+                if (($old['stateCode'] ?? null) !== 'ALMACEN' || $previous !== $returner) {
+                    $this->changeAudit('ENTREGA_ALMACEN_REGISTRADA','equipos',$id,$actor,$previous,$returner,$requestId,$id);
+                }
+            }
             $after=$this->equipment(new EntityId($id));
             $this->changeAudit($created?'EQUIPO_CREADO':'EQUIPO_ACTUALIZADO','equipos',$id,$actor,$before,$after,$requestId,$id,$preserve?'Coincidencia de código, serial o IMEI: actualización de la misma unidad.':null);
             return ['item'=>$after,'created'=>$created,'reassigned'=>$reassigned];

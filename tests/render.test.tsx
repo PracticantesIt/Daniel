@@ -76,6 +76,8 @@ const sampleRecord: EquipmentRecord = {
   reportedAccessories: 'Adaptador de corriente',
   responsibleId: sampleId,
   responsible: 'Usuario de prueba',
+  warehouseReturnerId: null,
+  warehouseReturner: null,
   areaId: sampleId,
   area: 'Ingeniería',
   locationId: sampleId,
@@ -163,6 +165,21 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
       assert.equal(columns.find((column) => column.key === 'model')?.value(sampleRecord), sampleRecord.model);
     }
   }
+});
+
+test('Inventarios: almacén muestra quién entregó sin convertirlo en responsable', () => {
+  const stored: EquipmentRecord = {
+    ...sampleRecord, stateCode: 'ALMACEN', responsibleId: null, responsible: null,
+    warehouseReturnerId: sampleId, warehouseReturner: 'Persona que entregó',
+  };
+  const column = equipmentColumns('LAPTOP').find((item) => item.key === 'responsible');
+  assert.equal(column?.value(stored), 'Persona que entregó');
+  assert.equal(column?.value({ ...stored, stateCode: 'OPERATIVO', responsible: 'Custodio actual' }), 'Custodio actual');
+  const html = renderToStaticMarkup(
+    <EquipmentGrid type="LAPTOP" records={[stored]} loading={false} hint="" actions={() => null}
+      onOpen={() => {}} openLabel="Editar" />,
+  );
+  assert(html.includes('Última persona que entregó a almacén: Persona que entregó'));
 });
 
 interface ClickProps {
@@ -309,9 +326,12 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
     html,
     /<select[^>]*id="equipment-status"[^>]*><option value="1" selected="">Asignar<\/option><option value="3">Almacén<\/option><option value="2">Mantenimiento<\/option><\/select>/,
   );
-  const warehouse = render({ ...sampleRecord, stateId: entityId('3'), stateCode: 'ALMACEN', stateName: 'Almacén' });
+  const warehouse = render({ ...sampleRecord, stateId: entityId('3'), stateCode: 'ALMACEN', stateName: 'Almacén',
+    responsibleId: null, responsible: null, warehouseReturnerId: sampleId, warehouseReturner: 'Usuario de prueba' });
   assert.match(warehouse, /<option value="3" selected="">Almacén<\/option>/);
-  assert.match(warehouse, /<input[^>]*id="equipment-responsible"[^>]*disabled=""/);
+  const warehouseResponsible = warehouse.match(/<input[^>]*id="equipment-responsible"[^>]*>/)?.[0];
+  assert(warehouseResponsible && !warehouseResponsible.includes('disabled=""') && warehouseResponsible.includes('value="Usuario de prueba"'));
+  assert(warehouse.includes('Última persona que entregó') && warehouse.includes('sin asignarlo como custodio actual'));
   for (const [type, code, id, label] of [
     ['LAPTOP', 'LEGADO_0', '3', 'Almacén'],
     ['TELEFONO', 'LEGADO_0', '3', 'Almacén'],

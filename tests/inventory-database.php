@@ -47,7 +47,7 @@ scenario('MariaDB equipos: alta y reasignación automática por serial, conserva
     check($again['item']['hostname']==='EQUIPO-ORIGINAL'&&$again['item']['responsible']==='Responsable de prueba B','actualización y datos conservados');
     check((int)$pdo->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id='.(int)$laptop['id'].' AND finalizada_en IS NOT NULL')->fetchColumn()===1,'asignación anterior cerrada');$laptop=$again['item'];
 });
-scenario('MariaDB equipos: mantenimiento conserva la asignación y almacén cierra la custodia personal', function () use ($pdo) {
+scenario('MariaDB equipos: almacén conserva la última entrega sin asignar custodio', function () use ($pdo) {
     $states = array_column(moduleData(moduleApi('GET','/equipment/options'))['states'], 'id', 'code');
     $input = equipmentBody('LAPTOP', ['serial'=>'SERIAL-ESTATUS-01', 'destination'=>destination('Responsable estatus')]);
     $original = moduleData(moduleApi('POST','/equipment',$input), 201)['item'];
@@ -68,13 +68,48 @@ scenario('MariaDB equipos: mantenimiento conserva la asignación y almacén cier
     check((int)$closed->fetchColumn()===1, 'custodia anterior cerrada');
 
     $update = moduleData(moduleApi('PATCH',$route,editEquipment($item,[
-        'destination'=>destination('Responsable nuevo innecesario'),
+        'destination'=>destination('Persona que entregó'),
     ])));
-    check(!$update['reassigned'] && $update['item']['responsibleId']===null, 'almacén mantiene el destino sin responsable');
+    check(!$update['reassigned'] && $update['item']['responsibleId']===null &&
+        $update['item']['warehouseReturner']==='Persona que entregó' && $update['item']['stateCode']==='ALMACEN',
+        'almacén conserva quién entregó sin crear una custodia vigente');
     $restored = moduleData(moduleApi('PATCH',$route,editEquipment($update['item'],[
         'stateId'=>$states['OPERATIVO'], 'destination'=>$input['destination'],
     ])));
     check($restored['reassigned'] && $restored['item']['responsibleId']===$original['responsibleId'], 'se puede volver a asignar');
+});
+scenario('MariaDB almacén: alta y actualización por serial conservan el nombre de la persona', function () use ($repo,$pdo) {
+    $pdo->prepare('INSERT INTO usuarios (nombre_usuario,password_hash) VALUES (?,?)')->execute(['almacen-admin',NODE_HASH]);
+    $actor = (string)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO usuario_roles SELECT ?,id FROM roles WHERE codigo='ADMIN'")->execute([$actor]);
+    $session = callApi($repo,'/auth/login',['username'=>'almacen-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.109']);
+    check($session['status'] === 200, 'sesión de prueba aislada');
+    $states = array_column($repo->equipmentOptions()['states'],'id','code');
+    $input = equipmentBody('PC',['serial'=>'SERIAL-ALMACEN-PRUEBA','stateId'=>$states['ALMACEN'],
+        'destination'=>destination('Persona de almacén')]);
+    $create = moduleData(callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']),201);
+    check($create['item']['stateCode']==='ALMACEN' && $create['item']['responsibleId']===null &&
+        $create['item']['warehouseReturner']==='Persona de almacén', 'el alta guarda a quien entregó sin asignarlo');
+    $input['destination'] = destination('Otra persona de almacén');
+    $update = moduleData(callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']));
+    check(!$update['created'] && $update['item']['id']===$create['item']['id'] &&
+        $update['item']['stateCode']==='ALMACEN' && $update['item']['responsibleId']===null &&
+        $update['item']['warehouseReturner']==='Otra persona de almacén',
+        'el serial existente conserva la unidad y actualiza quién entregó');
+    $search = moduleData(callApi($repo,'/equipment',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
+        'query'=>['q'=>'Otra persona de almacén']]));
+    check($search['total']===1 && $search['items'][0]['id']===$create['item']['id'], 'se puede buscar por quien entregó');
+    $available = moduleData(callApi($repo,'/assets',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
+        'query'=>['pending'=>'available','q'=>'SERIAL-ALMACEN-PRUEBA']]));
+    check($available['total']===1, 'el equipo sigue disponible en almacén');
+    $input['serial']='SERIAL-ALMACEN-SIN-UBICACION';
+    $input['destination']=['areaId'=>null,'locationId'=>null,'responsibleId'=>null,'responsibleName'=>'Entrega sin ubicación'];
+    $unlocated=moduleData(callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']),201)['item'];
+    check($unlocated['warehouseReturner']==='Entrega sin ubicación' && $unlocated['responsibleId']===null &&
+        $unlocated['areaId']===null && $unlocated['locationId']===null, 'almacén admite la entrega sin área ni ubicación');
+    $input['serial']='SERIAL-ASIGNACION-SIN-UBICACION';$input['stateId']=$states['OPERATIVO'];
+    $invalid=callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']);
+    check($invalid['status']===400, 'una asignación personal sigue necesitando área y ubicación');
 });
 scenario('MariaDB teléfonos: IMEI con ceros iniciales, dual SIM y upsert',function()use(&$phone){
     $body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-01','imeis'=>[['value'=>'000000000000001','slot'=>1],['value'=>'000000000000002','slot'=>2]],'line'=>'+524421111111','destination'=>destination('Responsable teléfono A')]);

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { DeviceType } from '../../shared/types';
 import type { EquipmentRecord } from '../../shared/records';
 import { EmptyState } from '../../shared/RecordsUI';
+import { equipmentStatusCode } from '../../shared/records';
 
 interface Column {
   key: string;
@@ -17,7 +18,8 @@ function accessories(record: EquipmentRecord): string | null {
 export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [
     { key: 'id', label: 'Id', width: 100, value: (r) => r.id },
-    { key: 'responsible', label: 'Usuario', width: 150, value: (r) => r.responsible },
+    { key: 'responsible', label: 'Usuario', width: 150, value: (r) =>
+      equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible) : r.responsible },
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
   ];
   const notes: Column = { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes };
@@ -125,7 +127,8 @@ export function EquipmentGrid({
                 {columns.map((c) => {
                   const value = c.value(record);
                   return (
-                    <td key={c.key} title={value ?? undefined}>
+                    <td key={c.key} title={c.key === 'responsible' && record.warehouseReturner && equipmentStatusCode(record.type, record.stateCode) === 'ALMACEN'
+                      ? 'Última persona que entregó a almacén: ' + record.warehouseReturner : value ?? undefined}>
                       {c.key === 'id' ? (
                         <button
                           type="button"

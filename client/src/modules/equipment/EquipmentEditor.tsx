@@ -56,6 +56,10 @@ export function EquipmentEditor({
   const [addedAreas, setAddedAreas] = useState<CatalogOption[]>([]);
   const [addedLocations, setAddedLocations] = useState<CatalogOption[]>([]);
   const [responsibleName, setResponsibleName] = useState(record?.responsible ?? '');
+  const [warehouseReturner, setWarehouseReturner] = useState(() =>
+    record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
+      ? record.warehouseReturner ?? record.responsible ?? '' : record?.responsible ?? '',
+  );
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -74,7 +78,8 @@ export function EquipmentEditor({
     ? options.states.find((state) => state.code === equipmentStatusCode(type, record.stateCode))?.id ?? stateId
     : stateId;
   const retired = stateCode === 'BAJA';
-  const warehouse = stateCode === 'ALMACEN';
+  const warehouse = equipmentStatusCode(type, stateCode ?? '') === 'ALMACEN';
+  const personName = warehouse ? warehouseReturner : responsibleName;
   const assign = !retired && [areaText, locationText, warehouse ? '' : responsibleName]
     .some((value) => value.trim() !== '');
   const models = options.catalogs.models.filter(
@@ -195,7 +200,7 @@ export function EquipmentEditor({
         code: null,
         serial: serial.trim() || null,
         modelId: model.id,
-        stateId,
+        stateId: warehouse ? displayStateId ?? stateId : stateId,
         hostname: hostname.trim() || null,
         description: description.trim() || null,
         notes: notes.trim() || null,
@@ -203,16 +208,16 @@ export function EquipmentEditor({
         line: line.trim() || null,
         parentId: type === 'OTRO' && parentId ? parentId : null,
         destination:
-          area && location
+          (area && location) || warehouse
             ? {
-                areaId: area.id,
-                locationId: location.id,
-                ...(warehouse
-                  ? { responsibleId: null, responsibleName: null }
-                  : responsibleDestination(responsibleName, options.responsibles, {
-                      id: record?.responsibleId ?? null,
-                      name: record?.responsible ?? null,
-                    })),
+                areaId: area?.id ?? null,
+                locationId: location?.id ?? null,
+                ...responsibleDestination(personName, options.responsibles, {
+                  id: warehouse && record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
+                    ? record.warehouseReturnerId ?? record.responsibleId : record?.responsibleId ?? null,
+                  name: warehouse && record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
+                    ? record.warehouseReturner ?? record.responsible : record?.responsible ?? null,
+                }),
               }
             : null,
         version: record?.version ?? null,
@@ -257,13 +262,12 @@ export function EquipmentEditor({
                 <>
                   <CatalogChoiceField
                     id="equipment-responsible"
-                    label="Responsable"
-                    value={warehouse ? '' : responsibleName}
-                    onChange={setResponsibleName}
+                    label={warehouse ? 'Última persona que entregó' : 'Responsable'}
+                    value={personName}
+                    onChange={warehouse ? setWarehouseReturner : setResponsibleName}
                     choices={options.responsibles.map(responsibleChoice)}
                     nameLimit={180}
-                    placeholder={warehouse ? 'Sin responsable en almacén' : 'Busca o escribe un nombre'}
-                    disabled={warehouse}
+                    placeholder={warehouse ? 'Nombre de quien entregó' : 'Busca o escribe un nombre'}
                   />
                   <CatalogChoiceField
                     id="equipment-area"
@@ -295,7 +299,11 @@ export function EquipmentEditor({
                   value={displayStateId ?? ''}
                   onChange={(event) => {
                     const selected = statusOptions.find((option) => option.id === event.target.value);
-                    if (selected) setStateId(selected.id);
+                    if (selected) {
+                      if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' && !warehouseReturner && responsibleName)
+                        setWarehouseReturner(responsibleName);
+                      setStateId(selected.id);
+                    }
                   }}
                   disabled={retired}
                   required
@@ -439,8 +447,8 @@ export function EquipmentEditor({
               </div>
             </div>
           </fieldset>
-          {warehouse && record?.responsibleId && (
-            <p className="inline-note">Al guardar en almacén se cerrará la asignación al responsable.</p>
+          {warehouse && (
+            <p className="inline-note">Registra quién entregó el equipo a almacén, sin asignarlo como custodio actual. El nombre es opcional.</p>
           )}
           {retired && (
             <p className="inline-note">
