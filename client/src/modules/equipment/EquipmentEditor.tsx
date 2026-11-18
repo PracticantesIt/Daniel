@@ -7,7 +7,7 @@ import type { CatalogModel, CatalogOption, DeviceType, EntityId, Session } from 
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
 import { equipmentStatusChoices, equipmentStatusCode, equipmentStatusLabel, parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
-import { responsibleDestination, responsibleLabel } from '../../shared/responsibles';
+import { responsibleChoice, responsibleDestination } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 
@@ -255,25 +255,16 @@ export function EquipmentEditor({
             <div className="form-grid">
               {!retired && (
                 <>
-                  <div className="field">
-                    <label htmlFor="equipment-responsible">Responsable</label>
-                    <input
-                      className="form-input"
-                      id="equipment-responsible"
-                      list="equipment-responsibles"
-                      value={warehouse ? '' : responsibleName}
-                      onChange={(e) => setResponsibleName(e.target.value)}
-                      placeholder={warehouse ? 'Sin responsable en almacén' : 'Escribe el nombre'}
-                      disabled={warehouse}
-                      maxLength={220}
-                      autoComplete="off"
-                    />
-                    <datalist id="equipment-responsibles">
-                      {options.responsibles.map((person) => (
-                        <option key={person.id} value={responsibleLabel(person)} label={person.area ?? undefined} />
-                      ))}
-                    </datalist>
-                  </div>
+                  <CatalogChoiceField
+                    id="equipment-responsible"
+                    label="Responsable"
+                    value={warehouse ? '' : responsibleName}
+                    onChange={setResponsibleName}
+                    choices={options.responsibles.map(responsibleChoice)}
+                    nameLimit={180}
+                    placeholder={warehouse ? 'Sin responsable en almacén' : 'Busca o escribe un nombre'}
+                    disabled={warehouse}
+                  />
                   <CatalogChoiceField
                     id="equipment-area"
                     label="Área"

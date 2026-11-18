@@ -37,7 +37,7 @@ import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
-import { responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
+import { responsibleChoice, responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
 import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
@@ -297,13 +297,13 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   assert(!html.includes('id="equipment-hostname"') && !html.includes('value="GRAMMER-01"'));
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));
-  for (const field of ['equipment-model', 'equipment-area', 'equipment-location']) {
+  for (const field of ['equipment-model', 'equipment-area', 'equipment-location', 'equipment-responsible']) {
     assert(html.includes('aria-controls="' + field + '-choices"'));
   }
   assert(
     html.includes('Agregar área') && html.includes('Agregar ubicación') && html.includes('Nuevo modelo'),
   );
-  assert(html.includes('<input class="form-input" id="equipment-responsible"'));
+  assert.match(html, /<input[^>]*id="equipment-responsible"[^>]*role="combobox"/);
   assert(html.includes('value="Usuario de prueba"'));
   assert.match(
     html,
@@ -351,6 +351,10 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     responsibleName: 'José Pérez',
   });
   assert.deepEqual(responsibleDestination(responsibleLabel(other), [first, other]), {
+    responsibleId: other.id,
+    responsibleName: null,
+  });
+  assert.deepEqual(responsibleDestination(choiceLabel(responsibleChoice(other)), [first, other]), {
     responsibleId: other.id,
     responsibleName: null,
   });

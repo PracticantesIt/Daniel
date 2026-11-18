@@ -16,6 +16,8 @@ export interface CatalogChoiceFieldProps {
   createLabel?: string;
   disabled?: boolean;
   hint?: string;
+  placeholder?: string;
+  floating?: boolean;
 }
 
 function normalized(value: string): string {
@@ -44,10 +46,13 @@ export function CatalogChoiceField({
   createLabel = 'Agregar opción',
   disabled = false,
   hint,
+  placeholder,
+  floating = false,
 }: CatalogChoiceFieldProps) {
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(true);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [opensUp, setOpensUp] = useState(false);
   const field = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const skipFocus = useRef(false);
@@ -138,6 +143,23 @@ export function CatalogChoiceField({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !floating) return;
+    function position() {
+      const bounds = field.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const below = window.innerHeight - bounds.bottom;
+      setOpensUp(below < Math.min(220, window.innerHeight * .35) + 8 && bounds.top > below);
+    }
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [open, floating]);
+
+  useEffect(() => {
     if (disabled) close();
   }, [disabled]);
 
@@ -149,7 +171,7 @@ export function CatalogChoiceField({
   return (
     <div
       ref={field}
-      className="field catalog-choice-field"
+      className={'field catalog-choice-field' + (floating ? ' is-floating' : '') + (floating && opensUp ? ' opens-up' : '')}
       onBlur={(event) => {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget))
           close();
@@ -181,6 +203,7 @@ export function CatalogChoiceField({
           type="text"
           role="combobox"
           autoComplete="off"
+          placeholder={placeholder}
           value={value}
           onChange={(event) => {
             if (unavailable()) return;

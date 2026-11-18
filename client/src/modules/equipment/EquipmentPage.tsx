@@ -60,6 +60,15 @@ export function EquipmentPage({
   const [query, setQuery] = useState(equipmentQueryFromHash);
   const [draft, setDraft] = useState(equipmentQueryFromHash);
   const [page, setPage] = useState(1);
+  useEffect(() => {
+    const search = draft.trim();
+    if (search === query) return;
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setQuery(search);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draft, query]);
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
     revision: number;
@@ -234,8 +243,10 @@ export function EquipmentPage({
             <label className="search-input">
               <Search size={18} />
               <input
+                type="search"
                 aria-label="Buscar equipos"
                 placeholder={searchPrompts[type]}
+                title="Los resultados se actualizan mientras escribes"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={120}

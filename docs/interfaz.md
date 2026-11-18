@@ -22,6 +22,8 @@ Los campos de Área, Ubicación y Modelo tienen un desplegable visible. Al enfoc
 
 Las flechas recorren las opciones y Enter confirma la opción activa; Escape cierra la lista y Tab continúa por el formulario. Abrir la lista conserva el borrador. Los campos bloqueados, incluidos los que están dentro de un formulario ocupado, no permiten cambiar la selección.
 
+Los filtros del panel presentan las áreas y los responsables en listas con altura limitada y desplazamiento, sin mover los demás campos. Para buscar un responsable se puede escribir su nombre o área; las sugerencias distinguen homónimos mediante su Id. La búsqueda de las tablas de equipos y administradores se actualiza al escribir y también admite Enter.
+
 El campo **Estatus** de la captura ofrece **Asignar**, **Almacén** y **Mantenimiento**. Asignar selecciona el estado operativo y permite indicar un responsable. Almacén cierra la asignación personal y permite guardar el área y el lugar. Mantenimiento admite mantener la asignación. El detalle muestra el estatus guardado y los cambios quedan en el Histórico. La opción Almacén se agrega con [006_estatus_almacen.sql](../database/migrations/006_estatus_almacen.sql).
 
 La interfaz muestra el equivalente de los códigos importados. El código 0 se presenta como Almacén en laptops, PCs y teléfonos, y como Baja en Otros. Los códigos 1, 2 y 3 corresponden a Asignar, Mantenimiento y Baja. El programa Java también usaba 0 al dar de baja teléfonos, por lo que esa etiqueta sigue la opción Almacén de su formulario. La equivalencia visual conserva el código de origen hasta que se elige y guarda un estatus.

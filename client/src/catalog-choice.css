@@ -36,6 +36,20 @@
   background: #ffffff;
   box-shadow: 0 5px 15px #193d5b0d;
 }
+.workspace .catalog-choice-field.is-floating { position: relative; }
+.workspace .catalog-choice-field.is-floating .catalog-choice-popup {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: min(220px, 35vh);
+}
+.workspace .catalog-choice-field.is-floating.opens-up .catalog-choice-popup {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 5px;
+}
 .workspace fieldset[disabled] .catalog-choice-popup { display: none; }
 .workspace .catalog-choice-list,
 .workspace .catalog-choice-list > li { margin: 0; padding: 0; list-style: none; }
@@ -63,6 +77,23 @@
 .workspace .catalog-choice-name { font-size: 14px; line-height: 1.5; }
 .workspace .catalog-choice-detail { font-size: 11px; line-height: 1.5; color: #52728a; }
 .workspace .catalog-choice-empty { margin: 0; padding: 12px; color: #52728a; font-size: 13px; line-height: 1.6; }
+.workspace .filter-select-field { position: relative; min-width: 0; }
+.workspace .filter-select-label { display: block; margin-bottom: 7px; font-size: 12px; font-weight: 600; }
+.workspace .filter-select-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.workspace .filter-select-trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace .filter-select-popup {
+  position: absolute; inset-inline: 0; top: 100%; z-index: 20;
+  max-height: min(240px, 35vh); overflow-y: auto; overscroll-behavior: contain;
+  margin: 5px 0 0; padding: 4px; list-style: none;
+  border: 1px solid #c6ddeb; border-radius: 9px; background: #fff;
+  box-shadow: 0 8px 24px #193d5b24;
+}
+.workspace .filter-select-field.opens-up .filter-select-popup { top: auto; bottom: 100%; margin: 0 0 5px; }
+.workspace .filter-select-option { padding: 9px 11px; border-radius: 6px; color: #234b68; cursor: pointer; }
+.workspace .filter-select-option:is(:hover, .is-active, [aria-selected='true']) { background: #eaf4fc; color: #00558c; }
+:root[data-theme='dark'] .workspace .filter-select-popup { background: var(--ui-surface); border-color: var(--ui-border); }
+:root[data-theme='dark'] .workspace .filter-select-option { color: var(--ui-ink); }
+:root[data-theme='dark'] .workspace .filter-select-option:is(:hover, .is-active, [aria-selected='true']) { background: var(--theme-selected); color: var(--theme-link); }
 @media (prefers-reduced-motion: reduce) {
   .workspace .catalog-choice-field * { scroll-behavior: auto !important; }
 }

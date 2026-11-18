@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, UserRound } from 'lucide-react';
 import { CatalogChoiceField } from '../shared/CatalogChoiceField';
+import { FilterSelectField } from '../shared/FilterSelectField';
 import { resolveChoice } from '../shared/catalogChoices';
 import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
@@ -72,22 +73,17 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
             setFilterError('');
           } catch (error: unknown) { setFilterError(errorMessage(error)); }
         }}>
-          <label className="field">
-            <span>Área</span>
-            <select className="form-input" aria-label="Área" value={draft.areaId} onChange={(event) => setDraft({ ...draft, areaId: event.target.value })}>
-              <option value="all">Todas las áreas</option><option value="none">Sin área</option>
-              {options.data?.catalogs.areas.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Tipo de equipo</span>
-            <select className="form-input" aria-label="Tipo de equipo" value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })}>
-              <option value="all">Todos los tipos</option>
-              {Object.entries(typeLabels).map(([type, label]) => <option value={type} key={type}>{label}</option>)}
-            </select>
-          </label>
+          <FilterSelectField label="Área" value={draft.areaId}
+            options={[{ value: 'all', label: 'Todas las áreas' }, { value: 'none', label: 'Sin área' },
+              ...(options.data?.catalogs.areas.map((area) => ({ value: area.id, label: area.name })) ?? [])]}
+            onChange={(areaId) => setDraft({ ...draft, areaId })} />
+          <FilterSelectField label="Tipo de equipo" value={draft.type}
+            options={[{ value: 'all', label: 'Todos los tipos' },
+              ...Object.entries(typeLabels).map(([type, label]) => ({ value: type, label }))]}
+            onChange={(type) => setDraft({ ...draft, type })} />
           <CatalogChoiceField id="dashboard-responsible" label="Responsable" value={responsible} choices={people}
             disabled={options.loading || draft.responsibleId === 'none'} nameLimit={180}
+            placeholder="Busca por nombre o área" floating
             onChange={setResponsible} />
           <label className="checkbox-field control-no-owner">
             <input type="checkbox" checked={draft.responsibleId === 'none'}

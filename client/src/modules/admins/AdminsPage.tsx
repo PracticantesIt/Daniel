@@ -21,6 +21,12 @@ export function AdminsPage({ session, onExpired, onAccountUpdated }: Props) {
   const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState<{ admin: Admin | null } | null>(null);
   useEffect(() => {
+    const next = search.trim();
+    if (next === query) return;
+    const timer = window.setTimeout(() => { setPage(1); setQuery(next); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search, query]);
+  useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError('');
     listAdmins(query, state, page, controller.signal).then(result => { if (controller.signal.aborted) return; const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize)); if (page > lastPage) setPage(lastPage); else setData(result); })
       .catch((failure: unknown) => { if (controller.signal.aborted) return;
@@ -36,7 +42,7 @@ export function AdminsPage({ session, onExpired, onAccountUpdated }: Props) {
       <button className="primary-button action-button" onClick={() => { setNotice(''); setEditor({ admin: null }); }}><Plus size={18} />Agregar administrador</button></header>
     {notice && <div className="message success" role="status">{notice}</div>}
     <div className="data-panel">
-      <div className="list-toolbar"><form className="search-form" onSubmit={searchAdmins}><label className="search-input"><Search size={18} /><input aria-label="Buscar administradores" placeholder="Buscar por usuario o correo" value={search} onChange={event => setSearch(event.target.value)} maxLength={64} /></label><button className="secondary-button" type="submit">Buscar</button></form>
+      <div className="list-toolbar"><form className="search-form" onSubmit={searchAdmins}><label className="search-input"><Search size={18} /><input type="search" aria-label="Buscar administradores" placeholder="Buscar por usuario o correo" title="Los resultados se actualizan mientras escribes" value={search} onChange={event => setSearch(event.target.value)} maxLength={64} /></label><button className="secondary-button" type="submit">Buscar</button></form>
         <label className="state-filter"><span>Estado</span><select value={state} onChange={event => { const value = event.target.value; if (value === 'all' || value === 'active' || value === 'inactive') { setState(value); setPage(1); } }}><option value="all">Todos</option><option value="active">Activos</option><option value="inactive">Inactivos</option></select></label>
         <button className="icon-button" onClick={() => setRevision(value => value + 1)} disabled={loading} aria-label="Recargar administradores"><RefreshCw size={18} /></button></div>
       {error && <div className="message error table-error" role="alert">{error}</div>}

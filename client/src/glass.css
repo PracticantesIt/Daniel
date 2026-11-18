@@ -1,0 +1,136 @@
+/* Superficies claras y bordes brillantes, con una variante legible para modo oscuro. */
+@media screen {
+  :root {
+    --glass-surface: linear-gradient(145deg, rgb(255 255 255 / 96%), rgb(240 249 255 / 90%));
+    --glass-edge: rgb(255 255 255 / 90%);
+    --glass-shadow: 0 12px 30px rgb(29 88 132 / 10%), 0 2px 6px rgb(29 88 132 / 5%), inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 0 0 1px rgb(132 186 218 / 25%);
+    --glass-control: linear-gradient(160deg, #fff, #eff8fe);
+    --glass-control-edge: #c9e0ef;
+  }
+  :root[data-theme='dark'] {
+    --glass-surface: linear-gradient(145deg, rgb(32 57 78 / 98%), rgb(18 37 54 / 97%));
+    --glass-edge: #42647b;
+    --glass-shadow: 0 12px 30px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(180 222 247 / 12%), inset 0 0 0 1px rgb(149 199 227 / 8%);
+    --glass-control: linear-gradient(155deg, #213d54, #172e41);
+    --glass-control-edge: #42647b;
+  }
+
+  .workspace, .page {
+    background:
+      radial-gradient(ellipse at 12% 8%, rgb(186 225 251 / 70%), transparent 39%),
+      radial-gradient(ellipse at 88% 26%, rgb(206 238 255 / 65%), transparent 36%),
+      linear-gradient(150deg, #eff8ff, #f8fcff 53%, #e8f4fc);
+    background-attachment: fixed;
+  }
+  :root[data-theme='dark'] .workspace, :root[data-theme='dark'] .page {
+    background:
+      radial-gradient(ellipse at 12% 5%, rgb(28 76 105 / 40%), transparent 38%),
+      radial-gradient(ellipse at 88% 28%, rgb(25 66 97 / 35%), transparent 40%),
+      linear-gradient(145deg, #0c1826, #102335 60%, #0b1c2b);
+    background-attachment: fixed;
+  }
+  .topbar, .workspace .workspace-header {
+    background: rgb(248 253 255 / 87%);
+    border-color: rgb(255 255 255 / 85%);
+    box-shadow: 0 7px 24px rgb(36 91 132 / 9%), inset 0 -1px rgb(157 201 228 / 40%);
+    backdrop-filter: blur(16px);
+  }
+  .workspace .workspace-nav {
+    background: linear-gradient(165deg, rgb(255 255 255 / 91%), rgb(239 249 255 / 90%));
+    border-color: rgb(255 255 255 / 85%);
+    box-shadow: 6px 0 22px rgb(37 94 133 / 6%), inset -1px 0 rgb(161 202 227 / 32%);
+    backdrop-filter: blur(14px);
+  }
+  :root[data-theme='dark'] :is(.topbar, .workspace .workspace-header, .workspace .workspace-nav) {
+    background: rgb(21 40 57 / 93%);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+  }
+  .login-layout, .workspace :is(
+    .data-panel, .dashboard-stat, .module-card, .article-card, .knowledge-catalog-panel,
+    .control-metric, .control-tile, .control-management, .registry-summary-card,
+    .home-shortcut, .admin-dialog, .section-guide
+  ) {
+    background: var(--glass-surface);
+    border: 1px solid var(--glass-edge);
+    border-radius: 19px;
+    box-shadow: var(--glass-shadow);
+  }
+  :root[data-theme='dark'] :is(.login-layout, .workspace :is(
+    .data-panel, .dashboard-stat, .module-card, .article-card, .knowledge-catalog-panel,
+    .control-metric, .control-tile, .control-management, .registry-summary-card,
+    .home-shortcut, .admin-dialog, .section-guide
+  )) {
+    background: var(--glass-surface);
+    border-color: var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+  }
+  .login-layout, .workspace :is(.data-panel, .admin-dialog) { backdrop-filter: blur(12px); }
+  .login-panel { background: rgb(250 253 255 / 76%); }
+  :root[data-theme='dark'] .login-panel { background: #142a3c; }
+  .workspace .control-hero {
+    border: 1px solid var(--glass-edge);
+    border-radius: 23px;
+    box-shadow: var(--glass-shadow);
+  }
+  .workspace :is(.control-metric, .control-tile, .module-card, .dashboard-stat) {
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+  }
+  .workspace :is(.control-metric, .control-tile, .module-card):hover {
+    border-color: #9bc9e5;
+    box-shadow: 0 16px 32px rgb(28 96 145 / 16%), inset 0 1px rgb(255 255 255 / 85%);
+    transform: translateY(-2px);
+  }
+  :root[data-theme='dark'] .workspace :is(.control-metric, .control-tile, .module-card):hover {
+    border-color: #6295b3;
+    box-shadow: 0 14px 30px rgb(0 0 0 / 30%), inset 0 1px rgb(191 225 246 / 18%);
+  }
+  .workspace :is(.nav-group a, .equipment-tabs a, .registry-tabs button, .knowledge-view-switch button) {
+    border-radius: 12px;
+  }
+  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  .input-shell {
+    border-color: var(--glass-control-edge);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 3px rgb(43 102 143 / 6%), 0 1px 0 rgb(255 255 255 / 80%);
+  }
+  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  .input-shell { background: var(--glass-control); }
+  .input-shell input, .search-input input { background: transparent; }
+  :root[data-theme='dark'] .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  :root[data-theme='dark'] .input-shell { background: var(--glass-control); border-color: var(--glass-control-edge); }
+  :root[data-theme='dark'] .input-shell input, :root[data-theme='dark'] .workspace .search-input input { background: transparent; }
+  .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle), .theme-toggle {
+    border-color: var(--glass-control-edge);
+    border-radius: 12px;
+    background: var(--glass-control);
+    box-shadow: inset 0 1px rgb(255 255 255 / 85%), 0 2px 5px rgb(38 103 147 / 7%);
+  }
+  :root[data-theme='dark'] .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle),
+  :root[data-theme='dark'] .theme-toggle {
+    background: var(--glass-control);
+    border-color: var(--glass-control-edge);
+    box-shadow: inset 0 1px rgb(200 229 246 / 12%), 0 3px 7px rgb(0 0 0 / 15%);
+  }
+  .workspace .primary-button, .login-form .primary-button {
+    border-radius: 12px;
+    background: linear-gradient(160deg, #1683c1, #00558c);
+    border-color: #327dab;
+    box-shadow: inset 0 1px rgb(222 246 255 / 45%), 0 6px 14px rgb(0 85 140 / 20%);
+  }
+  :root[data-theme='dark'] .workspace .primary-button, :root[data-theme='dark'] .login-form .primary-button {
+    background: linear-gradient(160deg, #2185bb, #125789);
+    border-color: #69b3dd;
+    box-shadow: inset 0 1px rgb(226 247 255 / 25%), 0 6px 14px rgb(0 0 0 / 22%);
+  }
+  .workspace :is(.catalog-choice-popup, .filter-select-popup) {
+    border-radius: 13px;
+    box-shadow: 0 14px 32px rgb(21 71 108 / 20%), inset 0 1px rgb(255 255 255 / 65%);
+  }
+  .workspace .control-filters .list-toolbar { background: transparent; }
+  :root[data-theme='dark'] .workspace .control-filters .list-toolbar { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace :is(.control-metric, .control-tile, .module-card):hover { transform: none; }
+}
