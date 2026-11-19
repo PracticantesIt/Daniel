@@ -56,7 +56,7 @@ trait ManagesAssets
                     c.propietario,c.fecha_compra,c.fecha_llegada,c.proveedor,c.vigencia_desde,c.vigencia_hasta,c.referencia_contrato,
                     c.clasificacion,c.confidencialidad,c.integridad,c.disponibilidad,c.descripcion,
                     COALESCE(c.actualizado_en,i.actualizado_en) AS version,$verification AS verificado,
-                    i.etapa_seguimiento AS periodo,e.creado_en AS registrado_en
+                    e.etapa_seguimiento AS periodo,e.creado_en AS registrado_en
                 FROM v_inventario_actual i JOIN equipos e ON e.id=i.id LEFT JOIN activos_control c ON c.equipo_id=i.id";
         $catalog = "SELECT 'catalogo' AS origen,c.id AS referencia,c.id AS perfil,c.codigo,c.nombre,c.categoria,
                     NULL AS tipo,NULL AS marca,NULL AS numero_serie,c.estado,NULL AS imeis,NULL AS asignacion_id,NULL AS responsable_id,NULL AS area_id,c.custodio,
