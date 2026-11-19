@@ -59,7 +59,8 @@ function assetDate(mixed $value): string
 function assetProfileInput(string $kind, array $body, bool $editing): array
 {
     exactFields($body, ['code','name','category','owner','custodian','department','location','purchaseDate',
-        'classification','confidentiality','integrity','availability','status','notes','version']);
+        'arrivalDate','provider','licenseStart','licenseEnd','contractReference','classification','confidentiality',
+        'integrity','availability','status','notes','version']);
     $physical = $kind === 'equipo';
     $category = assetChoice($body['category'], ASSET_CATEGORIES, 'Categoría de activo inválida.');
     if ($physical && $category === 'INFORMACION') {
@@ -71,6 +72,13 @@ function assetProfileInput(string $kind, array $body, bool $editing): array
     }
     $impact = static fn(string $key): ?string => $category === 'INFORMACION' && $body[$key] !== null
         ? assetChoice($body[$key], ASSET_IMPACTS, 'Valoración de impacto inválida.') : null;
+    $arrivalDate = $body['arrivalDate'] === null ? null : assetDate($body['arrivalDate']);
+    $license = !$physical && $category === 'SOFTWARE';
+    $licenseStart = $license && $body['licenseStart'] !== null ? assetDate($body['licenseStart']) : null;
+    $licenseEnd = $license && $body['licenseEnd'] !== null ? assetDate($body['licenseEnd']) : null;
+    if ($licenseStart !== null && $licenseEnd !== null && $licenseStart > $licenseEnd) {
+        throw new HttpFailure(400, 'La fecha de inicio de vigencia no puede ser posterior a su fin.');
+    }
     if (!$editing && $body['version'] !== null) { throw new HttpFailure(400, 'Versión inválida para el alta.'); }
     return [
         'version'=>$editing ? dataVersion($body['version']) : null,
@@ -81,6 +89,11 @@ function assetProfileInput(string $kind, array $body, bool $editing): array
             'departamento'=>$physical ? null : optionalText($body['department'], 120),
             'ubicacion'=>$physical ? null : optionalText($body['location'], 120),
             'fecha_compra'=>$body['purchaseDate'] === null ? null : assetDate($body['purchaseDate']),
+            'fecha_llegada'=>$arrivalDate,
+            'proveedor'=>$license ? optionalText($body['provider'], 160) : null,
+            'vigencia_desde'=>$licenseStart,
+            'vigencia_hasta'=>$licenseEnd,
+            'referencia_contrato'=>$license ? optionalText($body['contractReference'], 500) : null,
             'clasificacion'=>$body['classification'] === null ? null : assetChoice($body['classification'], ASSET_CLASSES, 'Clasificación inválida.'),
             'confidencialidad'=>$impact('confidentiality'), 'integridad'=>$impact('integrity'), 'disponibilidad'=>$impact('availability'),
             'estado'=>$physical ? 'ACTIVO' : assetChoice($body['status'], ['ACTIVO','BAJA'], 'Estado de activo inválido.'),

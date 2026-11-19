@@ -24,6 +24,7 @@ $data = static function (array $response, int $status = 200): array {
 $profile = [
     'code'=>'IA-PRUEBA-01','name'=>'=Prueba de texto','category'=>'INFORMACION','owner'=>'Ingeniería',
     'custodian'=>'Custodio de prueba','department'=>'Área de prueba','location'=>null,'purchaseDate'=>null,
+    'arrivalDate'=>null,'provider'=>null,'licenseStart'=>null,'licenseEnd'=>null,'contractReference'=>null,
     'classification'=>'CONFIDENCIAL','confidentiality'=>'ALTA','integrity'=>'ALTA','availability'=>'MEDIA',
     'status'=>'ACTIVO','notes'=>'Planos de Ingeniería','version'=>null,
 ];
@@ -44,7 +45,7 @@ $receiptFields = ['printed'=>true,'deliveredBy'=>'Quien entrega de prueba','rece
 
 $phone = null;
 $asset = null;
-scenario('MariaDB activos: equipos previos, clasificación y vínculos con auditoría', function () use ($api,$data,$profile,&$phone,&$asset) {
+scenario('MariaDB activos: equipos previos, clasificación y vínculos con auditoría', function () use ($api,$data,$profile,$event,&$phone,&$asset) {
     $found = $data($api('GET','/assets',[],['q'=>'TEL-PRUEBA-01'],true));
     check($found['total'] === 1, 'Equipo anterior visible sin ficha de control.');
     $phone = $found['items'][0];
@@ -62,6 +63,29 @@ scenario('MariaDB activos: equipos previos, clasificación y vínculos con audit
     check($api('POST','/assets',$profile,[],true)['status'] === 403, 'El lector no crea activos.');
     $asset = $data($api('POST','/assets',$profile),201);
     check($asset['confidentiality'] === 'ALTA' && $asset['owner'] === 'Ingeniería', 'Guarda clasificación e impacto.');
+    check($asset['followup'] === 'nuevo' && $asset['registeredAt'] !== '' && $asset['arrivalDate'] === null,
+        'Marca altas nuevas y no inventa la fecha de llegada.');
+    $licenseEnd = (new DateTimeImmutable('today'))->modify('+45 days')->format('Y-m-d');
+    $license = array_replace($profile,[
+        'code'=>'LIC-PRUEBA-01','name'=>'Licencia de prueba','category'=>'SOFTWARE',
+        'custodian'=>'Responsable de prueba','provider'=>'Proveedor ficticio',
+        'licenseStart'=>(new DateTimeImmutable('today'))->format('Y-m-d'),'licenseEnd'=>$licenseEnd,
+        'contractReference'=>'Contrato ficticio CT-01','confidentiality'=>null,'integrity'=>null,'availability'=>null,
+    ]);
+    $licenseRecord = $data($api('POST','/assets',$license),201);
+    check($licenseRecord['category']==='SOFTWARE' && $licenseRecord['provider']==='Proveedor ficticio'
+        && $licenseRecord['licenseEnd']===$licenseEnd && $licenseRecord['contractReference']==='Contrato ficticio CT-01',
+        'Registra datos opcionales de licencia.');
+    check($data($api('GET','/assets',[],['period'=>'nuevo','category'=>'SOFTWARE']))['total']===1,
+        'Filtra licencias nuevas por etapa.');
+    check($data($api('GET','/assets/pending',[],['period'=>'nuevo']))['licenseReview']>0,
+        'Muestra licencias con vencimiento próximo.');
+    $data($api('POST','/assets/catalogo/'.$licenseRecord['id'].'/movements',$event),201);
+    check($data($api('GET','/assets/movements',[],['q'=>'LIC-PRUEBA-01','period'=>'nuevo']))['total']===1,
+        'Filtra movimientos por etapa de seguimiento.');
+    $invalidLicense = array_replace($license,['code'=>'LIC-PRUEBA-02','licenseStart'=>$licenseEnd,
+        'licenseEnd'=>(new DateTimeImmutable('today'))->format('Y-m-d')]);
+    check($api('POST','/assets',$invalidLicense)['status']===400,'Rechaza vigencias invertidas.');
     check($api('POST','/assets',$profile)['status'] === 409, 'Código único.');
     $path = '/assets/catalogo/' . $asset['id'];
     $link = $data($api('POST',$path.'/links',['kind'=>'equipo','id'=>$phone['id']]),201);
@@ -233,7 +257,10 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
     try {
         $zip = new ZipArchive();
         check($zip->open($temp) === true, 'ZIP válido.');
-        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 9, 'Nueve pestañas.');
+        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 10, 'Diez pestañas.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'r="AA1"'), 'Exporta correctamente columnas posteriores a Z.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet10.xml'),'Proveedor ficticio')
+            && str_contains($zip->getFromName('xl/worksheets/sheet10.xml'),'Contrato ficticio CT-01'), 'Exporta los datos de licencias.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');

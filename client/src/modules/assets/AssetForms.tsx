@@ -23,6 +23,11 @@ interface Draft {
   department: string;
   location: string;
   purchaseDate: string;
+  arrivalDate: string;
+  provider: string;
+  licenseStart: string;
+  licenseEnd: string;
+  contractReference: string;
   classification: string;
   confidentiality: string;
   integrity: string;
@@ -54,6 +59,8 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
     code: asset?.code ?? '', name: asset?.name ?? '', category: asset?.category ?? 'INFORMACION',
     owner: asset?.owner ?? '', custodian: asset?.custodian ?? '', department: asset?.department ?? '',
     location: asset?.location ?? '', purchaseDate: asset?.purchaseDate ?? '', classification: asset?.classification ?? '',
+    arrivalDate: asset?.arrivalDate ?? '', provider: asset?.provider ?? '', licenseStart: asset?.licenseStart ?? '',
+    licenseEnd: asset?.licenseEnd ?? '', contractReference: asset?.contractReference ?? '',
     confidentiality: asset?.confidentiality ?? '', integrity: asset?.integrity ?? '',
     availability: asset?.availability ?? '', status: asset?.status ?? 'ACTIVO', notes: asset?.notes ?? '',
   }));
@@ -75,7 +82,9 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
           code: physical ? null : draft.code.trim(), name: physical ? null : draft.name.trim(),
           category: draft.category, owner: blank(draft.owner), custodian: physical ? null : blank(draft.custodian),
           department: physical ? null : blank(draft.department), location: physical ? null : blank(draft.location),
-          purchaseDate: blank(draft.purchaseDate), classification: blank(draft.classification),
+          purchaseDate: blank(draft.purchaseDate), arrivalDate: blank(draft.arrivalDate),
+          provider: blank(draft.provider), licenseStart: blank(draft.licenseStart), licenseEnd: blank(draft.licenseEnd),
+          contractReference: blank(draft.contractReference), classification: blank(draft.classification),
           confidentiality: info ? blank(draft.confidentiality) : null, integrity: info ? blank(draft.integrity) : null,
           availability: info ? blank(draft.availability) : null, status: physical ? 'ACTIVO' : draft.status,
           notes: blank(draft.notes), version: asset?.version ?? null,
@@ -103,7 +112,9 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
           </div>
           {textFields.filter((field) => !physical || field.physical).map((field) => (
             <div className="field" key={field.key}>
-              <label htmlFor={'asset-' + field.key}>{field.label}</label>
+              <label htmlFor={'asset-' + field.key}>
+                {field.key === 'custodian' && draft.category === 'SOFTWARE' ? 'Responsable o custodio' : field.label}
+              </label>
               <input id={'asset-' + field.key} className="form-input" value={draft[field.key]}
                 maxLength={field.max} required={field.required}
                 onChange={(event) => change(field.key, event.target.value)} />
@@ -113,6 +124,12 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
             <label htmlFor="asset-purchase">Fecha de compra</label>
             <input id="asset-purchase" className="form-input" type="date" min="1900-01-01" max="2099-12-31"
               value={draft.purchaseDate} onChange={(event) => change('purchaseDate', event.target.value)} />
+          </div>
+          <div className="field">
+            <label htmlFor="asset-arrival">Fecha real de llegada (si se conoce)</label>
+            <input id="asset-arrival" className="form-input" type="date" min="1900-01-01" max="2099-12-31"
+              value={draft.arrivalDate} onChange={(event) => change('arrivalDate', event.target.value)} />
+            <p className="field-hint">Es distinta del registro en el sistema. Déjala vacía si no hay evidencia, especialmente en equipos históricos.</p>
           </div>
           <div className="field">
             <label htmlFor="asset-classification">Clasificación de la información</label>
@@ -131,6 +148,32 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
                 <option value="BAJA">Baja</option>
               </select>
             </div>
+          )}
+          {!physical && draft.category === 'SOFTWARE' && (
+            <>
+              <h3 className="form-section-title">Seguimiento de licencia (datos opcionales)</h3>
+              <div className="field">
+                <label htmlFor="asset-provider">Proveedor</label>
+                <input id="asset-provider" className="form-input" maxLength={160}
+                  value={draft.provider} onChange={(event) => change('provider', event.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="asset-license-start">Inicio de vigencia</label>
+                <input id="asset-license-start" className="form-input" type="date" min="1900-01-01" max="2099-12-31"
+                  value={draft.licenseStart} onChange={(event) => change('licenseStart', event.target.value)} />
+              </div>
+              <div className="field">
+                <label htmlFor="asset-license-end">Fin de vigencia</label>
+                <input id="asset-license-end" className="form-input" type="date" min="1900-01-01" max="2099-12-31"
+                  value={draft.licenseEnd} onChange={(event) => change('licenseEnd', event.target.value)} />
+              </div>
+              <div className="field form-span">
+                <label htmlFor="asset-license-contract">Referencia del contrato</label>
+                <input id="asset-license-contract" className="form-input" maxLength={500}
+                  value={draft.contractReference} onChange={(event) => change('contractReference', event.target.value)} />
+              </div>
+              <p className="field-hint form-span">Responsable, proveedor y datos contractuales pueden completarse después; no se inventan ni se exigen para registros históricos.</p>
+            </>
           )}
           {draft.category === 'INFORMACION' && (
             <>

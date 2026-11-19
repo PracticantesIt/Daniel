@@ -7,7 +7,7 @@ import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
 import { canEdit, parseDashboard, parseEquipmentOptions, typeLabels } from '../shared/records';
 import { errorMessage } from '../shared/types';
-import { dashboardCategories, dashboardHref, defaultDashboardFilters, parseAssetDashboard } from './assets/operationalModel';
+import { dashboardCategories, dashboardHref, defaultDashboardFilters, followupPeriods, parseAssetDashboard } from './assets/operationalModel';
 import type { DashboardCategory, DashboardFilters } from './assets/operationalModel';
 import type { Session } from '../shared/types';
 
@@ -73,6 +73,9 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
             setFilterError('');
           } catch (error: unknown) { setFilterError(errorMessage(error)); }
         }}>
+          <FilterSelectField label="Etapa de seguimiento" value={draft.period}
+            options={Object.entries(followupPeriods).map(([value, label]) => ({ value, label }))}
+            onChange={(period) => setDraft({ ...draft, period: period as DashboardFilters['period'] })} />
           <FilterSelectField label="Área" value={draft.areaId}
             options={[{ value: 'all', label: 'Todas las áreas' }, { value: 'none', label: 'Sin área' },
               ...(options.data?.catalogs.areas.map((area) => ({ value: area.id, label: area.name })) ?? [])]}

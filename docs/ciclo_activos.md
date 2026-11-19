@@ -8,7 +8,17 @@ En una instalación existente, aplica [008_salidas_activos.sql](../database/migr
 
 Aplica [009_control_operativo.sql](../database/migrations/009_control_operativo.sql) para habilitar la carga de PDF firmados, los checklists y el dashboard. Los PDF firmados se guardan en el directorio privado de Inventario IT. Incluye ese directorio junto con MariaDB en el respaldo del sistema.
 
+Aplica también [011_seguimiento_licencias.sql](../database/migrations/011_seguimiento_licencias.sql) después de las migraciones anteriores. Los registros existentes quedan clasificados como anteriores; las altas auditadas por la aplicación desde el 18/11/2026 y las nuevas altas quedan en el seguimiento nuevo. Los registros importados o sin esa evidencia permanecen anteriores. La migración no marca verificaciones ni crea fechas de llegada.
+
 ## Operación
+
+### Seguimiento y datos incompletos
+
+- En **Inicio** selecciona **Nuevos desde el 18/11/2026**, **Registros anteriores** o **Todos los registros**. La selección filtra los contadores; en **Ciclo de activos** también filtra el registro, los movimientos y los pendientes. Cambiar o completar un registro anterior no lo convierte en un alta nueva.
+- **Registro en el sistema (UTC)** corresponde al momento en que se creó el registro en esta aplicación. No representa la fecha de llegada ni necesariamente la fecha de captura en el sistema de origen de una importación.
+- **Fecha real de llegada** es un dato independiente, opcional. Captúrala solo cuando el personal tenga un dato verificable. Los registros existentes no reciben una fecha de llegada por la migración.
+- Completa responsable/custodio, propietario, área, ubicación, compra y clasificación cuando se cuente con la información. Los campos que no se conocen pueden quedar vacíos. Las verificaciones, firmas y controles solo se registran después de realizarse y contar con la evidencia correspondiente.
+- Para activos de **Software y aplicaciones**, la ficha admite responsable/custodio, proveedor, inicio y fin de vigencia y referencia del contrato. Los datos comerciales son opcionales; el pendiente de licencias solo se activa cuando hay una fecha de fin registrada dentro de los siguientes 90 días o vencida. La exportación agrega una hoja de licencias.
 
 | Paso | Quién participa | Registro en Inventario IT |
 | --- | --- | --- |
@@ -37,6 +47,6 @@ En una devolución fuera de una baja de personal, usa **Devolver equipo** en su 
 1. El IT Coordinator valida el alcance, las funciones responsables, el acceso a evidencias y el calendario de verificación local.
 2. Cada área confirma sus activos de información, propietario, clasificación y sistemas de apoyo. Por ejemplo, vincula los planos de Ingeniería con el repositorio y el servicio de respaldo que realmente utilicen.
 3. TI documenta una entrega firmada, una verificación física, una baja de personal y una disposición con registros reales. Comprueba que cada folio se pueda consultar desde la ficha o su fuente autorizada.
-4. Usa cuentas nominativas para registrar las acciones y valida con TI corporativo los requisitos de acceso y MFA. Reemplaza las etiquetas anteriores que muestren contraseñas como texto y gestiona el cambio de esas credenciales con sus responsables. Los datos de desbloqueo que se agreguen al QR quedan disponibles para quien escanee la etiqueta.
+4. Usa cuentas nominativas para registrar las acciones y valida con TI corporativo los requisitos de acceso y MFA. Reemplaza las etiquetas anteriores que muestren contraseñas como texto y gestiona el cambio de esas credenciales con sus responsables. Los datos de desbloqueo opcionales que se agreguen al QR son legibles por cualquier persona con la etiqueta: el QR no los cifra. Como alternativa segura, usa un QR con solo el Id del activo o un enlace al portal autenticado y entrega cualquier secreto mediante el gestor corporativo autorizado. El comportamiento actual de las etiquetas no cambia con esta actualización.
 
 El alcance de evaluación se acuerda según el manual de participación de ENX y el alcance del sistema de gestión de seguridad de la información de la organización. [Manual de TISAX](https://portal.enx.com/handbook/) · [ISO/IEC 27001](https://www.iso.org/standard/27001)

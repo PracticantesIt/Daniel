@@ -6,7 +6,7 @@ import { canEdit } from '../../shared/records';
 import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { AssetTraceView, SignedCustodySection } from './AssetAuditViews';
-import { dashboardCategories, defaultDashboardFilters } from './operationalModel';
+import { dashboardCategories, defaultDashboardFilters, followupPeriods } from './operationalModel';
 import { AssetDepartures } from './AssetDepartures';
 import { AssetEvidenceForm } from './AssetEvidence';
 import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
@@ -24,7 +24,9 @@ type RegisterFilter = keyof typeof assetRegisterFilters | 'all';
 
 function hashFilters() {
   const params = new URLSearchParams(window.location.hash.split('?')[1]);
-  const filters = { ...defaultDashboardFilters, scope: params.get('scope') === 'equipment' ? 'equipment' : 'all' };
+  const rawPeriod = params.get('period');
+  const period = rawPeriod === 'nuevo' || rawPeriod === 'anterior' || rawPeriod === 'all' ? rawPeriod : 'all';
+  const filters = { ...defaultDashboardFilters, period, scope: params.get('scope') === 'equipment' ? 'equipment' : 'all' };
   for (const key of ['areaId', 'responsibleId'] as const) {
     const value = params.get(key);
     if (value === 'none') filters[key] = value;
@@ -59,9 +61,11 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'all' | AssetCategory>('all');
   const [pending, setPending] = useState<RegisterFilter>(hashPending);
+  const [pendingPeriod, setPendingPeriod] = useState<'nuevo' | 'anterior' | 'all'>('all');
   const [evidenceFilter, setEvidenceFilter] = useState('all');
   const [evidence, setEvidence] = useState<AssetMovement | null>(null);
   const [movement, setMovement] = useState<'all' | MovementType>('all');
+  const [movementPeriod, setMovementPeriod] = useState<'nuevo' | 'anterior' | 'all'>('all');
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -71,9 +75,9 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     ? '/assets?' + new URLSearchParams({ ...filters, q: search, category, pending, page: String(page) })
     : null, parseAssets, onExpired);
   const movements = useResource(tab === 'movements'
-    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, evidence: evidenceFilter, page: String(page) })
+    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, evidence: evidenceFilter, period: movementPeriod, page: String(page) })
     : null, parseMovements, onExpired);
-  const counts = useResource(tab === 'pending' ? '/assets/pending' : null, parseAssetPending, onExpired);
+  const counts = useResource(tab === 'pending' ? '/assets/pending?period=' + pendingPeriod : null, parseAssetPending, onExpired);
   const result = tab === 'register' ? assets : movements;
   useEffect(() => {
     function changed() {
@@ -95,10 +99,11 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   function showPending(filter: AssetPending | 'informationAssets' | 'evidence') {
     setQuery('');
     setSearch('');
-    setFilters({ ...defaultDashboardFilters, scope: 'all' });
+    setFilters({ ...defaultDashboardFilters, period: pendingPeriod, scope: 'all' });
     setPage(1);
     if (filter === 'evidence') {
       setMovement('all');
+      setMovementPeriod(pendingPeriod);
       setEvidenceFilter('missing');
       setTab('movements');
     } else {
@@ -149,6 +154,17 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       {writer && tab === 'departures' && <AssetDepartures session={session} onExpired={onExpired} onChanged={reload} />}
       {tab === 'pending' && (
         <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
+          <label className="state-filter registry-period-filter">
+            <span>Etapa de seguimiento</span>
+            <select aria-label="Etapa de seguimiento de pendientes" value={pendingPeriod}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (value === 'nuevo' || value === 'anterior' || value === 'all') setPendingPeriod(value);
+              }}>
+              {Object.entries(followupPeriods).map(([value,label]) =>
+                <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
           {counts.error && <div className="message error" role="alert">{counts.error}<button className="text-button" onClick={counts.reload}>Reintentar</button></div>}
           {counts.loading && <EmptyState loading />}
           {!counts.loading && counts.data && <PendingAssets counts={counts.data} onSelect={showPending} />}
@@ -159,7 +175,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           <div className="registry-active-filters">
             <span>Filtros del dashboard aplicados</span>
             <button className="text-button" onClick={() => {
-              setFilters({ ...defaultDashboardFilters, scope: 'all' });
+              setFilters({ ...defaultDashboardFilters, period: 'all', scope: 'all' });
               setPending('all'); setPage(1);
               window.history.replaceState(window.history.state, '', '#activos');
             }}>Quitar filtros</button>
@@ -176,6 +192,16 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           <button className="secondary-button">Buscar</button>
           {tab === 'register' ? (
             <>
+              <select className="form-input" aria-label="Etapa de seguimiento" value={filters.period}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === 'nuevo' || value === 'anterior' || value === 'all') {
+                    setFilters({ ...filters, period: value }); setPage(1);
+                  }
+                }}>
+                {Object.entries(followupPeriods).map(([value,label]) =>
+                  <option key={value} value={value}>{label}</option>)}
+              </select>
               <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
                 setCategory(event.target.value as typeof category); setPage(1);
               }}>
@@ -191,6 +217,16 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
             </>
           ) : (
             <>
+              <select className="form-input" aria-label="Etapa de seguimiento" value={movementPeriod}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === 'nuevo' || value === 'anterior' || value === 'all') {
+                    setMovementPeriod(value); setPage(1);
+                  }
+                }}>
+                {Object.entries(followupPeriods).map(([value,label]) =>
+                  <option key={value} value={value}>{label}</option>)}
+              </select>
               <select className="form-input" aria-label="Tipo de movimiento" value={movement} onChange={(event) => {
                 setMovement(event.target.value as typeof movement); setPage(1);
               }}>
@@ -214,7 +250,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
               <thead><tr>
                 <th scope="col">Activo</th><th scope="col">Categoría</th><th scope="col">Custodio</th>
                 <th scope="col">Propietario</th><th scope="col">Clasificación</th>
-                <th scope="col">Verificación</th><th scope="col">Estado</th>
+                <th scope="col">Verificación</th><th scope="col">Estado</th><th scope="col">Seguimiento</th>
               </tr></thead>
               <tbody>
                 {assets.data.items.map((asset) => (
@@ -225,6 +261,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     <td>{assetCategories[asset.category]}</td><td>{asset.custodian ?? '—'}</td>
                     <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
                     <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
+                    <td>{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>
                   </tr>
                 ))}
               </tbody>

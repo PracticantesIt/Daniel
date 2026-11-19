@@ -7,6 +7,12 @@ export const dashboardCategories = {
   assigned: 'Asignados', available: 'Disponibles', review: 'Por revisar',
   receipt: 'Sin resguardo firmado', return: 'Pendientes de devolución', unassigned: 'Sin responsable',
 } as const;
+export const followupPeriods = {
+  nuevo: 'Nuevos desde el 18/11/2026',
+  anterior: 'Registros anteriores',
+  all: 'Todos los registros',
+} as const;
+export type FollowupPeriod = keyof typeof followupPeriods;
 export type DashboardCategory = keyof typeof dashboardCategories;
 export type AssetDashboardCounts = Record<DashboardCategory | 'total', number>;
 
@@ -18,8 +24,8 @@ export function parseAssetDashboard(value: unknown): AssetDashboardCounts {
   };
 }
 
-export interface DashboardFilters { type: string; areaId: string; responsibleId: string }
-export const defaultDashboardFilters: DashboardFilters = { type: 'all', areaId: 'all', responsibleId: 'all' };
+export interface DashboardFilters { type: string; areaId: string; responsibleId: string; period: FollowupPeriod }
+export const defaultDashboardFilters: DashboardFilters = { type: 'all', areaId: 'all', responsibleId: 'all', period: 'nuevo' };
 
 export function dashboardHref(filters: DashboardFilters, group?: DashboardCategory): string {
   return '#activos?' + new URLSearchParams({ ...filters, scope: 'equipment', ...(group ? { pending: group } : {}) });

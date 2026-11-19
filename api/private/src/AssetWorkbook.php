@@ -10,9 +10,20 @@ function workbookText(?string $value): string
     return htmlspecialchars($value ?? '', ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE | ENT_DISALLOWED, 'UTF-8');
 }
 
+function assetExcelColumn(int $number): string
+{
+    $column = '';
+    while ($number > 0) {
+        $number--;
+        $column = chr(65 + ($number % 26)) . $column;
+        $number = intdiv($number, 26);
+    }
+    return $column;
+}
+
 function assetWorksheet(array $columns, iterable $rows): string
 {
-    $lastColumn = chr(64 + count($columns));
+    $lastColumn = assetExcelColumn(count($columns));
     $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
@@ -31,7 +42,7 @@ function assetWorksheet(array $columns, iterable $rows): string
         $row = '<row r="' . $number . '">';
         foreach ($values as $i => $value) {
             if ($value === null) { continue; }
-            $ref = chr(65 + $i) . $number;
+            $ref = assetExcelColumn($i + 1) . $number;
             $row .= '<c r="' . $ref . '" t="inlineStr"' . ($number === 1 ? ' s="1"' : '')
                 . '><is><t xml:space="preserve">' . workbookText($value) . '</t></is></c>';
         }
@@ -82,6 +93,19 @@ function assetWorkbook(array $report): DocumentDownload
                 $asset['custodian'],$asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],workbookAssetStatus($asset),
                 $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
                 $asset['kind'] === 'catalogo' ? workbookAssetSupport($report['support'][$asset['id']] ?? []) : null,
+                $asset['followup'] === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior',
+                $asset['registeredAt'],$asset['arrivalDate'],$asset['provider'],$asset['licenseStart'],$asset['licenseEnd'],$asset['contractReference'],
+            ];
+        }
+    };
+    $licenseRows = static function () use ($report): iterable {
+        foreach ($report['assets'] as $asset) {
+            if ($asset['category'] !== 'SOFTWARE') { continue; }
+            yield [
+                $asset['id'],$asset['code'],$asset['name'],$asset['custodian'],$asset['owner'],$asset['department'],
+                $asset['provider'],$asset['licenseStart'],$asset['licenseEnd'],$asset['contractReference'],
+                $asset['followup'] === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior',
+                $asset['registeredAt'],$asset['arrivalDate'],workbookAssetStatus($asset),
             ];
         }
     };
@@ -161,7 +185,10 @@ function assetWorkbook(array $report): DocumentDownload
         }
     };
     $assetColumns = ['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra',
-        'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo'];
+        'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo',
+        'Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Proveedor','Inicio de vigencia','Fin de vigencia','Referencia del contrato'];
+    $licenseColumns = ['ID','Código','Licencia o software','Responsable','Propietario','Área','Proveedor','Inicio de vigencia',
+        'Fin de vigencia','Referencia del contrato','Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Estado'];
     $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
     $transferColumns = ['ID activo','Código','Modelo','Custodio anterior','Custodio nuevo','Área anterior','Área nueva',
         'Ubicación anterior','Ubicación nueva','Fecha de transferencia (UTC)','ID asignación anterior','ID asignación nueva',
@@ -179,6 +206,7 @@ function assetWorkbook(array $report): DocumentDownload
         ['Movimientos',['ID activo','Origen','Activo','Movimiento','Fecha','Registro (UTC)','Registró','Resultado','Custodio anterior',
             'Custodio nuevo','Ubicación anterior','Ubicación nueva','Detalle','Evidencia'],$traceRows()],
         ['Histórico de asignaciones',$assignmentColumns,$assignmentRows(false)],
+        ['Licencias',$licenseColumns,$licenseRows()],
     ];
 
     $file = tempnam(sys_get_temp_dir(), 'grammer-activos-');

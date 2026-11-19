@@ -33,6 +33,7 @@ export const assetPendingLabels = {
   disposal: 'Disposición final pendiente',
   return: 'Devolución pendiente',
   unassigned: 'Sin responsable',
+  licenseReview: 'Licencias vencidas o por vencer (90 días)',
 } as const;
 export type AssetPending = keyof typeof assetPendingLabels;
 export type AssetPendingCounts = Record<AssetPending | 'informationAssets' | 'evidence', number>;
@@ -108,6 +109,13 @@ export interface AssetRecord extends AssetRef {
   location: string | null;
   owner: string | null;
   purchaseDate: string | null;
+  arrivalDate: string | null;
+  registeredAt: string;
+  followup: 'nuevo' | 'anterior';
+  provider: string | null;
+  licenseStart: string | null;
+  licenseEnd: string | null;
+  contractReference: string | null;
   classification: AssetClass | null;
   confidentiality: Impact | null;
   integrity: Impact | null;
@@ -186,13 +194,17 @@ const nullableId = (value: unknown) => value === null ? null : entityId(value);
 
 export function parseAsset(value: unknown): AssetRecord {
   const row = object(value);
+  if (row.followup !== 'nuevo' && row.followup !== 'anterior') return invalid();
   return {
     kind: assetKind(row.kind), id: entityId(row.id), code: text(row.code), name: text(row.name),
     category: keyOf(row.category, assetCategories), type: row.type === null ? null : deviceType(row.type),
     brand: nullableText(row.brand), serial: nullableText(row.serial), imeis: nullableText(row.imeis), status: text(row.status),
     assignmentId: nullableId(row.assignmentId), custodian: nullableText(row.custodian),
     department: nullableText(row.department), location: nullableText(row.location), owner: nullableText(row.owner),
-    purchaseDate: nullableText(row.purchaseDate), classification: optionalKey(row.classification, assetClasses),
+    purchaseDate: nullableText(row.purchaseDate), arrivalDate: nullableText(row.arrivalDate),
+    registeredAt: text(row.registeredAt), followup: row.followup,
+    provider: nullableText(row.provider), licenseStart: nullableText(row.licenseStart), licenseEnd: nullableText(row.licenseEnd),
+    contractReference: nullableText(row.contractReference), classification: optionalKey(row.classification, assetClasses),
     confidentiality: optionalKey(row.confidentiality, impacts), integrity: optionalKey(row.integrity, impacts),
     availability: optionalKey(row.availability, impacts), notes: nullableText(row.notes), version: text(row.version),
     lastVerified: nullableText(row.lastVerified),

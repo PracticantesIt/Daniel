@@ -286,8 +286,14 @@ trait ManagesEquipment
             $description=$input->description ?? ($preserve?$old['description']:null);
             $notes=$input->notes ?? ($preserve?$old['notes']:null);
             if ($created) {
+                $followupSchema = (int)$this->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='equipos' AND COLUMN_NAME='etapa_seguimiento'")->fetchColumn();
+                if ($followupSchema !== 1) {
+                    throw new HttpFailure(503,'Aplica 011_seguimiento_licencias.sql antes de registrar equipos nuevos.');
+                }
                 $code=$input->code??'INV-'.strtoupper(bin2hex(random_bytes(8)));
-                $this->query('INSERT INTO equipos (codigo_inventario,numero_serie,modelo_id,estado_id,nombre_equipo,descripcion,observaciones,creado_por) VALUES (?,?,?,?,?,?,?,?)',[$code,$serial,$input->modelId->value,$input->stateId->value,$hostname,$description,$notes,$actor->value]);
+                $this->query("INSERT INTO equipos (codigo_inventario,numero_serie,modelo_id,estado_id,nombre_equipo,descripcion,observaciones,creado_por,etapa_seguimiento)
+                    VALUES (?,?,?,?,?,?,?,?,'NUEVO')",[$code,$serial,$input->modelId->value,$input->stateId->value,$hostname,$description,$notes,$actor->value]);
                 $id=$this->connection()->lastInsertId();
             } else {
                 $code=$target===null?$old['code']:($input->code??$old['code']);
