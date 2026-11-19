@@ -99,6 +99,15 @@ scenario('MariaDB almacén: alta y actualización por serial conservan el nombre
     if ($updateResponse['status'] !== 200 && $diagnostic !== null) {
         $updateResponse['body']['testDiagnostic'] = $diagnostic;
     }
+    if ($updateResponse['status'] !== 200) {
+        try {
+            $repo->saveEquipment(new Inventory\UserId($actor), null, Inventory\EquipmentInput::parse($input, false), bin2hex(random_bytes(16)));
+        } catch (Throwable $error) {
+            throw new RuntimeException('Actualización directa: '.get_class($error).' código '.$error->getCode()
+                .' en '.basename($error->getFile()).':'.$error->getLine());
+        }
+        throw new RuntimeException('La API falló, pero el guardado directo funcionó.');
+    }
     $update = moduleData($updateResponse);
     check(!$update['created'] && $update['item']['id']===$create['item']['id'] &&
         $update['item']['stateCode']==='ALMACEN' && $update['item']['responsibleId']===null &&
