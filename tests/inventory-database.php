@@ -113,11 +113,29 @@ scenario('MariaDB almacén: alta y actualización por serial conservan el nombre
         $update['item']['stateCode']==='ALMACEN' && $update['item']['responsibleId']===null &&
         $update['item']['warehouseReturner']==='Otra persona de almacén',
         'el serial existente conserva la unidad y actualiza quién entregó');
-    $search = moduleData(callApi($repo,'/equipment',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
-        'query'=>['q'=>'Otra persona de almacén']]));
+    $searchDiagnostic = null;
+    $searchResponse = callApi($repo,'/equipment',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
+        'query'=>['q'=>'Otra persona de almacén']],null,static function (array $error) use (&$searchDiagnostic): void {
+            $searchDiagnostic = ['type'=>$error['type'],'code'=>$error['code']];
+        });
+    if ($searchResponse['status'] !== 200) {
+        throw new RuntimeException('Búsqueda por persona de almacén: HTTP '.$searchResponse['status'].' '
+            .json_encode($searchResponse['body'],JSON_UNESCAPED_UNICODE).' '
+            .json_encode($searchDiagnostic,JSON_UNESCAPED_UNICODE));
+    }
+    $search = moduleData($searchResponse);
     check($search['total']===1 && $search['items'][0]['id']===$create['item']['id'], 'se puede buscar por quien entregó');
-    $available = moduleData(callApi($repo,'/assets',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
-        'query'=>['pending'=>'available','q'=>'SERIAL-ALMACEN-PRUEBA']]));
+    $availabilityDiagnostic = null;
+    $availabilityResponse = callApi($repo,'/assets',[],$session,['method'=>'GET','ip'=>'127.0.0.109',
+        'query'=>['pending'=>'available','q'=>'SERIAL-ALMACEN-PRUEBA']],null,static function (array $error) use (&$availabilityDiagnostic): void {
+            $availabilityDiagnostic = ['type'=>$error['type'],'code'=>$error['code']];
+        });
+    if ($availabilityResponse['status'] !== 200) {
+        throw new RuntimeException('Consulta de disponibilidad en almacén: HTTP '.$availabilityResponse['status'].' '
+            .json_encode($availabilityResponse['body'],JSON_UNESCAPED_UNICODE).' '
+            .json_encode($availabilityDiagnostic,JSON_UNESCAPED_UNICODE));
+    }
+    $available = moduleData($availabilityResponse);
     check($available['total']===1, 'el equipo sigue disponible en almacén');
     $input['serial']='SERIAL-ALMACEN-SIN-UBICACION';
     $input['destination']=['areaId'=>null,'locationId'=>null,'responsibleId'=>null,'responsibleName'=>'Entrega sin ubicación'];
