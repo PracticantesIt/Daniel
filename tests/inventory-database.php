@@ -94,7 +94,7 @@ scenario('MariaDB almacén: alta y actualización por serial conservan el nombre
     $diagnostic = null;
     $updateResponse = callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109'],null,
         static function (array $error) use (&$diagnostic): void {
-            $diagnostic = ['type'=>$error['type'],'code'=>$error['code']];
+            $diagnostic = ['type'=>$error['type'],'code'=>$error['code'],'status'=>$error['status'] ?? null];
         });
     if ($updateResponse['status'] !== 200 && $diagnostic !== null) {
         $updateResponse['body']['testDiagnostic'] = $diagnostic;

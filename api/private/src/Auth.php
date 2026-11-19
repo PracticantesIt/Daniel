@@ -206,6 +206,9 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             }
         } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
     } catch (HttpFailure $error) {
+        if ($logger !== null && $error->status >= 500) {
+            $logger(['requestId'=>$requestId,'code'=>(string)$error->getCode(),'type'=>get_class($error),'status'=>$error->status]);
+        }
         $status = $error->status;
         $headers = array_merge($headers, $error->headers);
         $payload = ['message' => $error->getMessage()];
