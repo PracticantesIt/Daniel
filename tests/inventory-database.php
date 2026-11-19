@@ -91,7 +91,15 @@ scenario('MariaDB almacén: alta y actualización por serial conservan el nombre
     check($create['item']['stateCode']==='ALMACEN' && $create['item']['responsibleId']===null &&
         $create['item']['warehouseReturner']==='Persona de almacén', 'el alta guarda a quien entregó sin asignarlo');
     $input['destination'] = destination('Otra persona de almacén');
-    $update = moduleData(callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']));
+    $diagnostic = null;
+    $updateResponse = callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109'],null,
+        static function (array $error) use (&$diagnostic): void {
+            $diagnostic = ['type'=>$error['type'],'code'=>$error['code']];
+        });
+    if ($updateResponse['status'] !== 200 && $diagnostic !== null) {
+        $updateResponse['body']['testDiagnostic'] = $diagnostic;
+    }
+    $update = moduleData($updateResponse);
     check(!$update['created'] && $update['item']['id']===$create['item']['id'] &&
         $update['item']['stateCode']==='ALMACEN' && $update['item']['responsibleId']===null &&
         $update['item']['warehouseReturner']==='Otra persona de almacén',

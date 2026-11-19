@@ -13,7 +13,7 @@ function config(bool $production = false): array
     return ['production' => $production, 'base_path' => '/Daniel/inventarioIt/', 'origin' => 'https://inventario.example',
         'session_secret' => str_repeat('fixture-', 8), 'dummy_hash' => NODE_HASH];
 }
-function callApi(Inventory\AuthRepository $repo, string $path, array $body = [], ?array $session = null, array $overrides = [], ?array $settings = null): array
+function callApi(Inventory\AuthRepository $repo, string $path, array $body = [], ?array $session = null, array $overrides = [], ?array $settings = null, ?callable $logger = null): array
 {
     $settings ??= config();
     $request = ['method' => in_array($path, ['/auth/me', '/health'], true) ? 'GET' : 'POST', 'path' => $path,
@@ -23,7 +23,7 @@ function callApi(Inventory\AuthRepository $repo, string $path, array $body = [],
         $request['cookies'][Inventory\cookieName($settings)] = token($session);
         $request['headers']['x-csrf-token'] = $session['body']['csrfToken'];
     }
-    return Inventory\handle(array_replace_recursive($request, $overrides), $repo, $settings);
+    return Inventory\handle(array_replace_recursive($request, $overrides), $repo, $settings, $logger);
 }
 function login(Inventory\AuthRepository $repo, ?array $session = null, ?array $settings = null): array
 {
