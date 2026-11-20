@@ -1,5 +1,5 @@
-import { ArrowRight, ArrowUpRight, ClipboardCheck, Layers, PackageCheck, Smartphone, UserRound } from 'lucide-react';
-import { modules } from '../shared/modules';
+import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, UserRound } from 'lucide-react';
+import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
 import { parseDashboard } from '../shared/records';
 import type { Session } from '../shared/types';
@@ -16,12 +16,22 @@ const number = new Intl.NumberFormat('es-MX');
 
 export function InventoryHome({ session, onExpired }: { session: Session; onExpired: () => void }) {
   const dashboard = useResource('/dashboard', parseDashboard, onExpired);
-  const phones = dashboard.data?.types.TELEFONO;
+  const deviceTotals = dashboard.data
+    ? Object.values(dashboard.data.types).reduce(
+        (totals, type) => ({
+          total: totals.total + type.total,
+          assigned: totals.assigned + type.assigned,
+          available: totals.available + type.available,
+          review: totals.review + type.review,
+        }),
+        { total: 0, assigned: 0, available: 0, review: 0 },
+      )
+    : undefined;
   const metrics = [
-    { title: 'Teléfonos registrados', count: phones?.total, icon: Smartphone, detail: 'Inventario físico completo' },
-    { title: 'Asignados', count: phones?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
-    { title: 'Disponibles', count: phones?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén' },
-    { title: 'Por revisar', count: phones?.review, icon: ClipboardCheck, detail: 'Teléfonos en mantenimiento' },
+    { title: 'Dispositivos registrados', count: deviceTotals?.total, icon: Boxes, detail: 'Laptops, PCs, teléfonos y otros equipos' },
+    { title: 'Asignados', count: deviceTotals?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
+    { title: 'Disponibles', count: deviceTotals?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén' },
+    { title: 'Por revisar', count: deviceTotals?.review, icon: ClipboardCheck, detail: 'Dispositivos en mantenimiento' },
   ] as const;
   const admin = session.user.roles.includes('ADMIN');
   return (
@@ -29,15 +39,15 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
       <header className="control-hero">
         <div className="control-hero-copy">
           <span className="control-site"><span aria-hidden="true" /> GRAMMER QUERÉTARO</span>
-          <h1>Control de equipos</h1>
-          <p>Vista inicial de teléfonos: consulta su asignación, disponibilidad y pendientes operativos.</p>
+          <h1>Control de dispositivos</h1>
+          <p>Consulta el inventario físico, la asignación y la disponibilidad de todos los equipos.</p>
           <div className="control-hero-actions">
-            <a href="#telefonos" className="control-action"><Layers size={17} aria-hidden="true" /> Ver teléfonos <ArrowRight size={17} aria-hidden="true" /></a>
+            <a href="#telefonos" className="control-action"><Layers size={17} aria-hidden="true" /> Ver dispositivos <ArrowRight size={17} aria-hidden="true" /></a>
             <a href="#activos" className="control-text-link">Abrir ciclo de activos <ArrowUpRight size={16} aria-hidden="true" /></a>
             <a href="#reasignaciones" className="control-text-link">Ver reasignaciones <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
         </div>
-        <div className="control-metrics" aria-label="Resumen de teléfonos" aria-busy={dashboard.loading}>
+        <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
           {metrics.map((metric) => (
             <a className="control-metric" key={metric.title} href="#telefonos">
               <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
@@ -54,10 +64,11 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
       )}
       <div className="control-board">
         <section aria-labelledby="control-equipment-title">
-          <div className="control-heading"><h2 id="control-equipment-title">Teléfonos</h2><p>Acceso directo al inventario móvil y sus asignaciones.</p></div>
+          <div className="control-heading"><h2 id="control-equipment-title">Dispositivos</h2><p>Inventario físico por categoría de equipo.</p></div>
           <div className="control-equipment">
-            {modules.filter((module) => module.key === 'telefonos').map((module) => {
-              const count = dashboard.data?.types.TELEFONO;
+            {modules.filter((module) => module.group === 'Equipos').map((module) => {
+              const type = equipmentTypes[module.key];
+              const count = type ? dashboard.data?.types[type] : undefined;
               const share = count && count.total > 0 ? Math.round(100 * count.assigned / count.total) : 0;
               return (
                 <a key={module.key} href={'#' + module.key} className="control-tile">

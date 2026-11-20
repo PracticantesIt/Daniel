@@ -647,7 +647,7 @@ test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la m
   };
   const home = renderToStaticMarkup(<InventoryHome session={session} onExpired={() => {}} />);
   assert(
-    home.includes('Resumen de teléfonos') &&
+    home.includes('Resumen de dispositivos') &&
       home.includes('href="#telefonos"') &&
       home.includes('href="#activos"') &&
       home.includes('href="#reasignaciones"') &&
