@@ -1,9 +1,7 @@
-import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, Smartphone, UserRound } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ClipboardCheck, Layers, PackageCheck, Smartphone, UserRound } from 'lucide-react';
 import { modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
 import { parseDashboard } from '../shared/records';
-import { defaultDashboardFilters, parseAssetDashboard } from './assets/operationalModel';
-import type { DashboardFilters } from './assets/operationalModel';
 import type { Session } from '../shared/types';
 
 const managementCopy: Record<string, string> = {
@@ -18,14 +16,12 @@ const number = new Intl.NumberFormat('es-MX');
 
 export function InventoryHome({ session, onExpired }: { session: Session; onExpired: () => void }) {
   const dashboard = useResource('/dashboard', parseDashboard, onExpired);
-  const phoneDashboardFilters: DashboardFilters = { ...defaultDashboardFilters, type: 'TELEFONO', period: 'all' };
-  const filters = phoneDashboardFilters;
-  const control = useResource('/assets/dashboard?' + new URLSearchParams({ ...filters }), parseAssetDashboard, onExpired);
+  const phones = dashboard.data?.types.TELEFONO;
   const metrics = [
-    { title: 'Teléfonos registrados', count: control.data?.total, icon: Smartphone, detail: 'Inventario completo de teléfonos' },
-    { group: 'assigned', title: 'Asignados', count: control.data?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
-    { group: 'available', title: 'Disponibles', count: control.data?.available, icon: PackageCheck, detail: 'Operativos o en almacén, sin custodio' },
-    { group: 'review', title: 'Por revisar', count: control.data?.review, icon: ClipboardCheck, detail: 'Verificación, seguridad o estatus' },
+    { title: 'Teléfonos registrados', count: phones?.total, icon: Smartphone, detail: 'Inventario físico completo' },
+    { title: 'Asignados', count: phones?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
+    { title: 'Disponibles', count: phones?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén' },
+    { title: 'Por revisar', count: phones?.review, icon: ClipboardCheck, detail: 'Teléfonos en mantenimiento' },
   ] as const;
   const admin = session.user.roles.includes('ADMIN');
   return (
@@ -41,17 +37,16 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
             <a href="#reasignaciones" className="control-text-link">Ver reasignaciones <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
         </div>
-        <div className="control-metrics" aria-label="Resumen del inventario" aria-busy={control.loading}>
+        <div className="control-metrics" aria-label="Resumen de teléfonos" aria-busy={dashboard.loading}>
           {metrics.map((metric) => (
             <a className="control-metric" key={metric.title} href="#telefonos">
               <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
               <div><h2>{metric.title}</h2><p>{metric.detail}</p></div>
-              <strong>{metric.count === undefined || control.loading ? '—' : number.format(metric.count)}</strong>
+              <strong>{metric.count === undefined || dashboard.loading ? '—' : number.format(metric.count)}</strong>
             </a>
           ))}
         </div>
       </header>
-      {control.error && <div className="message error" role="alert">{control.error}<button className="text-button" onClick={control.reload}>Reintentar</button></div>}
       {dashboard.error && (
         <div className="message error" role="alert">
           {dashboard.error}<button className="text-button" onClick={dashboard.reload}>Reintentar</button>

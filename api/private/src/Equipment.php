@@ -147,9 +147,22 @@ trait ManagesEquipment
     public function dashboard(): array
     {
         $counts = [];
-        foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'retired'=>0]; }
-        foreach ($this->query("SELECT t.codigo,COUNT(*) AS total,SUM(a.responsable_id IS NOT NULL) AS assigned,SUM(s.codigo='BAJA') AS retired FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id LEFT JOIN asignaciones a ON a.equipo_id=e.id AND a.vigente=1 GROUP BY t.codigo")->fetchAll() as $r) {
-            $counts[$r['codigo']]=['total'=>(int)$r['total'],'assigned'=>(int)$r['assigned'],'retired'=>(int)$r['retired']];
+        foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'available'=>0,'review'=>0,'retired'=>0]; }
+        foreach ($this->query("SELECT t.codigo,COUNT(*) AS total,
+                SUM(a.responsable_id IS NOT NULL) AS assigned,
+                SUM(s.codigo IN ('OPERATIVO','ALMACEN') AND a.responsable_id IS NULL) AS available,
+                SUM(s.codigo='MANTENIMIENTO') AS review,
+                SUM(s.codigo='BAJA') AS retired
+            FROM equipos e
+            JOIN modelos m ON m.id=e.modelo_id
+            JOIN tipos_equipo t ON t.id=m.tipo_equipo_id
+            JOIN estados_equipo s ON s.id=e.estado_id
+            LEFT JOIN asignaciones a ON a.equipo_id=e.id AND a.vigente=1
+            GROUP BY t.codigo")->fetchAll() as $r) {
+            $counts[$r['codigo']]=[
+                'total'=>(int)$r['total'],'assigned'=>(int)$r['assigned'],'available'=>(int)$r['available'],
+                'review'=>(int)$r['review'],'retired'=>(int)$r['retired'],
+            ];
         }
         return ['types'=>$counts,'articles'=>(int)$this->query("SELECT COUNT(*) FROM articulos_conocimiento WHERE estado='PUBLICADO'")->fetchColumn()];
     }

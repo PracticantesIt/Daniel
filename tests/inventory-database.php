@@ -328,7 +328,11 @@ scenario('MariaDB módulos: IDs de equipos superiores a JavaScript se conservan 
     $search=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>$large]));check($search['total']===1&&$search['items'][0]['id']===$large,'búsqueda por Id sin redondeo');
     check(moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>'9007199254740992']))['total']===0,'no confunde IDs consecutivos grandes');
     $oldest=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>'1']));check($oldest['items'][0]['id']==='1','coincidencia exacta del Id primero');
-    $summary=$repo->dashboard();check($summary['types']['LAPTOP']['total']>=1&&$summary['types']['TELEFONO']['total']>=2,'resumen real');
+    $summary=$repo->dashboard();
+    check($summary['types']['LAPTOP']['total']>=1&&$summary['types']['TELEFONO']['total']>=2,'resumen real');
+    check(isset($summary['types']['TELEFONO']['available'],$summary['types']['TELEFONO']['review'])
+        && $summary['types']['TELEFONO']['available']>=0&&$summary['types']['TELEFONO']['review']>=0,
+        'resumen de dispositivos incluye disponibilidad y revisión');
 });
 scenario('MariaDB upsert simultáneo: dos procesos crean una sola unidad',function()use($pdo){
     $serial='RACE-'.strtoupper(bin2hex(random_bytes(6)));$processes=[];
