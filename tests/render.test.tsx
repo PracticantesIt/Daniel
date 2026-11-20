@@ -647,7 +647,8 @@ test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la m
   };
   const home = renderToStaticMarkup(<InventoryHome session={session} onExpired={() => {}} />);
   assert(
-    home.includes('Resumen del inventario') &&
+    home.includes('Resumen de teléfonos') &&
+      home.includes('href="#telefonos"') &&
       home.includes('href="#activos"') &&
       home.includes('href="#reasignaciones"') &&
       home.includes('href="#admins"'),
@@ -659,7 +660,7 @@ test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la m
       onExpired={() => {}}
     />,
   );
-  assert(reader.includes('href="#laptops"') && reader.includes('href="#activos"') && !reader.includes('href="#admins"'));
+  assert(reader.includes('href="#telefonos"') && reader.includes('href="#activos"') && !reader.includes('href="#admins"'));
 });
 test('Interfaz: densidad personal recuperable y almacenamiento bloqueado no impiden utilizar el sistema', () => {
   const values = new Map<string, string>();
