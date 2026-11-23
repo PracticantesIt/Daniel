@@ -7,7 +7,7 @@ final class HttpFailure extends \RuntimeException
 {
     public function __construct(public int $status, string $message, public array $headers = []) { parent::__construct($message); }
 }
-const SESSION_IDLE_SECONDS = 1800;
+const SESSION_COOKIE_DAYS = 400;
 
 function base64url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
 function publicUser(array $user): array { return ['id' => (string) $user['id'], 'nombre_usuario' => $user['nombre_usuario'], 'roles' => $user['roles'] ?? []]; }
@@ -25,7 +25,7 @@ function csrf(array $config, string $token): string { return base64url(hash_hmac
 function cookieName(array $config): string { return $config['production'] ? '__Secure-grammer_session' : 'grammer_session'; }
 function cookieHeader(array $config, string $token, bool $clear = false): string
 {
-    return cookieName($config) . '=' . $token . '; Path=' . $config['base_path'] . '; Max-Age=' . ($clear ? '0' : '28800')
+    return cookieName($config) . '=' . $token . '; Path=' . $config['base_path'] . '; Max-Age=' . ($clear ? 0 : SESSION_COOKIE_DAYS * 86400)
         . ($clear ? '; Expires=Thu, 01 Jan 1970 00:00:00 GMT' : '')
         . ($config['production'] ? '; Secure' : '') . '; HttpOnly; SameSite=Strict';
 }
@@ -182,13 +182,14 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if (!$repo instanceof AdminRepository) { throw new \RuntimeException('ADMIN_REPOSITORY'); }
             [$status, $payload] = handleAdmins($method, $path, $request['query'] ?? [], $body, $repo, new UserId((string) $user['id']), $requestId);
         } elseif (($method === 'GET' && $path === '/auth/me') || ($method === 'POST' && in_array($path, ['/auth/logout', '/auth/password'], true))) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
+            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true), $path === '/auth/me');
             if ($user === null) {
-                $headers['Set-Cookie'] = cookieHeader($config, '', true);
+                if ($path === '/auth/logout') { $headers['Set-Cookie'] = cookieHeader($config, '', true); }
                 throw new HttpFailure(401, 'Inicia sesión para continuar.');
             }
             if ($method === 'POST' && !hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
             if ($path === '/auth/me') {
+                $headers['Set-Cookie'] = cookieHeader($config, $token);
                 $payload = ['user' => publicUser($user), 'csrfToken' => csrf($config, $token)];
             } elseif ($path === '/auth/logout') {
                 $repo->endSession(hash('sha256', $token, true), $user, $requestId);
@@ -217,10 +218,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         $status = 503;
         $payload = ['message' => 'El servicio no está disponible temporalmente. Intenta nuevamente.', 'requestId' => $requestId];
     }
-    $sessionUser = $path === '/auth/login' ? ($current ?? null) : ($user ?? null);
-    if ($status >= 200 && $status < 300 && isset($sessionUser['session_max_age'])
-        && !in_array($path, ['/auth/logout','/auth/password'], true)) {
-        $headers['X-Session-Expires-In'] = (string)$sessionUser['session_max_age'];
+    if ($status >= 200 && $status < 300 && !empty($user['renewal_due']) && !isset($headers['Set-Cookie'])) {
+        $headers['X-Session-Renew'] = '1';
     }
     if ($payload instanceof DocumentDownload) {
         $headers['Content-Type'] = $payload->contentType;

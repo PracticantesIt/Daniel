@@ -59,7 +59,7 @@ class MemoryRepository implements Inventory\AuthRepository
         if ($oldHash !== null) { unset($this->sessions[bin2hex($oldHash)]); }
         $this->sessions[bin2hex($hash)] = true; $this->events[] = 'login'; return $this->user;
     }
-    public function findSession(string $hash): ?array { return isset($this->sessions[bin2hex($hash)]) && $this->user['activo'] && !$this->user['bloqueado'] ? $this->user : null; }
+    public function findSession(string $hash, bool $renew = false): ?array { return isset($this->sessions[bin2hex($hash)]) && $this->user['activo'] && !$this->user['bloqueado'] ? $this->user : null; }
     public function endSession(string $hash, array $user, string $requestId): void { unset($this->sessions[bin2hex($hash)]); $this->events[] = 'logout'; }
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool
     {

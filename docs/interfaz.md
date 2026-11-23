@@ -12,7 +12,7 @@ Las páginas mantienen su carga independiente. Al enfocar o acercar el puntero a
 
 Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. En móvil se redistribuyen los controles y los paneles de catálogos; los textos de las acciones se conservan. La opción de saltar al contenido mantiene la sección activa.
 
-El panel carga los indicadores y accesos con la sesión existente. El login comprueba que el navegador conservó su cookie antes de abrir el inventario. La interfaz utiliza el plazo que informa la API para mostrar el login al vencer la sesión, incluso al volver a una pestaña que estuvo en segundo plano. Las consultas válidas actualizan ese plazo hasta el límite de ocho horas de la sesión. La activación de Ciclo de activos se describe en [su guía](ciclo_activos.md).
+Puedes dejar un formulario abierto y retomarlo horas después. Al volver a abrir el inventario en el mismo navegador, la página recupera y renueva la sesión. Si mantienes la pestaña abierta durante varios días, las consultas al inventario también permiten renovarla. «Cerrar sesión» termina el acceso desde ese navegador. Borrar las cookies, cambiar la contraseña o desactivar la cuenta obliga a identificarse nuevamente. La activación de Ciclo de activos se describe en [su guía](ciclo_activos.md).
 
 Las columnas y la captura se adaptan a cada categoría. Laptops y PCs muestran modelo, serie y especificaciones; Teléfonos utiliza modelo, número e IMEI; Otros muestra modelo y descripción. La tabla, la consulta de detalle y el CSV comparten las mismas columnas. En Otros, Cantidad indica una unidad por fila, según el inventario individual existente; no representa un lote ni un total de existencias editable.
 

@@ -1,75 +1,66 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {
-  checkSessionExpiry, recordSessionResponse, resetSessionExpiry, sessionExpiredEvent, sessionRequest,
-} from '../client/src/shared/sessionExpiry';
+import test, { type TestContext } from 'node:test';
+import { recordSessionResponse, resetSessionState, sessionExpiredEvent, sessionGeneration } from '../client/src/shared/sessionState';
 
-const reply = (seconds?: number, status = 200) => new Response(null, {
-  status,
-  headers: seconds === undefined ? {} : { 'X-Session-Expires-In': String(seconds) },
-});
-
-test('Sesión: al agotarse el plazo del servidor vuelve al login antes de consultar los equipos', () => {
+function monitorSession(t: TestContext) {
   const originalWindow = globalThis.window;
-  const originalNow = Date.now;
   const events = new EventTarget();
   globalThis.window = events as unknown as Window & typeof globalThis;
-  let now = 1000000;
-  Date.now = () => now;
-  let expired = 0;
-  events.addEventListener(sessionExpiredEvent, () => expired++);
-  try {
-    resetSessionExpiry();
-    const loginGeneration = sessionRequest('/auth/login')!;
-    recordSessionResponse(reply(1800), '/auth/login', now, loginGeneration);
-    assert.notEqual(sessionRequest('/equipment/options'), null);
-    now += 1800000;
-    assert.equal(sessionRequest('/equipment?type=LAPTOP'), null);
-    assert.equal(expired, 1);
-    checkSessionExpiry();
-    assert.equal(expired, 1);
-    assert.notEqual(sessionRequest('/auth/login'), null);
-  } finally {
-    resetSessionExpiry();
-    Date.now = originalNow;
+  resetSessionState();
+  t.after(() => {
+    resetSessionState();
     globalThis.window = originalWindow;
-  }
+  });
+  let endings = 0;
+  events.addEventListener(sessionExpiredEvent, () => endings++);
+  return () => endings;
+}
+
+const noRenewal = async () => { assert.fail('No se esperaba una renovación.'); };
+const ok = new Response(null, { status: 200 });
+const unauthorized = new Response(null, { status: 401 });
+const renewRequested = new Response(null, { headers: { 'X-Session-Renew': '1' } });
+
+test('Sesión: una pestaña en reposo conserva la sesión y un fallo de conexión del servidor no la cierra', (t) => {
+  const endings = monitorSession(t);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  recordSessionResponse(new Response(null, { headers: { 'X-Session-Expires-In': '1800' } }), '/auth/login', sessionGeneration(), noRenewal);
+  const generation = sessionGeneration();
+  t.mock.timers.tick(7 * 24 * 3600 * 1000);
+  recordSessionResponse(new Response(null, { status: 503 }), '/equipment', generation, noRenewal);
+  recordSessionResponse(ok, '/equipment/options', generation, noRenewal);
+  assert.equal(endings(), 0);
+  assert.equal(sessionGeneration(), generation);
 });
 
-test('Sesión: solicitudes paralelas y respuestas antiguas conservan el login vigente', () => {
-  const originalWindow = globalThis.window;
-  const originalNow = Date.now;
-  const events = new EventTarget();
-  globalThis.window = events as unknown as Window & typeof globalThis;
-  let now = 2000000;
-  Date.now = () => now;
-  let expired = 0;
-  events.addEventListener(sessionExpiredEvent, () => expired++);
-  try {
-    resetSessionExpiry();
-    recordSessionResponse(reply(1800), '/auth/login', now, sessionRequest('/auth/login')!);
-    const oldGeneration = sessionRequest('/equipment/options')!;
-    recordSessionResponse(reply(1800), '/equipment/options', now + 100000, oldGeneration);
-    recordSessionResponse(reply(1800), '/equipment', now, oldGeneration);
-    now += 1800000;
-    assert.notEqual(sessionRequest('/equipment'), null, 'Una respuesta anterior no acorta el plazo nuevo.');
-    recordSessionResponse(reply(1800), '/auth/login', now, sessionRequest('/auth/login')!);
-    recordSessionResponse(reply(undefined, 401), '/equipment', now, oldGeneration);
-    assert.equal(expired, 0, 'La respuesta de una sesión previa no cierra el login nuevo.');
-    recordSessionResponse(reply(undefined, 401), '/equipment', now, sessionRequest('/equipment')!);
-    assert.equal(expired, 1, 'La revocación de la sesión actual abre el login.');
-  } finally {
-    resetSessionExpiry();
-    Date.now = originalNow;
-    globalThis.window = originalWindow;
-  }
+test('Sesión: se ignora un 401 de una sesión anterior y se atiende la revocación de la vigente', (t) => {
+  const endings = monitorSession(t);
+  recordSessionResponse(ok, '/auth/login', sessionGeneration(), noRenewal);
+  const previous = sessionGeneration();
+  recordSessionResponse(ok, '/auth/login', previous, noRenewal);
+  assert.throws(() => recordSessionResponse(unauthorized, '/equipment', previous, noRenewal), { name: 'AbortError' });
+  recordSessionResponse(unauthorized, '/auth/login', sessionGeneration(), noRenewal);
+  assert.equal(endings(), 0);
+  recordSessionResponse(unauthorized, '/equipment', sessionGeneration(), noRenewal);
+  recordSessionResponse(unauthorized, '/auth/me', sessionGeneration(), noRenewal);
+  assert.equal(endings(), 1);
 });
 
-test('Sesión: logout y credenciales rechazadas no mantienen un temporizador activo', () => {
-  resetSessionExpiry();
-  recordSessionResponse(reply(undefined, 401), '/auth/login', Date.now(), sessionRequest('/auth/login')!);
-  recordSessionResponse(reply(1800), '/auth/login', Date.now(), sessionRequest('/auth/login')!);
-  recordSessionResponse(reply(undefined, 204), '/auth/logout', Date.now(), sessionRequest('/auth/logout')!);
-  assert.notEqual(sessionRequest('/auth/me'), null);
-  resetSessionExpiry();
+test('Sesión: varias consultas comparten la renovación y permiten reintentar tras perder la red', async (t) => {
+  const endings = monitorSession(t);
+  recordSessionResponse(ok, '/auth/me', sessionGeneration(), noRenewal);
+  let calls = 0;
+  const renew = async () => {
+    if (++calls === 1) throw new Error('Sin conexión');
+  };
+  const generation = sessionGeneration();
+  recordSessionResponse(renewRequested, '/equipment', generation, renew);
+  recordSessionResponse(renewRequested, '/equipment/options', generation, renew);
+  assert.equal(calls, 1);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  recordSessionResponse(renewRequested, '/assets', generation, renew);
+  assert.equal(calls, 2);
+  assert.equal(endings(), 0);
+  recordSessionResponse(new Response(null, { status: 204 }), '/auth/logout', generation, noRenewal);
+  assert.throws(() => recordSessionResponse(ok, '/auth/me', generation, noRenewal), { name: 'AbortError' });
 });

@@ -1,5 +1,5 @@
 import { parseSession } from './types';
-import { recordSessionResponse, sessionRequest } from './sessionExpiry';
+import { recordSessionResponse, sessionGeneration, sessionRenewedEvent } from './sessionState';
 
 export const base = import.meta.env.BASE_URL;
 export class ApiError extends Error {
@@ -21,9 +21,7 @@ export async function api(
   endpoint: string,
   { method = 'GET', body, csrf, signal }: Options = {},
 ): Promise<unknown> {
-  const generation = sessionRequest(endpoint);
-  if (generation === null) throw new ApiError('Tu sesión terminó. Inicia sesión nuevamente.', 401);
-  const startedAt = Date.now();
+  const generation = sessionGeneration();
   let response: Response;
   const file = body instanceof Blob;
   try {
@@ -41,7 +39,7 @@ export async function api(
     if (signal?.aborted) throw error;
     throw new Error('No pudimos conectar con el servicio. Intenta nuevamente en unos momentos.');
   }
-  recordSessionResponse(response, endpoint, startedAt, generation);
+  recordSessionResponse(response, endpoint, generation, renewSession);
   if (response.status === 204) return null;
   let payload: unknown;
   try {
@@ -65,6 +63,14 @@ export async function currentSession() {
   return parseSession(await api('/auth/me'));
 }
 
+async function renewSession() {
+  const generation = sessionGeneration();
+  const session = await currentSession();
+  if (generation === sessionGeneration()) {
+    window.dispatchEvent(new CustomEvent(sessionRenewedEvent, { detail: session }));
+  }
+}
+
 const downloadFormats = {
   docx: {
     contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -86,9 +92,7 @@ async function download(
   { method = 'GET', body, csrf }: Options = {},
 ): Promise<void> {
   const { contentType, maximumBytes, filename, pattern } = downloadFormats[format];
-  const generation = sessionRequest(endpoint);
-  if (generation === null) throw new ApiError('Tu sesión terminó. Inicia sesión nuevamente.', 401);
-  const startedAt = Date.now();
+  const generation = sessionGeneration();
   let response: Response;
   try {
     response = await fetch(base + 'api' + endpoint, {
@@ -104,7 +108,7 @@ async function download(
   } catch {
     throw new Error('No pudimos descargar el archivo. Intenta nuevamente.');
   }
-  recordSessionResponse(response, endpoint, startedAt, generation);
+  recordSessionResponse(response, endpoint, generation, renewSession);
   if (!response.ok) {
     let payload: unknown;
     try {

@@ -19,7 +19,7 @@ interface AuthRepository
     public function findUser(string $username): ?array;
     public function loginFailure(string $username, string $requestId): void;
     public function startSession(array $user, string $hash, ?string $oldHash, string $requestId): ?array;
-    public function findSession(string $hash): ?array;
+    public function findSession(string $hash, bool $renew = false): ?array;
     public function endSession(string $hash, array $user, string $requestId): void;
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
@@ -116,24 +116,28 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
             $current = $this->query('SELECT id, nombre_usuario, password_hash, activo, (bloqueado_hasta > UTC_TIMESTAMP(6)) AS bloqueado FROM usuarios WHERE id = ? FOR UPDATE', [$user['id']])->fetch();
             if (!$current || !$current['activo'] || $current['bloqueado'] || !hash_equals($current['password_hash'], $user['password_hash'])) { return null; }
             if ($oldHash !== null) { $this->query('UPDATE sesiones_usuario SET revocada_en = UTC_TIMESTAMP(6) WHERE token_hash = ? AND revocada_en IS NULL', [$oldHash]); }
-            $this->query('INSERT INTO sesiones_usuario (token_hash, usuario_id, expira_en) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 8 HOUR))', [$hash, $current['id']]);
+            $this->query('INSERT INTO sesiones_usuario (token_hash, usuario_id, expira_en) VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY))', [$hash, $current['id'], SESSION_COOKIE_DAYS]);
             $this->query('UPDATE usuarios SET ultimo_acceso_en = UTC_TIMESTAMP(6) WHERE id = ?', [$current['id']]);
             $this->audit('AUTH_LOGIN', (string) $current['id'], (string) $current['id'], null, $requestId);
             $current['roles'] = $this->roles((string) $current['id']);
-            $current['session_max_age'] = SESSION_IDLE_SECONDS;
             return $current;
         });
     }
-    public function findSession(string $hash): ?array
+    public function findSession(string $hash, bool $renew = false): ?array
     {
-        $user = $this->query('SELECT u.id, u.nombre_usuario, LEAST(' . SESSION_IDLE_SECONDS . ',
-            GREATEST(0,TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(6),s.expira_en))) AS session_max_age
+        // Conserva las reglas anteriores solo para tokens emitidos por ocho horas y aún sin renovar.
+        $user = $this->query('SELECT u.id, u.nombre_usuario,
+            s.expira_en <= DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY) AS renewal_due
             FROM sesiones_usuario s JOIN usuarios u ON u.id = s.usuario_id '
             . 'WHERE s.token_hash = ? AND s.revocada_en IS NULL AND s.expira_en > UTC_TIMESTAMP(6) '
-            . 'AND s.ultima_actividad_en > DATE_SUB(UTC_TIMESTAMP(6), INTERVAL ' . SESSION_IDLE_SECONDS . ' SECOND) '
-            . 'AND u.activo = 1 AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta <= UTC_TIMESTAMP(6))', [$hash])->fetch();
+            . 'AND (s.expira_en > DATE_ADD(s.creada_en, INTERVAL 8 HOUR) OR s.ultima_actividad_en > DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE)) '
+            . 'AND u.activo = 1 AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta <= UTC_TIMESTAMP(6))', [SESSION_COOKIE_DAYS - 1, $hash])->fetch();
         if (!$user) { return null; }
-        $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) WHERE token_hash = ? AND revocada_en IS NULL', [$hash]);
+        if ($renew) {
+            $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6), expira_en = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY) WHERE token_hash = ? AND revocada_en IS NULL', [SESSION_COOKIE_DAYS, $hash]);
+        } else {
+            $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) WHERE token_hash = ? AND revocada_en IS NULL', [$hash]);
+        }
         $user['roles'] = $this->roles((string) $user['id']);
         return $user;
     }
@@ -157,7 +161,7 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     }
     public function cleanup(): void
     {
-        $this->query('DELETE FROM sesiones_usuario WHERE expira_en < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY)');
+        $this->query('DELETE FROM sesiones_usuario WHERE expira_en < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY) OR revocada_en < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 7 DAY)');
         $this->query('DELETE FROM auth_limites WHERE ventana < ?', [(int) floor(time() / 900) - 96]);
     }
 }

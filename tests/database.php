@@ -25,27 +25,42 @@ scenario('MariaDB: login, rol, hash binario, perfil y auditoria', function () us
     check((int) $statement->fetchColumn() === 1, 'token binario SQL');
     $profile = callApi($repo, '/auth/me', [], $response);
     check($profile['status'] === 200, 'perfil SQL');
-    check((int)$response['headers']['X-Session-Expires-In'] === Inventory\SESSION_IDLE_SECONDS, 'Ventana inicial de inactividad.');
-    check((int)$profile['headers']['X-Session-Expires-In'] === Inventory\SESSION_IDLE_SECONDS, 'Ventana actualizada por el servidor.');
-    check(!isset($profile['body']['user']['session_max_age']), 'Metadatos de sesión separados del usuario.');
+    check($profile['headers']['Set-Cookie'] === $response['headers']['Set-Cookie'], 'Abrir el inventario renueva la misma cookie.');
+    check(!isset($profile['body']['user']['renewal_due']), 'Metadatos de sesión separados del usuario.');
     check((int) $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion = 'AUTH_LOGIN'")->fetchColumn() === 1, 'auditoria SQL');
     check($repo->findUser("' OR 1=1 --") === null, 'consulta parametrizada');
 });
-scenario('MariaDB: expiracion absoluta, inactividad y logout', function () use ($repo, $pdo) {
+scenario('MariaDB: una sesión de larga duración vuelve tras meses de inactividad y sigue siendo revocable', function () use ($repo, $pdo) {
     $session = login($repo);
-    $pdo->prepare('UPDATE sesiones_usuario SET creada_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY), expira_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY) WHERE token_hash = ?')->execute([hash('sha256', token($session), true)]);
-    check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'expirada');
-    $session = login($repo);
-    $pdo->prepare('UPDATE sesiones_usuario SET expira_en = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 60 SECOND) WHERE token_hash = ?')
-        ->execute([hash('sha256', token($session), true)]);
+    $hash = hash('sha256', token($session), true);
+    $pdo->prepare('UPDATE sesiones_usuario SET creada_en = UTC_TIMESTAMP(6) - INTERVAL 700 DAY,
+        ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 390 DAY, expira_en = UTC_TIMESTAMP(6) + INTERVAL 10 DAY WHERE token_hash = ?')->execute([$hash]);
+    $list = callApi($repo, '/admins', [], $session, ['method' => 'GET']);
+    check($list['status'] === 200 && $list['headers']['X-Session-Renew'] === '1' && !isset($list['headers']['Set-Cookie']), 'La consulta funciona y solicita renovar.');
     $profile = callApi($repo, '/auth/me', [], $session);
-    check($profile['status'] === 200 && (int)$profile['headers']['X-Session-Expires-In'] > 0
-        && (int)$profile['headers']['X-Session-Expires-In'] <= 60, 'La ventana respeta la expiración absoluta.');
+    check($profile['status'] === 200 && token($profile) === token($session), 'La misma sesión se renueva.');
+    $expiry = $pdo->prepare('SELECT TIMESTAMPDIFF(DAY, UTC_TIMESTAMP(6), expira_en) FROM sesiones_usuario WHERE token_hash = ?');
+    $expiry->execute([$hash]);
+    check((int)$expiry->fetchColumn() >= Inventory\SESSION_COOKIE_DAYS - 1, 'Se extendió la fecha en MariaDB.');
+    $list = callApi($repo, '/admins', [], $session, ['method' => 'GET']);
+    check($list['status'] === 200 && !isset($list['headers']['X-Session-Renew']), 'Las siguientes consultas normales no piden otra renovación.');
+    $logout = callApi($repo, '/auth/logout', [], $session);
+    check($logout['status'] === 204 && str_contains($logout['headers']['Set-Cookie'], 'Max-Age=0;'), 'El cierre manual borra la cookie.');
+    check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'Una sesión revocada no se renueva.');
+});
+scenario('MariaDB: solo se actualizan las sesiones anteriores que aún eran válidas', function () use ($repo, $pdo) {
     $session = login($repo);
-    $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 31 MINUTE) WHERE token_hash = ?')->execute([hash('sha256', token($session), true)]);
-    check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'inactiva');
-    $session = login($repo);
-    check(callApi($repo, '/auth/logout', [], $session)['status'] === 204 && callApi($repo, '/auth/me', [], $session)['status'] === 401, 'logout SQL');
+    $hash = hash('sha256', token($session), true);
+    $pdo->prepare('UPDATE sesiones_usuario SET creada_en = UTC_TIMESTAMP(6) - INTERVAL 9 HOUR,
+        expira_en = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR WHERE token_hash = ?')->execute([$hash]);
+    check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'Respeta un vencimiento anterior.');
+    $pdo->prepare('UPDATE sesiones_usuario SET creada_en = UTC_TIMESTAMP(6) - INTERVAL 5 HOUR,
+        expira_en = UTC_TIMESTAMP(6) + INTERVAL 3 HOUR, ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 31 MINUTE WHERE token_hash = ?')->execute([$hash]);
+    check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'La actualización no reactiva una sesión ya vencida por inactividad.');
+    $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 5 MINUTE WHERE token_hash = ?')->execute([$hash]);
+    check(callApi($repo, '/auth/me', [], $session)['status'] === 200, 'Una sesión anterior vigente continúa sin volver a pedir credenciales.');
+    $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 31 MINUTE WHERE token_hash = ?')->execute([$hash]);
+    check(callApi($repo, '/auth/me', [], $session)['status'] === 200, 'Una sesión actualizada ya no está sujeta al plazo anterior.');
 });
 scenario('MariaDB: rollback si falla la auditoria durante login', function () use ($repo, $pdo) {
     $count = (int) $pdo->query('SELECT COUNT(*) FROM sesiones_usuario')->fetchColumn();

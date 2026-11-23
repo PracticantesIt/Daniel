@@ -64,7 +64,7 @@ La compilación local incluye el código PHP pero no credenciales. `npm run depl
 
 ## Verificación
 
-Las pruebas cubren interoperabilidad Argon2id con Node, cookies, CSRF, origen, revocación, cambios de contraseña, límites, errores y configuración privada. CI también ejecuta los escenarios sobre MariaDB real, incluyendo expiración, inactividad, auditoría, transacciones y consultas parametrizadas. La base de CI es efímera y debe llamarse `inventario_test`; no se utiliza la base de Hostinger para esos tests.
+Las pruebas cubren interoperabilidad Argon2id con Node, cookies, CSRF, origen, revocación, cambios de contraseña, límites, errores y configuración privada. CI verifica en MariaDB la reanudación tras meses de inactividad, la renovación de sesiones, la auditoría, las transacciones y las consultas parametrizadas. Utiliza la base efímera `inventario_test`.
 
 Después del deploy se comprueba el login real con la cuenta existente y se verifica que la carpeta privada no sea accesible por HTTP. Un resultado local correcto no demuestra por sí solo que el deploy o la conexión de Hostinger hayan terminado.
 
@@ -73,7 +73,7 @@ Después del deploy se comprueba el login real con la cuenta existente y se veri
 - Argon2id: 64 MiB, tres iteraciones y paralelismo uno. No hay contraseñas predeterminadas en el código.
 - Cookie HttpOnly, SameSite=Strict y Secure en producción, limitada a `/Daniel/inventarioIt/`.
 - Tokens aleatorios de 256 bits; MariaDB conserva únicamente su hash SHA-256.
-- Vencimiento absoluto de ocho horas y por inactividad de treinta minutos.
+- La sesión persiste al cerrar el navegador. La cookie y su registro en MariaDB tienen una vigencia renovable de 400 días. Al abrir el inventario se renuevan juntos. En una pestaña abierta, la primera consulta correcta que detecta que pasó un día desde la última renovación solicita otra. El cierre manual, el cambio de contraseña y la desactivación de la cuenta revocan el acceso.
 - CSRF ligado a la sesión; origen exacto para cambios, sin CORS abierto ni dependencia de cabeceras de proxy no confiables.
 - PDO con consultas preparadas nativas; operaciones de autenticación y auditoría dentro de transacciones.
 - Contadores persistentes por usuario e IP; no se guardan esos identificadores en claro en los contadores.

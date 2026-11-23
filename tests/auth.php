@@ -12,10 +12,11 @@ scenario('login, perfil, cookie y almacenamiento del hash del token', function (
     $repo = new MemoryRepository(); $response = login($repo);
     check($response['status'] === 200 && $response['body']['user']['roles'] === ['ADMIN'], 'login');
     check(!str_contains(json_encode($response), 'password_hash'), 'hash privado');
-    foreach (['HttpOnly', 'SameSite=Strict', 'Path=/Daniel/inventarioIt/'] as $part) { check(str_contains($response['headers']['Set-Cookie'], $part), $part); }
+    foreach (['HttpOnly', 'SameSite=Strict', 'Path=/Daniel/inventarioIt/', 'Max-Age=34560000;'] as $part) { check(str_contains($response['headers']['Set-Cookie'], $part), $part); }
     check(isset($repo->sessions[hash('sha256', token($response))]) && !isset($repo->sessions[token($response)]), 'token hasheado');
     $profile = callApi($repo, '/auth/me', [], $response);
     check($profile['status'] === 200 && $profile['body']['csrfToken'] === $response['body']['csrfToken'], 'perfil');
+    check(token($profile) === token($response) && !isset($profile['headers']['X-Session-Expires-In']), 'Misma sesión, sin temporizador de salida.');
 });
 scenario('produccion usa cookie Secure y permite origen derivado sin configurar dominio', function () {
     $repo = new MemoryRepository(); $settings = config(true); $settings['origin'] = null;

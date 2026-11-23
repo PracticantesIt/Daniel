@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { LogOut, Menu, UserRound } from 'lucide-react';
 import { api, ApiError, base, currentSession } from './shared/api';
-import { checkSessionExpiry, resetSessionExpiry, sessionExpiredEvent } from './shared/sessionExpiry';
+import { resetSessionState, sessionExpiredEvent, sessionRenewedEvent } from './shared/sessionState';
 import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
@@ -65,6 +65,7 @@ function preloadSection(key: ModuleKey) {
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState('');
   const [notice, setNotice] = useState('');
   const [moduleKey, setModuleKey] = useState(currentModule);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -77,7 +78,9 @@ export function App() {
       .then((result) => {
         if (active) setSession(result);
       })
-      .catch(() => {})
+      .catch((failure: unknown) => {
+        if (active && !(failure instanceof ApiError && failure.status === 401)) setBootError(errorMessage(failure));
+      })
       .finally(() => {
         if (active) setBooting(false);
       });
@@ -99,17 +102,13 @@ export function App() {
     setNotice('Tu sesión terminó. Inicia sesión nuevamente.');
   }, []);
   useEffect(() => {
-    function checkVisibleSession() {
-      if (document.visibilityState === 'visible') checkSessionExpiry();
-    }
+    const renewed = (event: Event) => setSession((event as CustomEvent<Session>).detail);
     window.addEventListener(sessionExpiredEvent, expired);
-    window.addEventListener('focus', checkVisibleSession);
-    document.addEventListener('visibilitychange', checkVisibleSession);
+    window.addEventListener(sessionRenewedEvent, renewed);
     return () => {
       window.removeEventListener(sessionExpiredEvent, expired);
-      window.removeEventListener('focus', checkVisibleSession);
-      document.removeEventListener('visibilitychange', checkVisibleSession);
-      resetSessionExpiry();
+      window.removeEventListener(sessionRenewedEvent, renewed);
+      resetSessionState();
     };
   }, [expired]);
   const accountUpdated = useCallback((admin: Admin) => {
@@ -134,11 +133,12 @@ export function App() {
       setLogoutBusy(false);
     }
   }
-  if (booting)
+  if (booting || bootError)
     return (
-      <div className="boot" role="status">
+      <div className="boot" role={bootError ? 'alert' : 'status'}>
         <img src={base + 'grammer-logo.png'} alt="GRAMMER" />
-        <span>Preparando tu espacio…</span>
+        <span>{bootError || 'Preparando tu espacio…'}</span>
+        {bootError && <button type="button" className="secondary-button" onClick={() => window.location.reload()}>Reintentar conexión</button>}
       </div>
     );
   if (!session)
