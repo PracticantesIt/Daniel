@@ -21,6 +21,9 @@ export function LabelPrintDialog({
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<ZebraLabel['kind']>('inventory');
+  const [personId, setPersonId] = useState<string>(
+    record.responsibles?.length === 1 ? record.responsibles[0]!.id : '',
+  );
   const [fields, setFields] = useState<LineLabel>(() => {
     const label = equipmentLabel(record);
     return {
@@ -35,6 +38,10 @@ export function LabelPrintDialog({
   const [preview, setPreview] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [previewRevision, setPreviewRevision] = useState(0);
+  const shared = (record.responsibles?.length ?? 0) > 1;
+  const personName = shared
+    ? record.responsibles?.find((person) => person.id === personId)?.name ?? 'Selecciona una persona'
+    : equipmentLabel(record).responsible;
 
   function refreshPreview() {
     setPreview('');
@@ -46,7 +53,7 @@ export function LabelPrintDialog({
   useEffect(() => {
     let active = true;
     const timer = window.setTimeout(() => {
-      const label = format === 'inventory' ? equipmentLabel(record) : fields;
+      const label = { ...(format === 'inventory' ? equipmentLabel(record) : fields), responsible: personName };
       const username = usernameInput.current?.value ?? '';
       const password = passwordInput.current?.value ?? '';
       const previewLabel = username && password ? { ...label, unlock: { username, password } } : label;
@@ -59,7 +66,7 @@ export function LabelPrintDialog({
         });
     }, 200);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [record, format, fields, settings.dpi, previewRevision]);
+  }, [record, format, fields, settings.dpi, previewRevision, personName]);
 
   async function print(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,9 +74,7 @@ export function LabelPrintDialog({
     setBusy(true);
     setError('');
     try {
-      const label = format === 'inventory'
-        ? equipmentLabel(record)
-        : fields;
+      const label = { ...(format === 'inventory' ? equipmentLabel(record) : fields), responsible: personName };
       const unlock = {
         username: usernameInput.current?.value ?? '',
         password: passwordInput.current?.value ?? '',
@@ -93,6 +98,16 @@ export function LabelPrintDialog({
       busy={busy}
     >
       <form className="record-body" onSubmit={print} autoComplete="off">
+        {shared && (
+          <label className="field">
+            <span>Persona para la etiqueta</span>
+            <select className="form-input" value={personId} onChange={(event) => setPersonId(event.target.value)}
+              disabled={busy} required>
+              <option value="">Selecciona una persona</option>
+              {record.responsibles?.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select>
+          </label>
+        )}
         <figure className="zebra-preview">
           {previewError ? (
             <p role="alert">{previewError}</p>

@@ -1,4 +1,4 @@
-import { entityId, invalid, object, text, nullableText } from '../../shared/types';
+import { entityId, integer, invalid, object, text, nullableText } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
 
 export const physicalConditions = { BUENO: 'Buen estado', DESGASTE: 'Desgaste de uso', DANADO: 'Dañado' } as const;
@@ -17,6 +17,7 @@ export interface ReturnChecks {
   condition: PhysicalCondition;
   damage: string;
   backup: string | null;
+  completeness?: 'COMPLETO' | 'INCOMPLETO' | null;
 }
 export interface ReturnReceipt { deliveredBy: string; receivedBy: string; evidence: string }
 export interface ReturnDraft {
@@ -36,6 +37,7 @@ export interface ReturnDetail {
   location: string;
   active: boolean;
   equipmentVersion: string;
+  otherResponsibles: number;
   identifierLabel: string;
   draft: ReturnDraft | null;
 }
@@ -48,6 +50,7 @@ export function parseReturnDetail(value: unknown): ReturnDetail {
     assignmentId: entityId(row.assignmentId), equipmentId: entityId(row.equipmentId), responsibleId: entityId(row.responsibleId),
     responsible: text(row.responsible), model: text(row.model), area: text(row.area), location: text(row.location),
     identifierLabel: text(row.identifierLabel), active: row.active, equipmentVersion: text(row.equipmentVersion),
+    otherResponsibles: integer(row.otherResponsibles ?? 0),
     draft: draft ? parseDraft(draft) : null,
   };
 }
@@ -57,6 +60,8 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
   const condition = text(fields.condition);
   if (!Object.hasOwn(physicalConditions, condition)) return invalid();
   const receipt = row.receipt === null ? null : object(row.receipt);
+  const completeness = fields.completeness ?? null;
+  if (completeness !== null && completeness !== 'COMPLETO' && completeness !== 'INCOMPLETO') return invalid();
   return {
     version: text(row.version), printed: row.printed,
     movementId: row.movementId === null ? null : entityId(row.movementId),
@@ -66,6 +71,7 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
       identifierLabel: text(fields.identifierLabel), identifier: text(fields.identifier), date: text(fields.date),
       accessories: text(fields.accessories), condition: condition as PhysicalCondition, damage: text(fields.damage),
       backup: nullableText(fields.backup),
+      completeness,
     },
     receipt: receipt ? { deliveredBy: text(receipt.deliveredBy), receivedBy: text(receipt.receivedBy), evidence: text(receipt.evidence) } : null,
   };

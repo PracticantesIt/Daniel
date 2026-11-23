@@ -85,6 +85,8 @@ export async function renderReturnPdf(assignment: EntityId, draft: ReturnDraft):
   field(data.identifierLabel + ' validado', data.identifier);
   field('Accesorios verificados', data.accessories);
   field('Estado físico', physicalConditions[data.condition]);
+  if (data.completeness) field('Equipo y accesorios',
+    data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes');
   field('Daños o faltantes', data.damage);
   if (data.backup) field('Respaldo de información', data.backup);
   if (draft.receipt) field('Recepción registrada', draft.receipt.evidence);

@@ -5,6 +5,9 @@ if (!getenv('TEST_DB_HOST')) { echo "Integración de módulos pendiente de Maria
 if (getenv('TEST_DB_NAME')!=='inventario_test') { throw new RuntimeException('Solo se permite inventario_test.'); }
 $port=(int)(getenv('TEST_DB_PORT')?:3306);
 $pdo=new PDO('mysql:host='.getenv('TEST_DB_HOST').';port='.$port.';dbname=inventario_test;charset=utf8mb4',getenv('TEST_DB_USER'),getenv('TEST_DB_PASS'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$sharedMigration=$pdo->query(file_get_contents(dirname(__DIR__).'/database/migrations/013_responsables_compartidos.sql'));
+while ($sharedMigration->nextRowset()) {}
+$sharedMigration->closeCursor();
 $repo=new Inventory\DatabaseRepository(['host'=>getenv('TEST_DB_HOST'),'port'=>$port,'user'=>getenv('TEST_DB_USER'),'password'=>getenv('TEST_DB_PASS'),'database'=>'inventario_test']);
 $sessions=[];$actors=[];
 foreach(['ADMIN'=>'modules-admin','TECNICO'=>'modules-tech','LECTOR'=>'modules-reader'] as $role=>$name){
@@ -145,6 +148,49 @@ scenario('MariaDB almacén: alta y actualización por serial conservan el nombre
     $input['serial']='SERIAL-ASIGNACION-SIN-UBICACION';$input['stateId']=$states['OPERATIVO'];
     $invalid=callApi($repo,'/equipment',$input,$session,['method'=>'POST','ip'=>'127.0.0.109']);
     check($invalid['status']===400, 'una asignación personal sigue necesitando área y ubicación');
+});
+scenario('MariaDB equipos compartidos: responsables iguales sin duplicar la unidad', function () use ($repo,$pdo) {
+    $pdo->prepare('INSERT INTO usuarios(nombre_usuario,password_hash) VALUES (?,?)')->execute(['compartidos-admin',NODE_HASH]);
+    $actor=(string)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO usuario_roles SELECT ?,id FROM roles WHERE codigo='ADMIN'")->execute([$actor]);
+    $session=callApi($repo,'/auth/login',['username'=>'compartidos-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.115']);
+    check($session['status']===200,'sesión aislada');
+    $request=static fn(string $method,string $path,array $body=[],array $query=[]) =>
+        callApi($repo,$path,$body,$session,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.115']);
+    $people=[
+        ['responsibleId'=>null,'responsibleName'=>'Persona compartida A'],
+        ['responsibleId'=>null,'responsibleName'=>'Persona compartida B'],
+    ];
+    $destination=destination('Persona compartida A');
+    $destination['responsibleName']=null;$destination['responsibles']=$people;
+    $body=equipmentBody('PC',['serial'=>'SERIAL-COMPARTIDO-PRUEBA','code'=>'SHARED-FIXTURE','destination'=>$destination]);
+    $before=$repo->dashboard()['types']['PC'];
+    $item=moduleData($request('POST','/equipment',$body),201)['item'];
+    check(count($item['responsibles'])===2 && $item['responsibles'][0]['name']==='Persona compartida A' &&
+        $item['responsibles'][1]['name']==='Persona compartida B','dos asignaciones del mismo equipo');
+    $after=$repo->dashboard()['types']['PC'];
+    check($after['total']===$before['total']+1 && $after['assigned']===$before['assigned']+1,'el equipo se cuenta una vez');
+    check(moduleData($request('GET','/equipment',[],['q'=>'Persona compartida B']))['total']===1,
+        'la búsqueda encuentra a cualquiera de las personas');
+    $again=moduleData($request('POST','/equipment',$body));
+    check(!$again['created'] && $again['item']['id']===$item['id'] &&
+        $again['item']['responsibles']===$item['responsibles'], 'el serial no duplica el equipo ni las asignaciones');
+    $lower=$body;$lower['serial']=strtolower($body['serial']);
+    $caseInsensitive=moduleData($request('POST','/equipment',$lower));
+    check(!$caseInsensitive['created'] && $caseInsensitive['item']['id']===$item['id'],
+        'el serial no se duplica por diferencias entre mayúsculas y minúsculas');
+    $oldClient=$body;$oldClient['destination']=destination('Persona compartida A');
+    $preserved=moduleData($request('POST','/equipment',$oldClient))['item'];
+    check(count($preserved['responsibles'])===2,'un cliente anterior no elimina al segundo responsable al guardar');
+    $invalid=$body;$invalid['destination']['responsibles']=[$people[0],$people[0]];
+    check($request('POST','/equipment',$invalid)['status']===400,'no se repite una persona');
+    $remove=$body;$remove['destination']['responsibles']=[$people[1]];
+    $onlyB=moduleData($request('POST','/equipment',$remove))['item'];
+    check(count($onlyB['responsibles'])===1 && $onlyB['responsibles'][0]['id']===$item['responsibles'][1]['id'] &&
+        $onlyB['responsibles'][0]['assignmentId']===$item['responsibles'][1]['assignmentId'],
+        'al quitar una persona la asignación de la otra se conserva');
+    $restored=moduleData($request('POST','/equipment',$body))['item'];
+    check(count($restored['responsibles'])===2 && $restored['id']===$item['id'],'se puede volver a compartir la unidad');
 });
 scenario('MariaDB teléfonos: IMEI con ceros iniciales, dual SIM y upsert',function()use(&$phone){
     $body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-01','imeis'=>[['value'=>'000000000000001','slot'=>1],['value'=>'000000000000002','slot'=>2]],'line'=>'+524421111111','destination'=>destination('Responsable teléfono A')]);

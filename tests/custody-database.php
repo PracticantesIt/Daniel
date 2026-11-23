@@ -15,6 +15,30 @@ $body=['date'=>'2026-11-05','amount'=>'6999.50','model'=>'Modelo de prueba','pri
 function custodyApi(string$method,string$path,array$body=[],array$query=[]):array{global$repo,$session;return callApi($repo,$path,$body,$session,['method'=>$method,'query'=>$query]);}
 function custodyJson(array$r,int$status=200):array{check($r['status']===$status,'HTTP esperado '.$status.', llegó '.$r['status']);return json_decode(json_encode($r['body'],JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);}
 try{
+    scenario('MariaDB resguardos compartidos: cada persona recibe su propio nombre',function()use($repo,$actor,$pdo){
+        $id=$pdo->query("SELECT id FROM equipos WHERE codigo_inventario='SHARED-FIXTURE'")->fetchColumn();
+        check($id!==false,'equipo compartido de prueba');
+        $equipment=new Inventory\EntityId((string)$id);
+        $record=$repo->equipment($equipment)->jsonSerialize();
+        $request=['date'=>'2026-11-05','amount'=>'100.00','model'=>$record['model'],'priceId'=>null,
+            'savePrice'=>false,'priceLabel'=>null,'version'=>$record['version']];
+        $fixture=custodyFixture('computo');
+        try {
+            try { $repo->generateCustody($actor,$equipment,$request,$fixture['template'],'fixture');
+                throw new RuntimeException('Se aceptó un resguardo compartido sin persona.');
+            } catch (Inventory\HttpFailure $error) { check($error->status===400,'requiere elegir persona'); }
+            foreach ($record['responsibles'] as $person) {
+                $download=$repo->generateCustody($actor,$equipment,array_replace($request,['assignmentId'=>$person['assignmentId']]),
+                    $fixture['template'],'fixture');
+                $snapshot=$repo->custodySnapshot(new Inventory\EntityId($download->documentId));
+                check($snapshot['equipment']['recipient']===$person['name'],'el documento conserva a la persona elegida');
+            }
+            try { $repo->generateCustody($actor,$equipment,array_replace($request,['assignmentId'=>'999999999']),
+                    $fixture['template'],'fixture');
+                throw new RuntimeException('Se aceptó una asignación ajena.');
+            } catch (Inventory\HttpFailure $error) { check($error->status===409,'rechaza asignación inexistente'); }
+        } finally { removeCustodyFixture($fixture); }
+    });
     scenario('MariaDB precios: alta, duplicados, filtros y edición concurrente',function()use(&$price,$phone){
         $input=['modelId'=>(string)$phone['modelo_id'],'label'=>'Reposición de prueba','amount'=>'6999.50'];
         $price=custodyJson(custodyApi('POST','/prices',$input),201);check($price['amount']==='6999.50','decimal exacto');

@@ -42,6 +42,8 @@ trait ManagesAssetReturns
             'responsibleId'=>(string)$row['responsable_id'], 'responsible'=>$row['responsable'],
             'area'=>$row['area'], 'location'=>$row['ubicacion'], 'model'=>$row['modelo'],
             'active'=>$row['vigente'] !== null, 'equipmentVersion'=>$row['actualizado_en'],
+            'otherResponsibles'=>(int)$this->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id=? AND vigente=1
+                AND responsable_id IS NOT NULL AND id<>?',[$row['equipo_id'],$assignment->value])->fetchColumn(),
             'identifierLabel'=>$label, 'identifiers'=>$identifiers ?: [(string)$row['equipo_id']],
         ];
     }
@@ -70,6 +72,7 @@ trait ManagesAssetReturns
             'responsible'=>$context['responsible'], 'model'=>$context['model'], 'area'=>$context['area'], 'location'=>$context['location'],
             'identifierLabel'=>$context['identifierLabel'], 'identifier'=>$input['identifier'], 'date'=>$input['date'],
             'accessories'=>$input['accessories'],'condition'=>$input['condition'],'damage'=>$input['damage'],'backup'=>$input['backup'],
+            'completeness'=>$input['completeness'],
         ];
         if ($draft && $draft['checklist'] === $data) { return $draft; }
         if ($input['version'] !== ($draft['version'] ?? null)) { throw new HttpFailure(409,'El checklist cambió. Vuelve a abrirlo.'); }
@@ -160,7 +163,8 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
     if ($method === 'GET' && $action === 'prepare') { return [200,$repo->returnDetail($assignment)]; }
     if ($method !== 'POST') { throw new HttpFailure(405,'Método no permitido.'); }
     if ($action === 'prepare') {
-        exactFields($body,['version','identityConfirmed','responsibleId','identifier','date','accessories','condition','damage','backup']);
+        exactFields($body,['version','identityConfirmed','responsibleId','identifier','date','accessories','condition','damage','backup',
+            ...(array_key_exists('completeness',$body)?['completeness']:[])]);
         if ($body['identityConfirmed'] !== true) { throw new HttpFailure(400,'Confirma la identidad de quien devuelve el equipo.'); }
         $input = [
             'version'=>$body['version'] === null ? null : dataVersion($body['version']),
@@ -169,6 +173,8 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
             'accessories'=>dataText($body['accessories'],750,true),
             'condition'=>assetChoice($body['condition'],['BUENO','DESGASTE','DANADO'],'Selecciona el estado físico.'),
             'damage'=>dataText($body['damage'],750,true),'backup'=>optionalText($body['backup'],500,true),
+            'completeness'=>isset($body['completeness'])
+                ? assetChoice($body['completeness'],['COMPLETO','INCOMPLETO'],'Indica si el equipo se entregó completo.') : null,
         ];
     } elseif ($action === 'complete') {
         exactFields($body,['version','printed','deliveredBy','receivedBy','evidence']);

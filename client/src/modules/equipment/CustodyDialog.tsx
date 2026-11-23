@@ -31,6 +31,9 @@ export function CustodyDialog({
   const [manual, setManual] = useState('');
   const [savePrice, setSavePrice] = useState(false);
   const [label, setLabel] = useState('');
+  const [assignmentId, setAssignmentId] = useState<string>(
+    record.responsibles?.length === 1 ? record.responsibles[0]!.assignmentId : '',
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -85,6 +88,7 @@ export function CustodyDialog({
         savePrice: priceId === 'manual' && savePrice,
         priceLabel: priceId === 'manual' && savePrice ? label.trim() : null,
         version: record.version,
+        ...(assignmentId ? { assignmentId } : {}),
       },
       format,
     );
@@ -106,9 +110,22 @@ export function CustodyDialog({
               : 'Se utiliza tu formato de resguardo de cómputo con el modelo y los datos registrados del equipo seleccionado. Los campos sin datos quedan en blanco.'}
           </p>
         </div>
+        {(record.responsibles?.length ?? 0) > 1 && (
+          <label className="field">
+            <span>Persona que recibe el resguardo</span>
+            <select className="form-input" value={assignmentId} onChange={(event) => setAssignmentId(event.target.value)} required>
+              <option value="">Selecciona una persona</option>
+              {record.responsibles?.map((person) => (
+                <option key={person.assignmentId} value={person.assignmentId}>{person.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <p className="field-hint">
           {'Responsable · ' +
-            (record.responsible || 'Sin asignar') +
+            ((record.responsibles?.length ?? 0) > 1
+              ? record.responsibles?.find((person) => person.assignmentId === assignmentId)?.name ?? 'Selecciona una persona'
+              : record.responsible || 'Sin asignar') +
             (record.type === 'LAPTOP' || record.type === 'PC'
               ? ' · Serie ' + (record.serial || 'Sin registrar')
               : '')}

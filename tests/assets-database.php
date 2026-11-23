@@ -161,6 +161,76 @@ scenario('MariaDB reporte: distingue primeras entregas de transferencias', funct
     ])),201);
 });
 
+scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas las páginas', function () use ($api,$data,$repo,$transferEquipment) {
+    $areas = $repo->equipmentOptions()['catalogs']->areas;
+    $options=$data($api('GET','/assets/trace/options'));
+    check(in_array('Custodio anterior de reporte',$options['users']['items'],true), 'La lista incluye responsables registrados.');
+    check(in_array('SERIE-REPORTE-TRANSFERENCIA',$options['serials']['items'],true), 'La lista incluye seriales.');
+    check(in_array($areas[1]->name,$options['areas']['items'],true), 'La lista incluye áreas.');
+    $filters = ['serial'=>'SERIE-REPORTE-TRANSFERENCIA','user'=>'Custodio anterior',
+        'area'=>$areas[1]->name,'order'=>'oldest'];
+    $result = $data($api('GET','/assets/trace',[],$filters));
+    check($result['total']>0, 'La combinación encuentra el área registrada en el cambio.');
+    foreach ($result['items'] as $item) {
+        check($item['assetId']===$transferEquipment['id'] && $item['serial']==='SERIE-REPORTE-TRANSFERENCIA',
+            'La serie pertenece al equipo correcto.');
+        check(str_contains($item['from'] ?? '', 'Custodio anterior') ||
+            str_contains($item['to'] ?? '', 'Custodio anterior') ||
+            str_contains($item['actor'] ?? '', 'Custodio anterior'), 'El usuario coincide.');
+        check(in_array($areas[1]->name,[$item['oldArea'],$item['newArea'],$item['currentArea']],true),
+            'El área corresponde al cambio o se identifica como área actual.');
+    }
+    check($data($api('GET','/assets/trace',[],['serial'=>'SERIE-REPORTE-TRANSFERENCIA','user'=>'Persona inexistente']))['total']===0,
+        'Los filtros se combinan.');
+    check($data($api('GET','/assets/trace',[],['user'=>'%']))['total']===0, 'La búsqueda trata los comodines como texto.');
+    check($api('GET','/assets/trace',[],['order'=>'incorrecto'])['status']===400, 'Orden validado.');
+    $multi = $data($api('GET','/assets/trace',[],[
+        'users'=>json_encode(['Persona inexistente','Custodio anterior de reporte']),
+        'serials'=>json_encode(['SERIE-INEXISTENTE','SERIE-REPORTE-TRANSFERENCIA']),
+        'areas'=>json_encode([$areas[1]->name]),
+    ]));
+    check($multi['total']>0, 'Acepta varios valores por columna y combina las columnas.');
+    foreach ($multi['items'] as $item) {
+        check($item['serial']==='SERIE-REPORTE-TRANSFERENCIA', 'La selección no incluye otros seriales.');
+    }
+    check($api('GET','/assets/trace',[],['users'=>'[1]'])['status']===400, 'Rechaza valores de filtro no textuales.');
+    check($api('GET','/assets/trace',[],['areas'=>json_encode(array_fill(0,11,'Área'))])['status']===400,
+        'Limita el número de valores por filtro.');
+});
+
+scenario('MariaDB responsables compartidos: devolución y baja de una persona conservan a las demás', function () use ($repo,$data) {
+    $session=callApi($repo,'/auth/login',['username'=>'compartidos-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.116']);
+    check($session['status']===200,'sesión aislada');
+    $request=static fn(string $method,string $path,array $body=[],array $query=[]) =>
+        callApi($repo,$path,$body,$session,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.116']);
+    $page=$data($request('GET','/equipment',[],['q'=>'SERIAL-COMPARTIDO-PRUEBA']));
+    $equipment=$page['items'][0]->jsonSerialize();
+    $people=array_column($equipment['responsibles'],null,'name');
+    $a=$people['Persona compartida A'];$b=$people['Persona compartida B'];
+    $departure=$data($request('POST','/assets/departures',['responsibleId'=>$a['id'],'folio'=>'COMPARTIDO-RH']));
+    check(count(array_filter($departure['items'],static fn($item)=>$item['assignmentId']===$a['assignmentId']))===1,
+        'la baja incluye la asignación propia');
+    $filter=$data($request('GET','/assets',[],['responsibleId'=>$b['id'],'q'=>'SHARED-FIXTURE']));
+    check($filter['total']===1,'el filtro encuentra al otro responsable');
+    $path='/assets/assignments/'.$a['assignmentId'].'/return';
+    $draft=$data($request('POST',$path,[
+        'version'=>null,'identityConfirmed'=>true,'responsibleId'=>$a['id'],'identifier'=>'SERIAL-COMPARTIDO-PRUEBA',
+        'date'=>Inventory\operationalDate((new DateTimeImmutable('now',new DateTimeZone('America/Mexico_City')))->format('Y-m-d')),
+        'condition'=>'BUENO','accessories'=>'Cargador y accesorios completos','damage'=>'Sin daños','backup'=>null,'completeness'=>'COMPLETO',
+    ]));
+    check($draft['otherResponsibles']===1 && $draft['draft']['checklist']['completeness']==='COMPLETO',
+        'se registra el estado de entrega y se informa que hay otra persona');
+    $printed=$data($request('POST',$path.'/print',['version'=>$draft['draft']['version']]));
+    $done=$data($request('POST',$path.'/complete',['version'=>$printed['draft']['version'],'printed'=>true,
+        'deliveredBy'=>'Persona compartida A','receivedBy'=>'TI de prueba','evidence'=>'Folio compartido']));
+    check(!$done['active'],'la asignación de quien entregó queda cerrada');
+    $response=$request('GET','/equipment/'.$equipment['id']);
+    check($response['status']===200,'el equipo sigue disponible para consulta');
+    $remaining=$response['body']->jsonSerialize();
+    check(count($remaining['responsibles'])===1 && $remaining['responsibles'][0]['id']===$b['id'] &&
+        $remaining['responsibles'][0]['assignmentId']===$b['assignmentId'],'la otra persona conserva la misma asignación');
+});
+
 scenario('MariaDB activos: pérdida, robo y reparación se registran con sus datos', function () use ($api,$data,$event,$transferEquipment) {
     $url = '/assets/equipo/' . $transferEquipment['id'] . '/movements';
     $incident = array_replace($event,['type'=>'INCIDENTE','outcome'=>'ROBO','detail'=>null]);
@@ -272,6 +342,7 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
         check(substr_count($transfers,'REPORTE-TRANSFERENCIA') === 1,
             'El cambio de área y el periodo en almacén no crean transferencias adicionales.');
         check(!str_contains($transfers,'REPORTE-PRIMERA-ENTREGA'), 'La primera entrega no aparece como transferencia.');
+        check(!str_contains($transfers,'SHARED-FIXTURE'), 'Compartir un equipo no se presenta como transferencia.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet9.xml'),'REPORTE-PRIMERA-ENTREGA'),
             'El historial conserva la asignación inicial.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet5.xml'),'Acta de prueba'), 'Evidencia de disposición.');

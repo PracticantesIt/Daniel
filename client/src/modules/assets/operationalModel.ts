@@ -68,6 +68,15 @@ export const traceTypes = {
   RECEPCION: 'Recepción firmada', INCIDENTE: 'Incidente', VERIFICACION: 'Verificación física',
   SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',
 } as const;
+export function parseTraceOptions(value: unknown) {
+  const row = object(value);
+  function choices(value: unknown) {
+    const group = object(value);
+    if (!Array.isArray(group.items) || typeof group.truncated !== 'boolean') return invalid();
+    return { items: group.items.map(text), truncated: group.truncated };
+  }
+  return { users: choices(row.users), serials: choices(row.serials), areas: choices(row.areas) };
+}
 export function parseTrace(value: unknown) {
   return parsePage(value, (value) => {
     const row = object(value);
@@ -79,6 +88,9 @@ export function parseTrace(value: unknown) {
       outcome: nullableText(row.outcome), from: nullableText(row.from), to: nullableText(row.to),
       oldLocation: nullableText(row.oldLocation), newLocation: nullableText(row.newLocation),
       detail: nullableText(row.detail), evidence: nullableText(row.evidence),
+      serial: nullableText(row.serial ?? null), imeis: nullableText(row.imeis ?? null),
+      oldArea: nullableText(row.oldArea ?? null), newArea: nullableText(row.newArea ?? null),
+      currentArea: nullableText(row.currentArea ?? null),
     };
   });
 }

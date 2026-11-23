@@ -90,7 +90,8 @@ function assetWorkbook(array $report): DocumentDownload
             yield [
                 $asset['id'],$asset['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',$asset['code'],$asset['name'],
                 $asset['type'] ?? $asset['category'],$asset['brand'],$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
-                $asset['custodian'],$asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],workbookAssetStatus($asset),
+                ($asset['responsibles'] ?? []) !== [] ? implode(', ',array_column($asset['responsibles'],'name')) : $asset['custodian'],
+                $asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],workbookAssetStatus($asset),
                 $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
                 $asset['kind'] === 'catalogo' ? workbookAssetSupport($report['support'][$asset['id']] ?? []) : null,
                 $asset['followup'] === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior',
@@ -134,17 +135,48 @@ function assetWorkbook(array $report): DocumentDownload
         }
     };
     $transferRows = static function () use ($report, $receipts): iterable {
-        $lastCustodianByEquipment = [];
         $previousByAssignment = [];
-        // El informe recibe asignaciones en orden descendente de fecha e Id.
-        foreach (array_reverse($report['assignments']) as $assignment) {
-            if ($assignment['responsibleId'] === null) { continue; }
-            $equipmentId = $assignment['equipmentId'];
-            $previous = $lastCustodianByEquipment[$equipmentId] ?? null;
-            if ($previous !== null && $previous['responsibleId'] !== $assignment['responsibleId']) {
-                $previousByAssignment[$assignment['id']] = $previous;
+        $groups = [];
+        foreach ($report['assignments'] as $assignment) {
+            if ($assignment['responsibleId'] !== null) { $groups[$assignment['equipmentId']][] = $assignment; }
+        }
+        foreach ($groups as $assignments) {
+            usort($assignments,static fn(array $a,array $b): int => strcmp($a['from'],$b['from']));
+            $closed = array_values(array_filter($assignments,static fn(array $row): bool => $row['until'] !== null));
+            usort($closed,static fn(array $a,array $b): int => strcmp($a['until'],$b['until']));
+            $different = [];
+            foreach ($closed as $index=>$row) {
+                $different[$index] = $index === 0 ? -1 :
+                    ($closed[$index-1]['responsibleId'] === $row['responsibleId'] ? $different[$index-1] : $index-1);
             }
-            $lastCustodianByEquipment[$equipmentId] = $assignment;
+            $open = false; $furthestEnd = null;
+            for ($start=0,$length=count($assignments); $start<$length;) {
+                $when=$assignments[$start]['from'];
+                $end=$start+1;
+                while ($end<$length && $assignments[$end]['from']===$when) { $end++; }
+                $alreadyShared=$open || ($furthestEnd!==null && strcmp($furthestEnd,$when)>0);
+                if (!$alreadyShared) {
+                    $low=0; $high=count($closed)-1; $candidate=-1;
+                    while ($low<=$high) {
+                        $middle=intdiv($low+$high,2);
+                        if (strcmp($closed[$middle]['until'],$when)<=0) { $candidate=$middle; $low=$middle+1; }
+                        else { $high=$middle-1; }
+                    }
+                    for ($index=$start;$index<$end;$index++) {
+                        $previous=$candidate;
+                        if ($previous>=0 && $closed[$previous]['responsibleId']===$assignments[$index]['responsibleId']) {
+                            $previous=$different[$previous];
+                        }
+                        if ($previous>=0) { $previousByAssignment[$assignments[$index]['id']]=$closed[$previous]; }
+                    }
+                }
+                for ($index=$start;$index<$end;$index++) {
+                    $until=$assignments[$index]['until'];
+                    if ($until===null) { $open=true; }
+                    elseif ($furthestEnd===null || strcmp($until,$furthestEnd)>0) { $furthestEnd=$until; }
+                }
+                $start=$end;
+            }
         }
         foreach ($report['assignments'] as $assignment) {
             $previous = $previousByAssignment[$assignment['id']] ?? null;

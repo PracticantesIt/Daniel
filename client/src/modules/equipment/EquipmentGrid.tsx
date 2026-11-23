@@ -19,7 +19,8 @@ export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [
     { key: 'id', label: 'Id', width: 100, value: (r) => r.id },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) =>
-      equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible) : r.responsible },
+      equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible)
+        : r.responsibles?.map((person) => person.name).join(', ') || r.responsible },
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
   ];
   const notes: Column = { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes };

@@ -41,6 +41,17 @@ export interface LinkedEquipment {
   code: string;
   model: string;
 }
+export interface EquipmentResponsible {
+  assignmentId: EntityId;
+  id: EntityId;
+  name: string;
+}
+export function parseEquipmentResponsibles(value: unknown): EquipmentResponsible[] {
+  return array(value, (entry) => {
+    const row = object(entry);
+    return { assignmentId: entityId(row.assignmentId), id: entityId(row.id), name: text(row.name) };
+  });
+}
 export interface EquipmentRecord {
   id: EntityId;
   code: string;
@@ -58,6 +69,7 @@ export interface EquipmentRecord {
   reportedAccessories: string | null;
   responsibleId: EntityId | null;
   responsible: string | null;
+  responsibles?: EquipmentResponsible[];
   warehouseReturnerId: EntityId | null;
   warehouseReturner: string | null;
   areaId: EntityId | null;
@@ -118,6 +130,7 @@ export function parseEquipment(value: unknown): EquipmentRecord {
     reportedAccessories: nullableText(r.reportedAccessories ?? null),
     responsibleId: nullableId(r.responsibleId),
     responsible: nullableText(r.responsible),
+    responsibles: parseEquipmentResponsibles(r.responsibles ?? []),
     warehouseReturnerId: nullableId(r.warehouseReturnerId ?? null),
     warehouseReturner: nullableText(r.warehouseReturner ?? null),
     areaId: nullableId(r.areaId),

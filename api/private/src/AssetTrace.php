@@ -13,6 +13,7 @@ const TRACE_TYPES = [
 interface AssetTraceRepository
 {
     public function assetTracePage(array $query): array;
+    public function assetTraceOptions(): array;
 }
 
 trait ReadsAssetTrace
@@ -23,6 +24,8 @@ trait ReadsAssetTrace
         $next = "JSON_VALUE(a.despues,'$.responsibleId')";
         $oldLocation = "JSON_VALUE(a.antes,'$.locationId')";
         $newLocation = "JSON_VALUE(a.despues,'$.locationId')";
+        $oldArea = "JSON_VALUE(a.antes,'$.areaId')";
+        $newArea = "JSON_VALUE(a.despues,'$.areaId')";
         return "SELECT 'auditoria' AS fuente,a.id,'equipo' AS origen,a.equipo_id AS activo_id,v.modelo AS nombre,
                     CASE
                         WHEN a.accion='EQUIPO_CREADO' THEN 'ALTA'
@@ -35,11 +38,15 @@ trait ReadsAssetTrace
                     END AS tipo,
                     DATE(a.ocurrido_en) AS fecha,a.ocurrido_en AS registrado,actor.nombre_usuario AS actor,
                     NULL AS resultado,r0.nombre AS anterior,r1.nombre AS actual,l0.nombre AS ubicacion_anterior,
-                    l1.nombre AS ubicacion_actual,a.motivo AS detalle,NULL AS evidencia
+                    l1.nombre AS ubicacion_actual,a.motivo AS detalle,NULL AS evidencia,
+                    v.numero_serie AS serie,
+                    (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
+                    ar0.nombre AS area_anterior,ar1.nombre AS area_nueva,v.area AS area_actual
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
                 LEFT JOIN responsables r0 ON r0.id=$previous LEFT JOIN responsables r1 ON r1.id=$next
                 LEFT JOIN ubicaciones l0 ON l0.id=$oldLocation LEFT JOIN ubicaciones l1 ON l1.id=$newLocation
+                LEFT JOIN areas ar0 ON ar0.id=$oldArea LEFT JOIN areas ar1 ON ar1.id=$newArea
                 WHERE a.accion IN ('EQUIPO_CREADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA')
                     AND NOT (a.accion='ASIGNACION_CERRADA' AND EXISTS (
                         SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=a.entidad_id AND m.tipo='DEVOLUCION' AND m.resultado='RECIBIDO'
@@ -48,9 +55,14 @@ trait ReadsAssetTrace
                 SELECT 'movimiento',m.id,IF(c.equipo_id IS NULL,'catalogo','equipo'),COALESCE(c.equipo_id,c.id),
                     COALESCE(v.modelo,c.nombre),IF(m.tipo='CAMBIO' AND m.resultado='UBICACION','UBICACION',m.tipo),
                     m.fecha,m.creado_en,actor.nombre_usuario,m.resultado,m.custodio,NULL,NULL,NULL,
-                    CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia
+                    CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia,
+                    v.numero_serie,
+                    (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id),
+                    ma.nombre,NULL,COALESCE(v.area,c.departamento)
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
-                LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id JOIN usuarios actor ON actor.id=m.actor_id";
+                LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id
+                LEFT JOIN asignaciones asignacion ON asignacion.id=m.asignacion_id
+                LEFT JOIN areas ma ON ma.id=asignacion.area_id JOIN usuarios actor ON actor.id=m.actor_id";
     }
 
     private function assetTraceRecord(array $row): array
@@ -61,15 +73,21 @@ trait ReadsAssetTrace
             'recordedAt'=>$row['registrado'],'actor'=>$row['actor'],'outcome'=>$row['resultado'],
             'from'=>$row['anterior'],'to'=>$row['actual'],'oldLocation'=>$row['ubicacion_anterior'],'newLocation'=>$row['ubicacion_actual'],
             'detail'=>$row['detalle'] === '' ? null : $row['detalle'],'evidence'=>$row['evidencia'],
+            'serial'=>$row['serie'],'imeis'=>$row['imeis'],'oldArea'=>$row['area_anterior'],
+            'newArea'=>$row['area_nueva'],'currentArea'=>$row['area_actual'],
         ];
     }
 
     public function assetTracePage(array $query): array
     {
         $this->requireAssetSchema();
-        queryFields($query,['q','type','page']);
+        queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page']);
         $search = queryText($query,'q',100);
         $type = assetChoice(queryText($query,'type',24,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
+        $user = queryText($query,'user',100);
+        $serial = queryText($query,'serial',100);
+        $area = queryText($query,'area',100);
+        $order = assetChoice(queryText($query,'order',8,'newest'),['newest','oldest'],'Orden de trazabilidad inválido.');
         $sql = 'SELECT * FROM (' . $this->assetTraceSelect() . ') trazabilidad WHERE 1=1';
         $args = [];
         if ($type !== 'all') { $sql .= ' AND tipo=?'; $args[]=$type; }
@@ -77,8 +95,63 @@ trait ReadsAssetTrace
             $sql .= " AND (CAST(activo_id AS CHAR)=? OR nombre LIKE ? ESCAPE '=' OR anterior LIKE ? ESCAPE '=' OR actual LIKE ? ESCAPE '=')";
             array_push($args,$search,...array_fill(0,3,searchLike($search)));
         }
-        return $this->registryPage($sql,$args,' ORDER BY fecha DESC,registrado DESC,fuente,id DESC',queryPage($query),
+        if ($user !== '') {
+            $sql .= " AND (CONVERT(actor USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
+                OR anterior LIKE ? ESCAPE '=' OR actual LIKE ? ESCAPE '=')";
+            array_push($args,...array_fill(0,3,searchLike($user)));
+        }
+        if ($serial !== '') {
+            $sql .= " AND (CONVERT(serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
+                OR CONVERT(imeis USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
+            array_push($args,searchLike($serial),searchLike($serial));
+        }
+        if ($area !== '') {
+            $sql .= " AND (area_anterior LIKE ? ESCAPE '=' OR area_nueva LIKE ? ESCAPE '=' OR area_actual LIKE ? ESCAPE '=')";
+            array_push($args,...array_fill(0,3,searchLike($area)));
+        }
+        foreach (['users'=>['actor','anterior','actual'], 'serials'=>['serie','imeis'],
+            'areas'=>['area_anterior','area_nueva','area_actual']] as $field=>$columns) {
+            $raw = queryText($query,$field,6000,'[]');
+            try { $choices = json_decode($raw,true,8,JSON_THROW_ON_ERROR); }
+            catch (\JsonException) { throw new HttpFailure(400,'Selección de filtros inválida.'); }
+            if (!is_array($choices) || !array_is_list($choices) || count($choices)>10) {
+                throw new HttpFailure(400,'Selecciona hasta 10 valores por filtro.');
+            }
+            $conditions=[];
+            foreach ($choices as $choice) {
+                $choice=dataText($choice,180);
+                foreach ($columns as $column) {
+                    if ($column === 'imeis') {
+                        $conditions[]="FIND_IN_SET(?,REPLACE(imeis,' ',''))>0";
+                    } else {
+                        $conditions[]="CONVERT($column USING utf8mb4) COLLATE utf8mb4_unicode_ci = ?";
+                    }
+                    $args[]=$choice;
+                }
+            }
+            if ($conditions !== []) { $sql .= ' AND ('.implode(' OR ',$conditions).')'; }
+        }
+        $sort = $order === 'oldest' ? ' ASC' : ' DESC';
+        return $this->registryPage($sql,$args,' ORDER BY fecha'.$sort.',registrado'.$sort.',fuente,id'.$sort,queryPage($query),
             fn(array $row): array => $this->assetTraceRecord($row));
+    }
+
+    public function assetTraceOptions(): array
+    {
+        $this->requireAssetSchema();
+        $queries = [
+            'users'=>"SELECT nombre AS valor FROM responsables UNION SELECT nombre_usuario FROM usuarios
+                UNION SELECT custodio FROM activos_movimientos WHERE custodio IS NOT NULL",
+            'serials'=>"SELECT CONVERT(numero_serie USING utf8mb4) AS valor FROM equipos WHERE numero_serie IS NOT NULL
+                UNION SELECT CONVERT(imei USING utf8mb4) FROM equipo_imeis",
+            'areas'=>"SELECT nombre AS valor FROM areas UNION SELECT departamento FROM activos_control WHERE departamento IS NOT NULL",
+        ];
+        $result=[];
+        foreach ($queries as $key=>$query) {
+            $rows=$this->query("SELECT valor FROM ($query) opciones WHERE valor IS NOT NULL AND valor<>'' ORDER BY valor LIMIT 5001")->fetchAll(\PDO::FETCH_COLUMN);
+            $result[$key]=['items'=>array_slice($rows,0,5000),'truncated'=>count($rows)>5000];
+        }
+        return $result;
     }
 
     private function assetTraceForReport(int $limit): array

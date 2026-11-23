@@ -223,6 +223,7 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
   const [evidence, setEvidence] = useState('');
   const [vendor, setVendor] = useState('');
   const [approvedBy, setApprovedBy] = useState('');
+  const [assignmentId, setAssignmentId] = useState<string>(asset.assignmentId ?? '');
   const [controls, setControls] = useState<Controls>(() => ({
     bitlocker: 'PENDIENTE', defender: 'PENDIENTE', intune: 'PENDIENTE',
     mfa: 'PENDIENTE', screenLock: 'PENDIENTE', antivirus: 'PENDIENTE',
@@ -252,7 +253,7 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
           vendor: type === 'REPARACION' ? blank(vendor) : null,
           approvedBy: type === 'REPARACION' ? blank(approvedBy) : null,
           controls: type === 'SEGURIDAD' ? controls : null,
-          assignmentId: assignmentMovement ? asset.assignmentId : null,
+          assignmentId: assignmentMovement ? assignmentId || null : null,
           version: assignmentMovement && asset.kind === 'catalogo' ? asset.version : null,
         },
       });
@@ -280,6 +281,18 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
               ))}
             </select>
           </div>
+          {assignmentMovement && asset.kind === 'equipo' && (asset.responsibles?.length ?? 0) > 1 && (
+            <div className="field">
+              <label htmlFor="movement-responsible">Persona de la asignación</label>
+              <select id="movement-responsible" className="form-input" value={assignmentId}
+                onChange={(event) => setAssignmentId(event.target.value)} required>
+                <option value="">Selecciona una persona</option>
+                {asset.responsibles?.map((person) => (
+                  <option key={person.assignmentId} value={person.assignmentId}>{person.name}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="movement-date">Fecha del movimiento</label>
             <input id="movement-date" className="form-input" type="date" min="1900-01-01" max="2099-12-31" required

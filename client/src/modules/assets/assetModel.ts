@@ -1,4 +1,5 @@
-import { equipmentStatusCode, parsePage } from '../../shared/records';
+import { equipmentStatusCode, parseEquipmentResponsibles, parsePage } from '../../shared/records';
+import type { EquipmentResponsible } from '../../shared/records';
 import { entityId, integer, invalid, nullableText, object, text } from '../../shared/types';
 import { parseDisposal } from './operationalModel';
 import type { SecureDisposalDetails } from './operationalModel';
@@ -105,6 +106,7 @@ export interface AssetRecord extends AssetRef {
   status: string;
   assignmentId: EntityId | null;
   custodian: string | null;
+  responsibles?: EquipmentResponsible[];
   department: string | null;
   location: string | null;
   owner: string | null;
@@ -200,6 +202,7 @@ export function parseAsset(value: unknown): AssetRecord {
     category: keyOf(row.category, assetCategories), type: row.type === null ? null : deviceType(row.type),
     brand: nullableText(row.brand), serial: nullableText(row.serial), imeis: nullableText(row.imeis), status: text(row.status),
     assignmentId: nullableId(row.assignmentId), custodian: nullableText(row.custodian),
+    responsibles: parseEquipmentResponsibles(row.responsibles ?? []),
     department: nullableText(row.department), location: nullableText(row.location), owner: nullableText(row.owner),
     purchaseDate: nullableText(row.purchaseDate), arrivalDate: nullableText(row.arrivalDate),
     registeredAt: text(row.registeredAt), followup: row.followup,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowUpRight, FileText, Upload } from 'lucide-react';
 import { api, ApiError, base } from '../../shared/api';
@@ -9,7 +9,7 @@ import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
 import { assetHref, calendarDate, outcomeLabel, movementTypes } from './assetModel';
 import type { AssetRef, MovementType } from './assetModel';
-import { parseSignedCustodies, parseTrace, traceTypes } from './operationalModel';
+import { parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
 import type { SignedCustody } from './operationalModel';
 
 function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (q: string) => void; children?: ReactNode }) {
@@ -24,21 +24,94 @@ function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (
   </form>;
 }
 
+function TraceChoices({ label, values, selected, truncated, onChange }: {
+  label: string; values: string[]; selected: string[]; truncated: boolean; onChange: (selected: string[]) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const visible = values.filter((value) => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  return <details className="field">
+    <summary>Seleccionar {label} · {selected.length ? selected.length + ' seleccionados' : 'Todos'}</summary>
+    <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
+      placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
+    <div style={{ maxHeight: '12rem', overflowY: 'auto', display: 'grid', gap: '.4rem', padding: '.5rem' }}>
+      {visible.map((value) => <label key={value} style={{ display: 'flex', gap: '.5rem', alignItems: 'start' }}>
+        <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
+          onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
+        <span>{value}</span>
+      </label>)}
+      {!visible.length && <span>Sin opciones coincidentes.</span>}
+    </div>
+    {selected.length > 0 && <button className="text-button" type="button" onClick={() => onChange([])}>Limpiar selección</button>}
+    <small>Hasta 10 valores por filtro.{truncated ? ' La lista está limitada; usa el campo de búsqueda principal para otros valores.' : ''}</small>
+  </details>;
+}
+
 export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; onOpen: (ref: AssetRef) => void }) {
-  const [query, setQuery] = useState('');
+  const emptyFilters = { q: '', user: '', serial: '', area: '' };
+  const [draft, setDraft] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
   const [type, setType] = useState('all');
+  const [order, setOrder] = useState('newest');
   const [page, setPage] = useState(1);
-  const result = useResource('/assets/trace?' + new URLSearchParams({ q: query, type, page: String(page) }), parseTrace, onExpired);
+  const [selected, setSelected] = useState<{ users: string[]; serials: string[]; areas: string[] }>({ users: [], serials: [], areas: [] });
+  const options = useResource('/assets/trace/options', parseTraceOptions, onExpired);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setFilters(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as typeof draft);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [draft]);
+  const result = useResource('/assets/trace?' + new URLSearchParams({ ...filters, type, order, page: String(page),
+    users: JSON.stringify(selected.users), serials: JSON.stringify(selected.serials), areas: JSON.stringify(selected.areas) }), parseTrace, onExpired);
   const items = result.data?.items ?? [];
   return (
     <section className="data-panel" aria-label="Trazabilidad" aria-busy={result.loading}>
-      <AuditSearch query={query} onSearch={(q) => { setQuery(q); setPage(1); }}>
-        <select className="form-input" aria-label="Tipo de cambio" value={type}
-          onChange={(event) => { setType(event.target.value); setPage(1); }}>
-          <option value="all">Todos los movimientos</option>
-          {Object.entries(traceTypes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-        </select>
-      </AuditSearch>
+      <form className="registry-form" onSubmit={(event) => {
+        event.preventDefault();
+        setFilters(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as typeof draft);
+        setPage(1);
+      }}>
+        <div className="form-grid">
+          {([
+            ['q', 'Búsqueda general', 'Id o modelo'],
+            ['user', 'Usuario o responsable', 'Persona anterior, actual o quien registró'],
+            ['serial', 'Serial o IMEI', 'Escribe el identificador'],
+            ['area', 'Área', 'Área registrada o actual'],
+          ] as const).map(([key, label, placeholder]) => (
+            <label className="field" key={key}>
+              <span>{label}</span>
+              <input className="form-input" type="search" value={draft[key]} maxLength={100}
+                placeholder={placeholder} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
+            </label>
+          ))}
+          <label className="field"><span>Tipo de cambio</span>
+            <select className="form-input" value={type} onChange={(event) => { setType(event.target.value); setPage(1); }}>
+              <option value="all">Todos los movimientos</option>
+              {Object.entries(traceTypes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Orden por fecha</span>
+            <select className="form-input" value={order} onChange={(event) => { setOrder(event.target.value); setPage(1); }}>
+              <option value="newest">Más recientes primero</option>
+              <option value="oldest">Más antiguos primero</option>
+            </select>
+          </label>
+        </div>
+        {options.data && <div className="form-grid">
+          {([['users', 'usuarios'], ['serials', 'seriales o IMEI'], ['areas', 'áreas']] as const).map(([key, label]) =>
+            <TraceChoices key={key} label={label} values={options.data?.[key].items ?? []} selected={selected[key]}
+              truncated={options.data?.[key].truncated ?? false} onChange={(values) => { setSelected({ ...selected, [key]: values }); setPage(1); }} />)}
+        </div>}
+        {options.error && <p className="field-hint">No se pudieron cargar las listas de selección. Puedes seguir filtrando por texto.</p>}
+        <div className="list-toolbar">
+          <button className="secondary-button" type="submit">Aplicar filtros</button>
+          <button className="secondary-button" type="button" onClick={() => {
+            setDraft(emptyFilters); setFilters(emptyFilters); setSelected({ users: [], serials: [], areas: [] }); setType('all'); setOrder('newest'); setPage(1);
+          }}>Limpiar filtros</button>
+        </div>
+        <p className="field-hint">Combina búsquedas y selecciona varios valores por columna. Se consultan todas las páginas del historial. El serial y el área actual corresponden a los datos vigentes del activo.</p>
+      </form>
       {result.error ? <div className="message error" role="alert">{result.error}</div> :
         result.loading || !items.length ? <EmptyState loading={result.loading} hint="Prueba otro tipo de movimiento o busca por ID." /> :
         <ul className="registry-events">
@@ -55,6 +128,9 @@ export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; o
                 <p>Custodia · {item.from ?? 'Sin responsable'} → {item.to ?? 'Sin responsable'}</p>
               )}
               {item.source === 'movimiento' && item.from && <p>Custodio · {item.from}</p>}
+              {(item.serial || item.imeis) && <p>{item.serial ? 'Serial · ' + item.serial : 'IMEI · ' + item.imeis}</p>}
+              {(item.oldArea || item.newArea) && <p>Área registrada · {item.oldArea ?? '—'} → {item.newArea ?? '—'}</p>}
+              {item.currentArea && <p>Área actual · {item.currentArea}</p>}
               {(item.oldLocation || item.newLocation) && <p>Ubicación · {item.oldLocation ?? '—'} → {item.newLocation ?? '—'}</p>}
               {item.detail && <p>{item.detail}</p>}
               {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}

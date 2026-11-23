@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
@@ -23,6 +23,12 @@ interface Props {
   onOptionAdded?: (kind: 'areas' | 'locations', option: CatalogOption) => void;
   onRetire?: () => void;
   onCustody?: () => void;
+}
+interface ResponsibleDraft {
+  key: string;
+  value: string;
+  originalId: EntityId | null;
+  originalName: string | null;
 }
 export function EquipmentEditor({
   record,
@@ -55,10 +61,20 @@ export function EquipmentEditor({
   const [locationText, setLocationText] = useState(record?.location ?? '');
   const [addedAreas, setAddedAreas] = useState<CatalogOption[]>([]);
   const [addedLocations, setAddedLocations] = useState<CatalogOption[]>([]);
-  const [responsibleName, setResponsibleName] = useState(record?.responsible ?? '');
+  const nextResponsible = useRef(0);
+  const [responsibleDrafts, setResponsibleDrafts] = useState<ResponsibleDraft[]>(() => {
+    const existing = record?.responsibles ?? [];
+    if (existing.length) return existing.map((person) => ({
+      key: person.assignmentId, value: person.name, originalId: person.id, originalName: person.name,
+    }));
+    return [{ key: 'initial', value: record?.responsible ?? '',
+      originalId: record?.responsibleId ?? null, originalName: record?.responsible ?? null }];
+  });
+  const responsibleName = responsibleDrafts[0]?.value ?? '';
   const [warehouseReturner, setWarehouseReturner] = useState(() =>
     record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
-      ? record.warehouseReturner ?? record.responsible ?? '' : record?.responsible ?? '',
+      ? record.warehouseReturner ?? record.responsible ?? ''
+      : (record?.responsibles?.length ?? 0) > 1 ? '' : record?.responsible ?? '',
   );
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
@@ -79,8 +95,7 @@ export function EquipmentEditor({
     : stateId;
   const retired = stateCode === 'BAJA';
   const warehouse = equipmentStatusCode(type, stateCode ?? '') === 'ALMACEN';
-  const personName = warehouse ? warehouseReturner : responsibleName;
-  const assign = !retired && [areaText, locationText, warehouse ? '' : responsibleName]
+  const assign = !retired && [areaText, locationText, ...(warehouse ? [] : responsibleDrafts.map((person) => person.value))]
     .some((value) => value.trim() !== '');
   const models = options.catalogs.models.filter(
     (model) => model.type === type && (model.active || model.id === record?.modelId),
@@ -195,6 +210,11 @@ export function EquipmentEditor({
         { value: imei1.trim(), slot: 1 },
         { value: imei2.trim(), slot: 2 },
       ].filter((i) => i.value !== '');
+      const responsibles = responsibleDrafts
+        .filter((person) => person.value.trim() !== '')
+        .map((person) => responsibleDestination(person.value, options.responsibles, {
+          id: person.originalId, name: person.originalName,
+        }));
       const body = {
         type,
         code: null,
@@ -212,12 +232,12 @@ export function EquipmentEditor({
             ? {
                 areaId: area?.id ?? null,
                 locationId: location?.id ?? null,
-                ...responsibleDestination(personName, options.responsibles, {
-                  id: warehouse && record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
-                    ? record.warehouseReturnerId ?? record.responsibleId : record?.responsibleId ?? null,
-                  name: warehouse && record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
-                    ? record.warehouseReturner ?? record.responsible : record?.responsible ?? null,
-                }),
+                ...(warehouse
+                  ? responsibleDestination(warehouseReturner, options.responsibles, {
+                      id: record?.warehouseReturnerId ?? record?.responsibleId ?? null,
+                      name: record?.warehouseReturner ?? record?.responsible ?? null,
+                    })
+                  : { responsibleId: null, responsibleName: null, responsibles }),
               }
             : null,
         version: record?.version ?? null,
@@ -260,15 +280,35 @@ export function EquipmentEditor({
             <div className="form-grid">
               {!retired && (
                 <>
-                  <CatalogChoiceField
-                    id="equipment-responsible"
-                    label={warehouse ? 'Última persona que entregó' : 'Responsable'}
-                    value={personName}
-                    onChange={warehouse ? setWarehouseReturner : setResponsibleName}
-                    choices={options.responsibles.map(responsibleChoice)}
-                    nameLimit={180}
-                    placeholder={warehouse ? 'Nombre de quien entregó' : 'Busca o escribe un nombre'}
-                  />
+                  {warehouse ? (
+                    <CatalogChoiceField id="equipment-responsible" label="Última persona que entregó"
+                      value={warehouseReturner} onChange={setWarehouseReturner}
+                      choices={options.responsibles.map(responsibleChoice)} nameLimit={180}
+                      placeholder="Nombre de quien entregó" />
+                  ) : responsibleDrafts.map((person, index) => (
+                    <div key={person.key}>
+                      <CatalogChoiceField id={index === 0 ? 'equipment-responsible' : 'equipment-responsible-' + person.key}
+                        label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
+                        value={person.value}
+                        onChange={(value) => setResponsibleDrafts((items) =>
+                          items.map((item) => item.key === person.key ? { ...item, value } : item))}
+                        choices={options.responsibles.map(responsibleChoice)} nameLimit={180}
+                        placeholder="Busca o escribe un nombre"
+                        onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
+                          nextResponsible.current += 1;
+                          setResponsibleDrafts((items) => [...items, {
+                            key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null,
+                          }]);
+                        } : undefined}
+                        createLabel="Agregar responsable" />
+                      {responsibleDrafts.length > 1 && (
+                        <button type="button" className="text-button" onClick={() =>
+                          setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>
+                          Quitar responsable {index + 1}
+                        </button>
+                      )}
+                    </div>
+                  ))}
                   <CatalogChoiceField
                     id="equipment-area"
                     label="Área"
@@ -300,7 +340,8 @@ export function EquipmentEditor({
                   onChange={(event) => {
                     const selected = statusOptions.find((option) => option.id === event.target.value);
                     if (selected) {
-                      if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' && !warehouseReturner && responsibleName)
+                      if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' &&
+                        !warehouseReturner && responsibleDrafts.filter((person) => person.value.trim()).length === 1 && responsibleName)
                         setWarehouseReturner(responsibleName);
                       setStateId(selected.id);
                     }
@@ -449,6 +490,9 @@ export function EquipmentEditor({
           </fieldset>
           {warehouse && (
             <p className="inline-note">Registra quién entregó el equipo a almacén, sin asignarlo como custodio actual. El nombre es opcional.</p>
+          )}
+          {!warehouse && responsibleDrafts.length > 1 && (
+            <p className="inline-note">Todas las personas registradas comparten la misma responsabilidad por este equipo.</p>
           )}
           {retired && (
             <p className="inline-note">

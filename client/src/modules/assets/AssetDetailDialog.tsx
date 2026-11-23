@@ -121,9 +121,16 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                 {writer && (
                   <div className="registry-actions">
                     <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
-                    {asset.kind === 'equipo' && asset.assignmentId && asset.custodian && !assetRetired(asset) && (
-                      <button className="secondary-button" onClick={() => setReturnId(asset.assignmentId)}>Devolver equipo</button>
-                    )}
+                    {asset.kind === 'equipo' && !assetRetired(asset) &&
+                      (asset.responsibles?.length
+                        ? asset.responsibles.map((person) => (
+                            <button key={person.assignmentId} className="secondary-button" onClick={() => setReturnId(person.assignmentId)}>
+                              {asset.responsibles!.length > 1 ? 'Devolución · ' + person.name : 'Devolver equipo'}
+                            </button>
+                          ))
+                        : asset.assignmentId && asset.custodian && (
+                            <button className="secondary-button" onClick={() => setReturnId(asset.assignmentId)}>Devolver equipo</button>
+                          ))}
                     {asset.kind === 'equipo' && (!assetRetired(asset) || pending.includes('disposal')) && (
                       <button className="secondary-button" onClick={() => setEditor('disposal')}>Baja segura</button>
                     )}
@@ -221,7 +228,8 @@ function AssetFacts({ asset }: { asset: AssetRecord }) {
   const facts = [
     ['ID', asset.id], ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
     ['Marca', asset.brand], asset.type === 'TELEFONO' ? ['IMEI', asset.imeis] : ['Serie', asset.serial],
-    ['Custodio', asset.custodian], ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
+    ['Responsables', asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian],
+    ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
     ['Fecha de compra', calendarDate(asset.purchaseDate)], ['Estado', assetStatus(asset)],
     ['Seguimiento', asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior'],
     ['Registro en el sistema (UTC)', asset.registeredAt.slice(0, 10)],

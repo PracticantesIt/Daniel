@@ -258,7 +258,8 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
                       <span><strong>{asset.name}</strong><small>{assetIdentifier(asset, asset.code)}</small></span><ArrowUpRight size={16} />
                     </button></td>
-                    <td>{assetCategories[asset.category]}</td><td>{asset.custodian ?? '—'}</td>
+                    <td>{assetCategories[asset.category]}</td>
+                    <td>{asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian || '—'}</td>
                     <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
                     <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
                     <td>{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>

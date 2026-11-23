@@ -40,7 +40,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
         responsibleId: String(form.get('responsibleId')).trim(), identifier: String(form.get('identifier')),
         date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
-        damage: form.get('damage'), backup: form.get('backup') || null,
+        damage: form.get('damage'), backup: form.get('backup') || null, completeness: form.get('completeness'),
       });
       setEditing(false);
       onSaved();
@@ -85,6 +85,10 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         {(error || result.error) && <p className="message error" role="alert">{error || result.error}</p>}
         {result.loading && <EmptyState loading />}
         {data && !closed && !data.active && <p className="inline-note">La asignación se cerró. Consulta el historial del equipo.</p>}
+        {data && data.otherResponsibles > 0 && (
+          <p className="inline-note">Esta devolución cierra solo la asignación de {data.responsible}.
+            El equipo continúa asignado a las demás personas responsables.</p>
+        )}
         {data?.active && !closed && (
           !draft || !current || editing
             ? <ReturnChecklist key={draft?.version ?? 'new'} data={data} busy={busy} onSubmit={prepare}
@@ -158,6 +162,13 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
           <select className="form-input" name="condition" aria-label="Estado físico" defaultValue={saved?.condition ?? ''} required>
             <option value="">Selecciona el resultado</option>
             {Object.entries(physicalConditions).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Entrega completa</span>
+          <select className="form-input" name="completeness" defaultValue={saved?.completeness ?? ''} required>
+            <option value="">Selecciona el resultado</option>
+            <option value="COMPLETO">Equipo y accesorios completos</option>
+            <option value="INCOMPLETO">Con faltantes</option>
           </select>
         </label>
         <label className="field"><span>Accesorios verificados</span>

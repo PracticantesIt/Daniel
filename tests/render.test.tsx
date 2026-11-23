@@ -37,6 +37,7 @@ import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
+import { AssetTraceView } from '../client/src/modules/assets/AssetAuditViews';
 import { responsibleChoice, responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
 import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -202,6 +203,14 @@ test('Inventarios: almacén muestra quién entregó sin convertirlo en responsab
   assert(html.includes('Última persona que entregó a almacén: Persona que entregó'));
 });
 
+test('Trazabilidad: ofrece filtros combinables de persona, identificador y área', () => {
+  const html = renderToStaticMarkup(<AssetTraceView onExpired={() => {}} onOpen={() => {}} />);
+  for (const label of ['Usuario o responsable', 'Serial o IMEI', 'Área', 'Tipo de cambio', 'Orden por fecha'])
+    assert(html.includes(label));
+  assert(html.includes('Aplicar filtros') && html.includes('Limpiar filtros'));
+  assert(html.includes('todas las páginas'));
+});
+
 interface ClickProps {
   children?: ReactNode;
   onClick?: (event: { stopPropagation: () => void }) => void;
@@ -352,6 +361,22 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
   const warehouseResponsible = warehouse.match(/<input[^>]*id="equipment-responsible"[^>]*>/)?.[0];
   assert(warehouseResponsible && !warehouseResponsible.includes('disabled=""') && warehouseResponsible.includes('value="Usuario de prueba"'));
   assert(warehouse.includes('Última persona que entregó') && warehouse.includes('sin asignarlo como custodio actual'));
+  const sharedRecord: EquipmentRecord = { ...sampleRecord, responsibles: [
+    { assignmentId: entityId('10'), id: sampleId, name: 'Usuario de prueba' },
+    { assignmentId: entityId('11'), id: entityId('2'), name: 'Segunda persona' },
+  ] };
+  const shared = render(sharedRecord);
+  assert(shared.includes('Agregar responsable') && shared.includes('value="Segunda persona"'));
+  assert(shared.includes('Todas las personas registradas comparten la misma responsabilidad'));
+  assert.equal(equipmentColumns('LAPTOP').find((column) => column.key === 'responsible')?.value(sharedRecord),
+    'Usuario de prueba, Segunda persona');
+  const custody = renderToStaticMarkup(<CustodyDialog record={sharedRecord} models={[]} session={session}
+    onClose={() => {}} onExpired={() => {}} />);
+  assert(custody.includes('Persona que recibe el resguardo') && custody.includes('Segunda persona'));
+  const label = renderToStaticMarkup(<LabelPrintDialog record={sharedRecord}
+    settings={{ dpi: 203, printer: { uid: 'fixture', name: 'Zebra de prueba', connection: 'network', deviceType: 'printer' } }}
+    onPrinted={() => {}} onClose={() => {}} />);
+  assert(label.includes('Persona para la etiqueta') && label.includes('Segunda persona'));
   for (const [type, code, id, label] of [
     ['LAPTOP', 'LEGADO_0', '3', 'Almacén'],
     ['TELEFONO', 'LEGADO_0', '3', 'Almacén'],
