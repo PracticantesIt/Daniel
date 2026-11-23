@@ -14,7 +14,7 @@ import type { EquipmentRecord } from '../../shared/records';
 import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
-import { EquipmentGrid, equipmentColumns } from './EquipmentGrid';
+import { EquipmentGrid, equipmentAccessibleName, equipmentColumns } from './EquipmentGrid';
 import { SecureDisposalDialog } from './SecureDisposalDialog';
 import { CustodyDialog } from './CustodyDialog';
 import { LabelPrintDialog } from './LabelPrintDialog';
@@ -26,16 +26,16 @@ import { assetHref } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
 
 const searchPrompts: Record<DeviceType, string> = {
-  LAPTOP: 'Id, serie, modelo o usuario',
-  PC: 'Id, serie, modelo o usuario',
-  TELEFONO: 'Id, IMEI, número, modelo o usuario',
-  OTRO: 'Id, modelo o usuario',
+  LAPTOP: 'Serie, modelo o usuario',
+  PC: 'Serie, modelo o usuario',
+  TELEFONO: 'IMEI, número, modelo o usuario',
+  OTRO: 'Modelo o usuario',
 };
 const identificationNotes: Record<DeviceType, string> = {
   LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   PC: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   TELEFONO: 'IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
-  OTRO: 'Cada dispositivo conserva su Id numérico y su histórico de asignaciones y bajas.',
+  OTRO: 'Cada dispositivo conserva su histórico de asignaciones y bajas.',
 };
 function equipmentQueryFromHash(): string {
   const id = new URLSearchParams(window.location.hash.split('?')[1]).get('equipo');
@@ -172,7 +172,7 @@ export function EquipmentPage({
           {lastSaved?.type === type && (
             <button type="button" className="text-button" onClick={() => void openPdf(lastSaved)}>
               <FileDown size={15} />
-              Hoja de resguardo del equipo {lastSaved.id}
+              Hoja de resguardo · {lastSaved.model}
             </button>
           )}
           {lastSaved?.type === type && (
@@ -214,7 +214,7 @@ export function EquipmentPage({
             setNotice(
               result.created
                 ? 'Equipo registrado correctamente.'
-                : (editor.record ? 'Equipo actualizado.' : 'Se actualizó el equipo existente con Id ' + result.item.id + '.') +
+                : (editor.record ? 'Equipo actualizado.' : 'Se actualizó el equipo existente ' + result.item.model + '.') +
                   (result.reassigned
                     ? result.item.stateCode === 'ALMACEN'
                       ? ' Se actualizó el destino de almacén.'
@@ -310,7 +310,7 @@ export function EquipmentPage({
             <div className="row-actions">
               <button
                 className="icon-button"
-                aria-label={'Ver equipo ' + record.id}
+                aria-label={'Ver equipo ' + equipmentAccessibleName(record)}
                 title="Ver equipo"
                 onClick={() => setView(record)}
               >
@@ -320,7 +320,7 @@ export function EquipmentPage({
                 <>
                   <button
                     className="edit-button"
-                    aria-label={'Precio y resguardo del equipo ' + record.id}
+                    aria-label={'Precio y resguardo del equipo ' + equipmentAccessibleName(record)}
                     title="Elegir precio y generar la hoja de resguardo"
                     onClick={() => void openPdf(record)}
                   >
@@ -330,7 +330,7 @@ export function EquipmentPage({
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={'Imprimir etiqueta del equipo ' + record.id}
+                    aria-label={'Imprimir etiqueta del equipo ' + equipmentAccessibleName(record)}
                     title="Imprimir etiqueta"
                     onClick={() => printLabel(record)}
                   >
@@ -338,7 +338,7 @@ export function EquipmentPage({
                   </button>
                   <button
                     className="icon-button"
-                    aria-label={'Editar equipo ' + record.id}
+                    aria-label={'Editar equipo ' + equipmentAccessibleName(record)}
                     title="Editar equipo"
                     disabled={!options.data}
                     onClick={() => openRecord(record)}
@@ -348,7 +348,7 @@ export function EquipmentPage({
                   {record.stateCode !== 'BAJA' && (
                     <button
                       className="icon-button"
-                      aria-label={'Dar de baja equipo ' + record.id}
+                      aria-label={'Dar de baja equipo ' + equipmentAccessibleName(record)}
                       title="Baja segura"
                       onClick={() => setRetiring(record)}
                     >
@@ -371,7 +371,7 @@ export function EquipmentPage({
       <p className="module-note">{identificationNotes[type]}</p>
       {view && (
         <RecordDialog
-          title={'Equipo ' + view.id}
+          title={view.model}
           subtitle={view.brand + ' · ' + view.model}
           onClose={() => setView(null)}
           wide
@@ -383,7 +383,7 @@ export function EquipmentPage({
                   .filter((column) => column.key !== 'notes' && column.key !== 'components')
                   .map((column) => [column.label, column.value(view)]),
                 ['Estatus', equipmentStatusLabel(view)],
-                ...(view.type === 'OTRO' ? [['Equipo principal', view.parentId]] : []),
+                ...(view.type === 'OTRO' && view.parentId ? [['Equipo principal', options.data?.parents.find((parent) => parent.id === view.parentId)?.model ?? 'Equipo asociado']] : []),
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (
                 <div key={label}>
@@ -410,7 +410,7 @@ export function EquipmentPage({
                 <ul>
                   {view.components.map((c) => (
                     <li key={c.id}>
-                      Id {c.id} · {c.model}
+                      {c.model}
                     </li>
                   ))}
                   {view.reportedAccessories && <li>{view.reportedAccessories}</li>}
@@ -469,7 +469,7 @@ export function EquipmentPage({
           settings={labelPrint.settings}
           onClose={() => setLabelPrint(null)}
           onPrinted={() => {
-            setPrintNotice('Etiqueta del equipo ' + labelPrint.record.id + ' enviada a ' + labelPrint.settings.printer.name + '.');
+            setPrintNotice('Etiqueta de ' + labelPrint.record.model + ' enviada a ' + labelPrint.settings.printer.name + '.');
             setLabelPrint(null);
           }}
         />

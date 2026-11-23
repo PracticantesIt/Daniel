@@ -14,6 +14,7 @@ import './arcade-games.css';
 import './pacman-game.css';
 import './theme.css';
 import './glass.css';
+import './modules/assets/trace-filters.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el contenedor de la aplicación.');

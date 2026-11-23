@@ -266,10 +266,10 @@ export function EquipmentEditor({
           <div>
             <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
             <p>{record
-              ? 'Id numérico ' + record.id
+              ? record.model + (record.serial ? ' · Serie ' + record.serial : '')
               : identifier
                 ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
-                : 'El sistema genera el Id numérico al guardar.'}</p>
+                : 'Captura los datos para registrar el equipo.'}</p>
           </div>
           <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
             {record ? 'Nuevo equipo' : 'Limpiar'}
@@ -359,13 +359,6 @@ export function EquipmentEditor({
                   ))}
                 </select>
               </div>
-              {record && (
-                <div className="field">
-                  <label htmlFor="equipment-id">Id numérico</label>
-                  <input className="form-input" id="equipment-id" value={record.id} readOnly />
-                  <p className="field-hint">Identificador único del equipo, asignado automáticamente.</p>
-                </div>
-              )}
               {computer && (
                 <div className="field">
                   <label htmlFor="equipment-serial">Número de serie</label>
@@ -466,7 +459,7 @@ export function EquipmentEditor({
                     <option value="">Sin vínculo</option>
                     {options.parents.map((parent) => (
                       <option key={parent.id} value={parent.id}>
-                        Id {parent.id} · {parent.model}
+                        {parent.model}{parent.serial ? ' · Serie ' + parent.serial : ''}
                       </option>
                     ))}
                   </select>

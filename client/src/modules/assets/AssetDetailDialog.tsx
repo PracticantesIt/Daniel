@@ -15,7 +15,7 @@ import type { EntityId } from '../../shared/types';
 import { AssetEvidenceForm, EvidenceReference } from './AssetEvidence';
 import { AssetMovementForm, AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPendingLabels, assetPath, assetStatus, calendarDate, choices, assetRetired,
+  assetCategories, assetClasses, assetIdentifier, assetLabel, assetPendingLabels, assetPath, assetStatus, calendarDate, choices, assetRetired,
   controlLabels, controlStates, impacts, movementTypes, outcomeLabel, parseAssetDetail,
   parseAssets, parseMovements,
 } from './assetModel';
@@ -36,7 +36,7 @@ export function MovementList({ items, onOpen, onEvidence, onReturn }: {
             <strong>{movementTypes[item.type]}</strong>
             <span>{calendarDate(item.date)}</span>
           </div>
-          {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{assetIdentifier(item.asset, item.code)} · {item.name}</button>}
+          {onOpen && <button className="text-button" onClick={() => onOpen(item.asset)}>{assetLabel(item.asset, item.code, item.name)}</button>}
           <p>{outcomeLabel(item.type, item.outcome)} · {item.actor}{item.custodian && ' · ' + item.custodian}</p>
           {item.detail && <p className="registry-note">{item.detail}</p>}
           {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}
@@ -101,7 +101,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   }
   return (
     <>
-      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && assetIdentifier(asset, asset.code) + ' · ' + assetCategories[asset.category]} onClose={onClose} wide>
+      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && [assetIdentifier(asset, asset.code), assetCategories[asset.category]].filter(Boolean).join(' · ')} onClose={onClose} wide>
         <div className="record-body">
           {detail.error && <div className="message error" role="alert">{detail.error}</div>}
           {!asset && !detail.error && <EmptyState loading={detail.loading} />}
@@ -163,7 +163,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                     <ul>
                       {detail.data?.links.map((link) => (
                         <li key={link.id}>
-                          <button className="text-button" onClick={() => onOpen(link.asset)}>{assetIdentifier(link.asset, link.code)} · {link.name}</button>
+                          <button className="text-button" onClick={() => onOpen(link.asset)}>{assetLabel(link.asset, link.code, link.name)}</button>
                           <span>{assetCategories[link.category]}</span>
                           {writer && link.direction === 'apoyo' && (
                             <button className="text-button" onClick={() => setRemove(link)}>Retirar vínculo</button>
@@ -226,7 +226,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
 
 function AssetFacts({ asset }: { asset: AssetRecord }) {
   const facts = [
-    ['ID', asset.id], ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
+    ['Tipo', asset.type ? typeLabels[asset.type] : assetCategories[asset.category]],
     ['Marca', asset.brand], asset.type === 'TELEFONO' ? ['IMEI', asset.imeis] : ['Serie', asset.serial],
     ['Responsables', asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian],
     ['Área', asset.department], ['Ubicación', asset.location], ['Propietario', asset.owner],
@@ -291,7 +291,7 @@ function LinkAssetForm({ target, session, onExpired, onClose, onSaved }: {
         event.preventDefault(); setSelection(''); setSearch(query.trim());
       }}>
         <div className="field">
-          <label htmlFor="asset-link-search">Id, nombre o serie</label>
+          <label htmlFor="asset-link-search">Nombre, modelo o serie</label>
           <input id="asset-link-search" className="form-input" value={query}
             onChange={(event) => setQuery(event.target.value)} required maxLength={100} />
         </div>
@@ -304,10 +304,10 @@ function LinkAssetForm({ target, session, onExpired, onClose, onSaved }: {
           <select id="asset-link-target" className="form-input" value={selection} onChange={(event) => setSelection(event.target.value)}
             disabled={busy || result.loading || !options.length} required>
             <option value="">{result.loading ? 'Buscando…' : options.length ? 'Selecciona un activo' : 'Busca un activo de apoyo'}</option>
-            {options.map((asset) => <option key={assetPath(asset)} value={assetPath(asset)}>{assetIdentifier(asset, asset.code)} · {asset.name}</option>)}
+            {options.map((asset) => <option key={assetPath(asset)} value={assetPath(asset)}>{assetLabel(asset, asset.code, asset.name)}{asset.serial ? ' · Serie ' + asset.serial : asset.imeis ? ' · IMEI ' + asset.imeis : ''}</option>)}
           </select>
         </div>
-        {search && result.data && !options.length && <p>No se encontraron activos de apoyo. Busca por Id o nombre.</p>}
+        {search && result.data && !options.length && <p>No se encontraron activos de apoyo. Busca por nombre o serie.</p>}
         <div className="dialog-actions">
           <button type="button" className="secondary-button" onClick={onClose} disabled={busy}>Cancelar</button>
           <button className="primary-button" disabled={busy || result.loading || !selection}>Vincular</button>

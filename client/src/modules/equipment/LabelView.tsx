@@ -15,7 +15,6 @@ export function LabelView({ hash }: { hash: string }) {
         {label ? (
           <>
             <dl>
-              <div><dt>Id del equipo</dt><dd>{label.id}</dd></div>
               {label.unlock && (
                 <>
                   <div><dt>Usuario de desbloqueo</dt><dd>{label.unlock.username}</dd></div>
@@ -23,6 +22,7 @@ export function LabelView({ hash }: { hash: string }) {
                 </>
               )}
             </dl>
+            {!label.unlock && <p>Esta etiqueta no contiene datos de desbloqueo.</p>}
             <p className="field-hint">Datos incluidos al imprimir esta etiqueta.</p>
           </>
         ) : (

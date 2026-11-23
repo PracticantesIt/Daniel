@@ -93,7 +93,7 @@ export function LabelPrintDialog({
   return (
     <RecordDialog
       title="Imprimir etiqueta"
-      subtitle={settings.printer.name + ' · Equipo ' + record.id}
+      subtitle={settings.printer.name + ' · ' + record.model}
       onClose={onClose}
       busy={busy}
     >
@@ -190,7 +190,7 @@ export function LabelPrintDialog({
           </div>
         </fieldset>
         <p className="field-hint" id="print-label-qr-hint">
-          Al escanear el QR se abre una página con el Id del equipo y los datos de desbloqueo que agregues.
+          Al escanear el QR se abre una página con los datos de desbloqueo que agregues.
           Quien tenga la etiqueta podrá leerlos.
         </p>
         {error && error !== previewError && <div className="message error" role="alert">{error}</div>}

@@ -42,7 +42,7 @@ test('QR: pantalla de lectura muestra las credenciales como texto y detecta enla
   const unlock = { username: '<script>alert(1)</script>', password: '  <img src=x onerror=alert(1)>  ' };
   const hash = new URL(labelQrUrl({ ...label, unlock }, appUrl)).hash;
   const html = renderToStaticMarkup(<LabelView hash={hash} />);
-  assert(html.includes(label.id) && html.includes('Usuario de desbloqueo') && html.includes('Contraseña de desbloqueo'));
+  assert(!html.includes(label.id) && html.includes('Usuario de desbloqueo') && html.includes('Contraseña de desbloqueo'));
   assert(html.includes('&lt;script&gt;') && html.includes('&lt;img'));
   assert(!html.includes('<script>') && !html.includes('<img src="x"'));
   assert(!html.includes('Iniciar sesión'));

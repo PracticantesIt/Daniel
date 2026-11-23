@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { ArrowUpRight, FileText, Upload } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
 import { api, ApiError, base } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { formatDate } from '../../shared/records';
@@ -18,7 +18,7 @@ function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (
     onSearch(String(new FormData(event.currentTarget).get('search')).trim());
   }}>
     <input className="form-input" type="search" name="search" defaultValue={query} maxLength={100}
-      aria-label="Buscar por Id, modelo o responsable" placeholder="Id, modelo o responsable" />
+      aria-label="Buscar por modelo o responsable" placeholder="Modelo o responsable" />
     <button className="secondary-button">Buscar</button>
     {children}
   </form>;
@@ -29,12 +29,13 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
 }) {
   const [search, setSearch] = useState('');
   const visible = values.filter((value) => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  return <details className="field">
-    <summary>Seleccionar {label} · {selected.length ? selected.length + ' seleccionados' : 'Todos'}</summary>
+  return <details className="trace-choice">
+    <summary><span><strong>{label}</strong><small>{selected.length ? selected.length + ' seleccionados' : 'Todos'}</small></span><ChevronDown size={17} aria-hidden="true" /></summary>
+    <div className="trace-choice-body">
     <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
       placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
-    <div style={{ maxHeight: '12rem', overflowY: 'auto', display: 'grid', gap: '.4rem', padding: '.5rem' }}>
-      {visible.map((value) => <label key={value} style={{ display: 'flex', gap: '.5rem', alignItems: 'start' }}>
+    <div className="trace-choice-list">
+      {visible.map((value) => <label key={value}>
         <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
           onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
         <span>{value}</span>
@@ -43,6 +44,7 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
     </div>
     {selected.length > 0 && <button className="text-button" type="button" onClick={() => onChange([])}>Limpiar selección</button>}
     <small>Hasta 10 valores por filtro.{truncated ? ' La lista está limitada; usa el campo de búsqueda principal para otros valores.' : ''}</small>
+    </div>
   </details>;
 }
 
@@ -66,15 +68,18 @@ export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; o
     users: JSON.stringify(selected.users), serials: JSON.stringify(selected.serials), areas: JSON.stringify(selected.areas) }), parseTrace, onExpired);
   const items = result.data?.items ?? [];
   return (
-    <section className="data-panel" aria-label="Trazabilidad" aria-busy={result.loading}>
-      <form className="registry-form" onSubmit={(event) => {
+    <section className="data-panel trace-panel" aria-label="Trazabilidad" aria-busy={result.loading}>
+      <form className="trace-filters" onSubmit={(event) => {
         event.preventDefault();
         setFilters(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as typeof draft);
         setPage(1);
       }}>
-        <div className="form-grid">
+        <div className="trace-filter-heading"><span className="trace-filter-icon"><SlidersHorizontal size={18} aria-hidden="true" /></span>
+          <div><h2>Filtros de trazabilidad</h2><p>Encuentra movimientos por persona, equipo o área.</p></div>
+        </div>
+        <div className="trace-fields">
           {([
-            ['q', 'Búsqueda general', 'Id o modelo'],
+            ['q', 'Búsqueda general', 'Modelo o nombre'],
             ['user', 'Usuario o responsable', 'Persona anterior, actual o quien registró'],
             ['serial', 'Serial o IMEI', 'Escribe el identificador'],
             ['area', 'Área', 'Área registrada o actual'],
@@ -98,14 +103,14 @@ export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; o
             </select>
           </label>
         </div>
-        {options.data && <div className="form-grid">
-          {([['users', 'usuarios'], ['serials', 'seriales o IMEI'], ['areas', 'áreas']] as const).map(([key, label]) =>
+        {options.data && <><p className="trace-choice-heading">Selecciona varias opciones</p><div className="trace-choices">
+          {([['users', 'Usuarios'], ['serials', 'Seriales o IMEI'], ['areas', 'Áreas']] as const).map(([key, label]) =>
             <TraceChoices key={key} label={label} values={options.data?.[key].items ?? []} selected={selected[key]}
               truncated={options.data?.[key].truncated ?? false} onChange={(values) => { setSelected({ ...selected, [key]: values }); setPage(1); }} />)}
-        </div>}
+        </div></>}
         {options.error && <p className="field-hint">No se pudieron cargar las listas de selección. Puedes seguir filtrando por texto.</p>}
-        <div className="list-toolbar">
-          <button className="secondary-button" type="submit">Aplicar filtros</button>
+        <div className="trace-actions">
+          <button className="primary-button" type="submit">Aplicar filtros</button>
           <button className="secondary-button" type="button" onClick={() => {
             setDraft(emptyFilters); setFilters(emptyFilters); setSelected({ users: [], serials: [], areas: [] }); setType('all'); setOrder('newest'); setPage(1);
           }}>Limpiar filtros</button>
@@ -113,13 +118,13 @@ export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; o
         <p className="field-hint">Combina búsquedas y selecciona varios valores por columna. Se consultan todas las páginas del historial. El serial y el área actual corresponden a los datos vigentes del activo.</p>
       </form>
       {result.error ? <div className="message error" role="alert">{result.error}</div> :
-        result.loading || !items.length ? <EmptyState loading={result.loading} hint="Prueba otro tipo de movimiento o busca por ID." /> :
+        result.loading || !items.length ? <EmptyState loading={result.loading} hint="Prueba otro tipo de movimiento o busca por nombre o modelo." /> :
         <ul className="registry-events">
           {items.map((item) => (
             <li key={item.source + '-' + item.id}>
               <div className="registry-event-heading"><strong>{item.label}</strong><span>{calendarDate(item.date)}</span></div>
               <button className="text-button" onClick={() => onOpen({ kind: item.kind, id: item.assetId })}>
-                Id {item.assetId} · {item.name}
+                {item.name}
               </button>
               {item.actor && <p>Registró {item.actor}</p>}
               {item.outcome && <p>{Object.hasOwn(movementTypes,item.type)
@@ -189,7 +194,7 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                 <select className="form-input" value={selected} onChange={(event) => setAssignment(event.target.value)} disabled={busy} required>
                   <option value="">Selecciona una asignación</option>
                   {result.data.assignments.map((item) => (
-                    <option key={item.id} value={item.id}>{item.responsible} · {calendarDate(item.from.slice(0, 10))} · Id {item.id}{item.active ? ' (vigente)' : ''}</option>
+                    <option key={item.id} value={item.id}>{item.responsible} · {formatDate(item.from)} · {item.active ? 'Vigente' : 'Finalizada'}</option>
                   ))}
                 </select>
               </label>
@@ -223,9 +228,9 @@ function SignedDocument({ item, linkAsset }: { item: SignedCustody; linkAsset: b
     <li>
       <div className="registry-event-heading"><strong>{item.responsible}</strong><span>{formatDate(item.uploadedAt)}</span></div>
       {linkAsset && <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>
-        Id {item.equipmentId} · {item.model} <ArrowUpRight size={14} aria-hidden="true" />
+        {item.model} <ArrowUpRight size={14} aria-hidden="true" />
       </a>}
-      <p>Asignación {item.assignmentId} · Cargó {item.uploadedBy}</p>
+      <p>Cargó {item.uploadedBy}</p>
       <a className="text-button" href={base + 'api/assets/signed/' + item.id + '/pdf'} target="_blank" rel="noreferrer">
         <FileText size={16} aria-hidden="true" /> Ver e imprimir PDF firmado
       </a>

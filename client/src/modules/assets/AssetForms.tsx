@@ -97,7 +97,7 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title={asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo'} subtitle={asset ? assetIdentifier(asset, asset.code) : undefined}
+    <RecordDialog title={asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo'} subtitle={asset ? assetIdentifier(asset, asset.code) || asset.name : undefined}
       busy={busy} wide onClose={onClose}>
       {!asset && <p className="registry-caption">Para un equipo físico con modelo e identificadores, da de alta el equipo en la sección de inventario que le corresponda.</p>}
       <form className="admin-form registry-form" onSubmit={submit}>
@@ -264,7 +264,7 @@ export function AssetMovementForm({ asset, session, onExpired, onClose, onSaved 
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title="Registrar movimiento" subtitle={assetIdentifier(asset, asset.code) + ' · ' + asset.name} busy={busy} wide onClose={onClose}>
+    <RecordDialog title="Registrar movimiento" subtitle={[assetIdentifier(asset, asset.code), asset.name].filter(Boolean).join(' · ')} busy={busy} wide onClose={onClose}>
       <form className="admin-form registry-form" onSubmit={submit}>
         <fieldset disabled={busy} className="form-grid">
           <div className="field">

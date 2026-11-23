@@ -52,10 +52,11 @@ trait ReadsEquipmentTracking
         $search = queryText($query, 'q');
         $page = queryPage($query);
         $select = match ($mode) {
-            'reassignments' => "SELECT i.id AS clave,i.codigo_inventario AS titulo,i.modelo AS detalle,
+            'reassignments' => "SELECT i.id AS clave,i.modelo AS titulo,
+                    COALESCE(i.numero_serie,(SELECT MIN(imei) FROM equipo_imeis WHERE equipo_id=i.id),'') AS detalle,
                     COUNT(DISTINCT a.responsable_id) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo
                 FROM v_inventario_actual i JOIN asignaciones a ON a.equipo_id=i.id
-                WHERE a.responsable_id IS NOT NULL GROUP BY i.id,i.codigo_inventario,i.modelo
+                WHERE a.responsable_id IS NOT NULL GROUP BY i.id,i.modelo,i.numero_serie
                 HAVING COUNT(DISTINCT a.responsable_id)>1",
             'shared' => "SELECT r.id AS clave,r.nombre AS titulo,COALESCE(MAX(ar.nombre),'') AS detalle,
                     COUNT(*) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo
@@ -78,8 +79,15 @@ trait ReadsEquipmentTracking
         $wrapped = 'SELECT * FROM (' . $select . ') grupos';
         $parameters = [];
         if ($search !== '') {
-            $wrapped .= " WHERE titulo LIKE ? ESCAPE '=' OR detalle LIKE ? ESCAPE '=' OR CAST(clave AS CHAR)=?";
+            $wrapped .= " WHERE titulo LIKE ? ESCAPE '=' OR CONVERT(detalle USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=' OR CAST(clave AS CHAR)=?";
             $parameters = [searchLike($search), searchLike($search), $search];
+            if ($mode === 'reassignments') {
+                $wrapped .= " OR EXISTS (SELECT 1 FROM asignaciones buscar JOIN responsables persona ON persona.id=buscar.responsable_id
+                    WHERE buscar.equipo_id=grupos.clave AND persona.nombre LIKE ? ESCAPE '=')
+                    OR EXISTS (SELECT 1 FROM equipos equipo WHERE equipo.id=grupos.clave
+                        AND CONVERT(equipo.codigo_inventario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
+                array_push($parameters,searchLike($search),searchLike($search));
+            }
         }
         return $this->registryPage($wrapped, $parameters, ' ORDER BY ultimo DESC,clave DESC', $page,
             static fn(array $row): array => [

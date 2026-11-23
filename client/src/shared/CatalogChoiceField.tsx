@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
-import { choiceLabel } from './catalogChoices';
+import { choiceLabels } from './catalogChoices';
 import type { Choice } from './catalogChoices';
 
 export interface CatalogChoiceFieldProps {
@@ -31,7 +31,8 @@ function normalized(value: string): string {
 
 export function filterCatalogChoices<T extends Choice>(choices: readonly T[], query: string): readonly T[] {
   const term = normalized(query);
-  return term ? choices.filter((choice) => normalized(choiceLabel(choice)).includes(term)) : choices;
+  const labels = choiceLabels(choices);
+  return term ? choices.filter((choice) => normalized(labels.get(choice.id) ?? '').includes(term)) : choices;
 }
 
 export function CatalogChoiceField({
@@ -58,14 +59,15 @@ export function CatalogChoiceField({
   const skipFocus = useRef(false);
   const listId = id + '-choices';
   const hintId = id + '-hint';
-  const visible = showAll ? choices : filterCatalogChoices(choices, value);
+  const labels = useMemo(() => choiceLabels(choices), [choices]);
+  const visible = showAll ? choices : choices.filter((choice) => normalized(labels.get(choice.id) ?? '').includes(normalized(value)));
   const active = visible[activeIndex];
   const sameName = choices.filter((choice) => normalized(choice.name) === normalized(value));
   const selected =
-    choices.find((choice) => choiceLabel(choice) === value) ??
+    choices.find((choice) => labels.get(choice.id) === value) ??
     (sameName.length === 1 ? sameName[0] : undefined);
   const maximum = choices.reduce(
-    (length, choice) => Math.max(length, choiceLabel(choice).length),
+    (length, choice) => Math.max(length, (labels.get(choice.id) ?? '').length),
     nameLimit + 80,
   );
 
@@ -97,7 +99,7 @@ export function CatalogChoiceField({
 
   function select(choice: Choice) {
     if (unavailable()) return;
-    onChange(choiceLabel(choice));
+    onChange(labels.get(choice.id) ?? choice.name);
     close();
     focusInput();
   }
@@ -268,7 +270,7 @@ export function CatalogChoiceField({
                 >
                   <span className="catalog-choice-name">{choice.name}</span>
                   <span className="catalog-choice-detail">
-                    {choice.detail ? choice.detail + ' · ' : ''}Id {choice.id}
+                    {(labels.get(choice.id) ?? '').slice(choice.name.length).replace(/^ · /, '')}
                     {choice.active === false ? ' · Inactiva' : ''}
                   </span>
                 </button>

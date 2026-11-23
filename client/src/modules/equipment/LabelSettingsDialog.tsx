@@ -183,7 +183,7 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
         </div>
         <p className="field-hint">
           La selección se guarda en este navegador. Usa «Imprimir etiqueta» en la fila del equipo.
-          El QR de prueba abre una página con el Id del equipo de ejemplo.
+          El QR de prueba abre la página de la etiqueta de ejemplo.
         </p>
         {error && (
           <div className="message error" role="alert">

@@ -62,13 +62,13 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
-  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Id, serie, modelo o responsable'),
-  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Id, serie, modelo o responsable'),
-  telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN', 'Id, IMEI, número, modelo o responsable'),
+  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Serie, modelo o responsable'),
+  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Serie, modelo o responsable'),
+  telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN', 'IMEI, número, modelo o responsable'),
   otros: equipmentGuide(
     'Trabaja con otros dispositivos',
     'USD',
-    'Id, modelo o responsable',
+    'Modelo o responsable',
   ),
   conocimiento: {
     title: 'Administra los datos del inventario',
@@ -143,7 +143,7 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
     steps: [
       { title: 'Revisa las fechas', description: 'Abre un equipo en Reasignaciones para ver quién lo recibió y cuándo se cerró cada asignación.' },
       { title: 'Consulta los equipos a cargo', description: 'Por responsable reúne las asignaciones vigentes de cada persona para facilitar la devolución.' },
-      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. En Nombres repetidos puedes comparar las áreas y los Id de los responsables.' },
+      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. En Nombres repetidos puedes comparar las áreas y asignaciones de los responsables.' },
     ],
   },
   admins: {

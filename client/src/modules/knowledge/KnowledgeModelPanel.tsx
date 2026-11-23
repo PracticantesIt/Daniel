@@ -60,7 +60,7 @@ export function KnowledgeModelTable({
                     type="button"
                     className="knowledge-catalog-row-button"
                     title={model.name + ' · ' + model.brand}
-                    aria-label={'Seleccionar modelo ' + model.name + ' Id ' + model.id}
+                    aria-label={'Seleccionar modelo ' + model.name + ' · ' + model.brand}
                     aria-pressed={selectedId === model.id}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -275,8 +275,8 @@ export function KnowledgeModelPanel({
       </form>
       <p className="knowledge-catalog-selection">
         {selected
-          ? 'Seleccionado: Id ' +
-            selected.id +
+          ? 'Seleccionado: ' +
+            selected.name +
             ' · ' +
             selected.brand +
             (selected.active ? '' : ' · Inactivo: Actualizar lo vuelve a activar.')

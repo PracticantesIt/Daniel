@@ -8,7 +8,6 @@ import {
 import type { TrackingGroup, TrackingMode } from './assetModel';
 
 function groupTitle(mode: TrackingMode, group: TrackingGroup): string {
-  if (mode === 'reassignments') return 'Id ' + group.key;
   if (mode === 'matches' && group.key.startsWith('C:')) return 'Coincidencia de código';
   return group.title;
 }
@@ -43,7 +42,7 @@ export function TrackingPage({ onExpired }: { onExpired: () => void }) {
         }}>
           <label className="registry-search">
             <Search size={17} aria-hidden="true" />
-            <input className="form-input" type="search" aria-label="Buscar en trazabilidad" placeholder="Buscar por nombre o identificador"
+            <input className="form-input" type="search" aria-label="Buscar en trazabilidad" placeholder="Buscar por persona, modelo o serie"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
@@ -98,10 +97,9 @@ export function AssignmentHistory({ mode, groupKey, onExpired, linkAssets = fals
               <strong>{withCustodian && item.responsible ? item.responsible : item.model}</strong>
               {!isMatch && <span className="registry-badge">{item.until ? 'Cerrada' : 'Vigente'}</span>}
             </div>
-            {linkAssets ? <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>Id {item.equipmentId} · {item.model}<ArrowUpRight size={15} /></a> :
-              <p>Id {item.equipmentId} · {item.model}</p>}
+            {linkAssets ? <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>{item.model}<ArrowUpRight size={15} /></a> :
+              <p>{item.model}</p>}
             <dl className="registry-facts">
-              {mode === 'names' && item.responsibleId && <div><dt>Id del responsable</dt><dd>{item.responsibleId}</dd></div>}
               <div><dt>{isMatch ? 'Registro' : 'Desde'}</dt><dd>{formatDate(item.from)}</dd></div>
               {!isMatch && <div><dt>Hasta</dt><dd>{item.until ? formatDate(item.until) : 'Vigente'}</dd></div>}
               {item.area && <div><dt>Área</dt><dd>{item.area}</dd></div>}

@@ -42,6 +42,18 @@ export interface ReturnDetail {
   draft: ReturnDraft | null;
 }
 
+export function verifyReturnIdentity(data: Pick<ReturnDetail, 'responsible' | 'responsibleId' | 'model' | 'equipmentId' | 'identifierLabel'>,
+  responsibleName: string, equipmentIdentifier: string): { responsibleId: EntityId; identifier: string } {
+  const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('es-MX');
+  if (normalize(responsibleName) !== normalize(data.responsible))
+    throw new Error('El nombre no coincide con la persona responsable.');
+  const modelOnly = data.identifierLabel === 'Id del equipo';
+  const identifier = equipmentIdentifier.trim();
+  if (!identifier || (modelOnly && normalize(identifier) !== normalize(data.model)))
+    throw new Error('El modelo no coincide con el equipo asignado.');
+  return { responsibleId: data.responsibleId, identifier: modelOnly ? data.equipmentId : identifier };
+}
+
 export function parseReturnDetail(value: unknown): ReturnDetail {
   const row = object(value);
   const draft = row.draft === null ? null : object(row.draft);

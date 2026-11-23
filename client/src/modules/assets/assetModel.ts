@@ -82,7 +82,7 @@ export const trackingModes = {
   reassignments: { label: 'Reasignaciones', count: 'Responsables', caption: 'Equipos con más de un responsable a lo largo del tiempo.' },
   shared: { label: 'Por responsable', count: 'Equipos vigentes', caption: 'Equipos que tiene a cargo cada persona. Abre su lista para revisar devoluciones.' },
   matches: { label: 'Posibles duplicados', count: 'Registros', caption: 'Códigos o series que coinciden al quitar separadores. Abre el grupo para revisar cada registro.' },
-  names: { label: 'Nombres repetidos', count: 'Responsables', caption: 'Compara los Id, las áreas y las asignaciones de responsables cuyos nombres coinciden.' },
+  names: { label: 'Nombres repetidos', count: 'Responsables', caption: 'Compara las áreas y las asignaciones de responsables cuyos nombres coinciden.' },
   lines: { label: 'Líneas reutilizadas', count: 'Equipos', caption: 'Líneas telefónicas que han pasado por distintos equipos.' },
 } as const;
 
@@ -275,7 +275,9 @@ export function outcomeLabel(type: MovementType, outcome: string): string {
 }
 export const assetPath = (ref: AssetRef) => '/assets/' + ref.kind + '/' + ref.id;
 export const assetHref = (ref: AssetRef) => '#activos?' + new URLSearchParams({ kind: ref.kind, id: ref.id });
-export const assetIdentifier = (ref: AssetRef, code: string) => ref.kind === 'equipo' ? 'Id ' + ref.id : code;
+export const assetIdentifier = (ref: AssetRef, code: string) => ref.kind === 'equipo' ? '' : code;
+export const assetLabel = (ref: AssetRef, code: string, name: string) =>
+  assetIdentifier(ref, code) ? assetIdentifier(ref, code) + ' · ' + name : name;
 export function assetStatus({ status, type }: Pick<AssetRecord, 'status' | 'type'>) {
   const labels: Record<string, string> = {
     ACTIVO: 'Activo', OPERATIVO: 'Operativo', MANTENIMIENTO: 'En mantenimiento',

@@ -10,14 +10,18 @@ interface Column {
   width: number;
   value: (record: EquipmentRecord) => string | null;
 }
+export function equipmentAccessibleName(record: EquipmentRecord): string {
+  const identifier = record.type === 'TELEFONO' ? record.imeis[0]?.value :
+    record.type === 'LAPTOP' || record.type === 'PC' ? record.serial : null;
+  return record.model + (identifier ? (record.type === 'TELEFONO' ? ', IMEI ' : ', serie ') + identifier : '');
+}
 function accessories(record: EquipmentRecord): string | null {
-  const linked = record.components.map((item) => item.model + ' · Id ' + item.id);
+  const linked = record.components.map((item) => item.model);
   if (record.reportedAccessories) linked.push(record.reportedAccessories);
   return linked.join(' / ') || null;
 }
 export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [
-    { key: 'id', label: 'Id', width: 100, value: (r) => r.id },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) =>
       equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible)
         : r.responsibles?.map((person) => person.name).join(', ') || r.responsible },
@@ -130,11 +134,11 @@ export function EquipmentGrid({
                   return (
                     <td key={c.key} title={c.key === 'responsible' && record.warehouseReturner && equipmentStatusCode(record.type, record.stateCode) === 'ALMACEN'
                       ? 'Última persona que entregó a almacén: ' + record.warehouseReturner : value ?? undefined}>
-                      {c.key === 'id' ? (
+                      {c.key === 'model' ? (
                         <button
                           type="button"
                           className="grid-open-button grid-cell"
-                          aria-label={openLabel + ' equipo ' + record.id}
+                          aria-label={openLabel + ' equipo ' + equipmentAccessibleName(record)}
                           onClick={(event) => {
                             event.stopPropagation();
                             onOpen(record);

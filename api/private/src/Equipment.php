@@ -165,8 +165,12 @@ trait ManagesEquipment
     {
         $catalogs = $this->catalogs();
         $states = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo'],'name'=>$r['nombre']], $this->query('SELECT id,codigo,nombre FROM estados_equipo ORDER BY nombre')->fetchAll());
-        $responsibles = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area']], $this->query('SELECT r.id,r.nombre, MAX(ar.nombre) AS area FROM responsables r LEFT JOIN asignaciones a ON a.responsable_id=r.id AND a.vigente=1 LEFT JOIN areas ar ON ar.id=a.area_id WHERE r.activo=1 GROUP BY r.id,r.nombre ORDER BY r.nombre,r.id')->fetchAll());
-        $parents = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'model'=>$r['modelo']], $this->query("SELECT e.id,e.codigo_inventario,m.nombre AS modelo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id WHERE t.codigo IN ('LAPTOP','PC') AND s.codigo<>'BAJA' ORDER BY e.codigo_inventario")->fetchAll());
+        $responsibles = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area'],'equipment'=>$r['equipo']], $this->query("SELECT r.id,r.nombre, MAX(ar.nombre) AS area,
+            (SELECT CONCAT_WS(' · ',mr.nombre,er.numero_serie) FROM asignaciones ax JOIN equipos er ON er.id=ax.equipo_id
+                JOIN modelos mr ON mr.id=er.modelo_id WHERE ax.responsable_id=r.id ORDER BY ax.vigente DESC,ax.iniciada_en DESC LIMIT 1) AS equipo
+            FROM responsables r LEFT JOIN asignaciones a ON a.responsable_id=r.id AND a.vigente=1 LEFT JOIN areas ar ON ar.id=a.area_id
+            WHERE r.activo=1 GROUP BY r.id,r.nombre ORDER BY r.nombre,r.id")->fetchAll());
+        $parents = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'model'=>$r['modelo'],'serial'=>$r['numero_serie']], $this->query("SELECT e.id,e.codigo_inventario,e.numero_serie,m.nombre AS modelo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id WHERE t.codigo IN ('LAPTOP','PC') AND s.codigo<>'BAJA' ORDER BY m.nombre,e.numero_serie,e.id")->fetchAll());
         return ['catalogs'=>$catalogs,'states'=>$states,'responsibles'=>$responsibles,'parents'=>$parents];
     }
     public function dashboard(): array

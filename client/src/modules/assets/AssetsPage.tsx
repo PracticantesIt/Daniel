@@ -186,7 +186,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         }}>
           <label className="registry-search">
             <Search size={17} aria-hidden="true" />
-            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Id, nombre o custodio"
+            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Nombre, modelo o responsable"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
@@ -243,7 +243,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           )}
         </form>
         {result.error && <div className="message error" role="alert">{result.error}<button className="text-button" onClick={result.reload}>Reintentar</button></div>}
-        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por el Id o nombre del activo." />}
+        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por nombre o modelo del activo." />}
         {tab === 'register' && !assets.loading && !!assets.data?.items.length && (
           <div className="table-scroll">
             <table className="records-table registry-table">
@@ -256,7 +256,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                 {assets.data.items.map((asset) => (
                   <tr key={assetPath(asset)}>
                     <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
-                      <span><strong>{asset.name}</strong><small>{assetIdentifier(asset, asset.code)}</small></span><ArrowUpRight size={16} />
+                      <span><strong>{asset.name}</strong>{(assetIdentifier(asset, asset.code) || asset.serial || asset.imeis) && <small>{assetIdentifier(asset, asset.code) || asset.serial || asset.imeis}</small>}</span><ArrowUpRight size={16} />
                     </button></td>
                     <td>{assetCategories[asset.category]}</td>
                     <td>{asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian || '—'}</td>

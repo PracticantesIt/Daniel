@@ -38,6 +38,7 @@ import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
 import { AssetTraceView } from '../client/src/modules/assets/AssetAuditViews';
+import { verifyReturnIdentity } from '../client/src/modules/assets/returnModel';
 import { responsibleChoice, responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
 import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -140,7 +141,6 @@ test('Etiquetas: muestra la última entrega en almacén y el responsable actual 
 
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
   const computerColumns = [
-    'Id',
     'Usuario',
     'Área',
     'Lugar',
@@ -153,8 +153,8 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
   const expected: Record<DeviceType, string[]> = {
     LAPTOP: computerColumns,
     PC: computerColumns,
-    TELEFONO: ['Id', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
-    OTRO: ['Id', 'Usuario', 'Área', 'Modelo', 'Descripción', 'Cantidad'],
+    TELEFONO: ['Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
+    OTRO: ['Usuario', 'Área', 'Modelo', 'Descripción', 'Cantidad'],
   };
   for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
     const columns = equipmentColumns(type);
@@ -178,7 +178,7 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     assert.equal(html.includes('000000000000001'), type === 'TELEFONO');
     assert.equal(html.includes('+524421111111'), type === 'TELEFONO');
     assert(html.includes('scope="col"'));
-    assert.equal(columns[0].value(sampleRecord), '9007199254740993');
+    assert(!columns.some((column) => column.key === 'id') && !html.includes('Id ' + sampleId));
     assert(!html.includes('LAP1'));
     if (type === 'OTRO') {
       assert(html.includes('Cada fila representa una unidad de inventario.'));
@@ -209,6 +209,19 @@ test('Trazabilidad: ofrece filtros combinables de persona, identificador y área
     assert(html.includes(label));
   assert(html.includes('Aplicar filtros') && html.includes('Limpiar filtros'));
   assert(html.includes('todas las páginas'));
+  assert(html.includes('trace-filter-heading') && html.includes('Modelo o nombre'));
+  assert(!html.includes('Id o modelo'));
+});
+
+test('Devolución: verifica el nombre y el modelo sin solicitar identificadores internos', () => {
+  const context = { responsible: 'José Pérez', responsibleId: entityId('12'), model: 'HP ZBOOK G5',
+    equipmentId: entityId('696'), identifierLabel: 'Id del equipo' };
+  assert.deepEqual(verifyReturnIdentity(context, '  JOSÉ   PÉREZ ', 'hp zbook g5'),
+    { responsibleId: entityId('12'), identifier: entityId('696') });
+  assert.throws(() => verifyReturnIdentity(context, 'Otra persona', 'HP ZBOOK G5'), /nombre/);
+  assert.throws(() => verifyReturnIdentity(context, 'José Pérez', 'Otro modelo'), /modelo/);
+  assert.deepEqual(verifyReturnIdentity({ ...context, identifierLabel: 'Número de serie' }, 'José Pérez', ' SERIE-1 '),
+    { responsibleId: entityId('12'), identifier: 'SERIE-1' });
 });
 
 interface ClickProps {
@@ -245,8 +258,8 @@ test('Inventarios: pulsar una fila abre el equipo una vez y los botones de accio
   assert.deepEqual(opened, [sampleId]);
   opened.length = 0;
   const cells = elements(row, 'td');
-  const primary = elements(cells[0], 'button')[0];
-  assert.equal(primary.props['aria-label'], 'Editar equipo ' + sampleId);
+  const primary = cells.flatMap((cell) => elements(cell, 'button')).find((button) => button.props['aria-label']?.startsWith('Editar equipo'))!;
+  assert.equal(primary.props['aria-label'], 'Editar equipo ' + sampleRecord.model + ', serie ' + sampleRecord.serial);
   let stopped = false;
   const event = {
     stopPropagation() {
@@ -255,7 +268,7 @@ test('Inventarios: pulsar una fila abre el equipo una vez y los botones de accio
   };
   primary.props.onClick?.(event);
   if (!stopped) row.props.onClick(event);
-  assert.deepEqual(opened, [sampleId], 'el Id también funciona como botón con teclado sin abrir dos paneles');
+  assert.deepEqual(opened, [sampleId], 'el modelo también funciona como botón con teclado sin abrir dos paneles');
   opened.length = 0;
   stopped = false;
   cells.at(-1)?.props.onClick?.(event);
@@ -272,10 +285,10 @@ test('Inventarios: pulsar una fila abre el equipo una vez y los botones de accio
       openLabel="Ver"
     />,
   );
-  assert(readonly.includes('aria-label="Ver equipo ' + sampleId + '"'));
+  assert(readonly.includes('aria-label="Ver equipo ' + sampleRecord.model + ', serie ' + sampleRecord.serial + '"'));
 });
 
-test('Equipos: el panel de edición precarga los datos, conserva el Id numérico y ofrece actualizar o eliminar', () => {
+test('Equipos: el panel de edición muestra modelo y serie sin mostrar el identificador interno', () => {
   const options: EquipmentOptions = {
     catalogs: {
       models: [
@@ -336,8 +349,8 @@ test('Equipos: el panel de edición precarga los datos, conserva el Id numérico
       />,
     );
   const html = render(sampleRecord);
-  assert(html.includes('Id numérico ' + sampleId) && html.includes('id="equipment-id"'));
-  assert(html.toLowerCase().includes('readonly=""'));
+  assert(!html.includes('Id numérico') && !html.includes('id="equipment-id"'));
+  assert(html.includes(sampleRecord.model));
   assert(html.includes('value="000ABC123"'));
   assert(!html.includes('equipment-code') && !html.includes('value="LAP1"'));
   assert(!html.includes('id="equipment-hostname"') && !html.includes('value="GRAMMER-01"'));
@@ -403,18 +416,12 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     responsibleId: null,
     responsibleName: 'Nombre Nuevo',
   });
-  assert.deepEqual(responsibleDestination(' josé pérez ', [first]), {
-    responsibleId: null,
-    responsibleName: 'josé pérez',
-  });
+  assert.deepEqual(responsibleDestination(' josé pérez ', [first]), { responsibleId: first.id, responsibleName: null });
   assert.deepEqual(responsibleDestination('', [first]), {
     responsibleId: null,
     responsibleName: null,
   });
-  assert.deepEqual(responsibleDestination('José Pérez', [first, other]), {
-    responsibleId: null,
-    responsibleName: 'José Pérez',
-  });
+  assert.throws(() => responsibleDestination('José Pérez', [first, other]), /varias opciones/);
   assert.deepEqual(responsibleDestination(responsibleLabel(other), [first, other]), {
     responsibleId: other.id,
     responsibleName: null,
@@ -430,9 +437,19 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
     }),
     { responsibleId: first.id, responsibleName: null },
   );
+  const sameAreaA = { ...first, equipment: 'HP ZBOOK · SERIE-A' };
+  const sameAreaB = { ...first, id: other.id, equipment: 'HP ZBOOK · SERIE-B' };
+  const labeled = [sameAreaA, sameAreaB].map(responsibleChoice);
+  assert.deepEqual(responsibleDestination(choiceLabel(labeled[1], labeled), [sameAreaA, sameAreaB]),
+    { responsibleId: other.id, responsibleName: null });
+  assert(!choiceLabel(labeled[1], labeled).includes('Id '));
+  const identical = [sameAreaA, { ...sameAreaA, id: other.id }];
+  const identicalChoices = identical.map(responsibleChoice);
+  assert.deepEqual(responsibleDestination(choiceLabel(identicalChoices[1], identicalChoices), identical),
+    { responsibleId: other.id, responsibleName: null });
   assert.throws(() => responsibleDestination('a'.repeat(181), []), /180/);
 });
-test('Captura libre: las sugerencias conservan Ids, distinguen homónimos y reutilizan nombres escritos', () => {
+test('Captura libre: las sugerencias distinguen homónimos sin mostrar identificadores internos', () => {
   const first = { id: sampleId, name: 'Ingeniería', active: true, version: 'original', code: null };
   const second = { ...first, id: entityId('9007199254740994') };
   assert.equal(resolveChoice('  ingenieri\u0301a  ', [first])?.id, sampleId);
@@ -441,8 +458,9 @@ test('Captura libre: las sugerencias conservan Ids, distinguen homónimos y reut
   assert.equal(resolveChoice('Área nueva', [first]), null);
   assert.equal(resolveChoice('Área inventada · Id ' + sampleId, [first]), null);
   assert.equal(resolveChoice('Ingeniería', [first, second], second.id)?.id, second.id);
-  assert.equal(resolveChoice(choiceLabel(second), [first, second], first.id)?.id, second.id);
-  assert.throws(() => resolveChoice('Ingeniería', [first, second]), /sugerencias/);
+  assert.equal(resolveChoice(choiceLabel(second, [first, second]), [first, second], first.id)?.id, second.id);
+  assert(!choiceLabel(second, [first, second]).includes(second.id));
+  assert.throws(() => resolveChoice('Ingeniería', [first, second]), /sugerencia/);
   assert.equal(resolveChoice('IT/Producción', [{ ...first, name: 'IT-Producción' }]), null);
   const models = [
     { ...first, name: 'Modelo común', detail: 'Marca A' },
@@ -487,7 +505,7 @@ test('Captura libre: el selector conserva entrada libre y altas separadas del en
   assert.throws(() => parseOptionCreated({ option: { ...option, id: 1 }, created: true }));
 });
 
-test('Catálogos: la búsqueda de opciones admite acentos, detalles e IDs sin alterar las opciones originales', () => {
+test('Catálogos: la búsqueda de opciones admite acentos y detalles sin mostrar identificadores', () => {
   const choices = [
     { id: sampleId, name: 'Ingeniería', detail: 'Planta norte' },
     { id: entityId('9007199254740994'), name: 'Logística' },
@@ -499,7 +517,7 @@ test('Catálogos: la búsqueda de opciones admite acentos, detalles e IDs sin al
   assert.deepEqual(filterCatalogChoices(choices, 'ingenieria'), [choices[0], choices[2]]);
   assert.deepEqual(filterCatalogChoices(choices, 'LOGI\u0301STICA'), [choices[1]]);
   assert.deepEqual(filterCatalogChoices(choices, 'norte'), [choices[0]]);
-  assert.deepEqual(filterCatalogChoices(choices, sampleId), [choices[0]]);
+  assert.deepEqual(filterCatalogChoices(choices, sampleId), []);
   assert.deepEqual(filterCatalogChoices(choices, choiceLabel(choices[2])), [choices[2]]);
   assert.deepEqual(filterCatalogChoices(choices, 'Área nueva'), []);
   assert.equal(JSON.stringify(choices), original);

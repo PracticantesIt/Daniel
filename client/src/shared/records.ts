@@ -40,6 +40,7 @@ export interface LinkedEquipment {
   id: EntityId;
   code: string;
   model: string;
+  serial?: string | null;
 }
 export interface EquipmentResponsible {
   assignmentId: EntityId;
@@ -109,7 +110,7 @@ export function equipmentStatusLabel(record: EquipmentRecord): string {
 
 function linked(value: unknown): LinkedEquipment {
   const r = object(value);
-  return { id: entityId(r.id), code: text(r.code), model: text(r.model) };
+  return { id: entityId(r.id), code: text(r.code), model: text(r.model), serial: nullableText(r.serial ?? null) };
 }
 export function parseEquipment(value: unknown): EquipmentRecord {
   const r = object(value);
@@ -159,6 +160,7 @@ export interface ResponsibleOption {
   id: EntityId;
   name: string;
   area: string | null;
+  equipment?: string | null;
 }
 export interface EquipmentOptions {
   catalogs: Catalogs;
@@ -176,7 +178,7 @@ export function parseEquipmentOptions(value: unknown): EquipmentOptions {
     }),
     responsibles: array(r.responsibles, (value) => {
       const s = object(value);
-      return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area) };
+      return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area), equipment: nullableText(s.equipment ?? null) };
     }),
     parents: array(r.parents, linked),
   };
@@ -226,6 +228,7 @@ export interface HistoryRecord {
   id: EntityId;
   equipmentId: EntityId | null;
   equipmentCode: string | null;
+  equipmentModel?: string | null;
   actor: string | null;
   action: string;
   entity: string;
@@ -244,6 +247,7 @@ function parseHistoryRecord(value: unknown): HistoryRecord {
     id: entityId(r.id),
     equipmentId: nullableId(r.equipmentId),
     equipmentCode: nullableText(r.equipmentCode),
+    equipmentModel: nullableText(r.equipmentModel ?? null),
     actor: nullableText(r.actor),
     action: text(r.action),
     entity: text(r.entity),

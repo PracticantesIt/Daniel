@@ -55,7 +55,7 @@ export function equipmentLabel(record: EquipmentRecord): EquipmentLabel {
     id: record.id,
     responsible: person || 'Sin asignar',
     area: record.area || 'Sin área',
-    identifier: identifier || 'ID ' + record.id,
+    identifier: identifier || 'Sin serie o IMEI',
     model: record.model,
   };
 }

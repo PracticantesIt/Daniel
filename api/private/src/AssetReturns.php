@@ -65,7 +65,7 @@ trait ManagesAssetReturns
     {
         if ($context['responsibleId'] !== $input['responsibleId'] ||
             !in_array(strtoupper($input['identifier']),array_map('strtoupper',$context['identifiers']),true)) {
-            throw new HttpFailure(409,'El Id del responsable o el identificador del equipo no coincide con la asignación.');
+            throw new HttpFailure(409,'El responsable o los datos del equipo no coinciden con la asignación.');
         }
         $data = [
             'equipmentVersion'=>$context['equipmentVersion'], 'equipmentId'=>$context['equipmentId'],

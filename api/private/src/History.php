@@ -32,16 +32,17 @@ trait ReadsHistory
     private function historySelect(): string
     {
         return "SELECT a.id,a.actor_usuario_id,a.equipo_id,a.accion,a.entidad,a.entidad_id,a.motivo,a.ocurrido_en,u.nombre_usuario AS actor,
-            e.codigo_inventario AS codigo_equipo,
+            e.codigo_inventario AS codigo_equipo,m.nombre AS modelo_equipo,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') ELSE NULL END AS fecha_original,
             COALESCE(STR_TO_DATE(CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') END,'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en) AS fecha_orden,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.tipoOriginal') ELSE NULL END AS tipo_original,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.cuentaOriginal') ELSE NULL END AS cuenta_original
-            FROM auditoria_eventos a LEFT JOIN usuarios u ON u.id=a.actor_usuario_id LEFT JOIN equipos e ON e.id=a.equipo_id";
+            FROM auditoria_eventos a LEFT JOIN usuarios u ON u.id=a.actor_usuario_id LEFT JOIN equipos e ON e.id=a.equipo_id
+            LEFT JOIN modelos m ON m.id=e.modelo_id";
     }
     private function historyRecord(array $r): array
     {
-        return ['id'=>(string)$r['id'],'equipmentId'=>$r['equipo_id']===null?null:(string)$r['equipo_id'],'equipmentCode'=>$r['codigo_equipo'],
+        return ['id'=>(string)$r['id'],'equipmentId'=>$r['equipo_id']===null?null:(string)$r['equipo_id'],'equipmentCode'=>$r['codigo_equipo'],'equipmentModel'=>$r['modelo_equipo'],
             'actor'=>$r['actor']??$r['cuenta_original'],'action'=>$r['tipo_original']??$r['accion'],'entity'=>$r['entidad'],'entityId'=>$r['entidad_id'],
             'reason'=>$r['motivo'],'occurredAt'=>$r['ocurrido_en'],'originalDate'=>$r['fecha_original']];
     }
@@ -62,8 +63,12 @@ trait ReadsHistory
         }
         if ($equipment!=='') { $where.=' AND a.equipo_id=?'; $values[]=EntityId::parse($equipment)->value; }
         if ($search!=='') {
-            $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR u.nombre_usuario LIKE ? ESCAPE '=' OR e.codigo_inventario LIKE ? ESCAPE '=' OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=')";
-            array_push($values,...array_fill(0,6,searchLike($search)));
+            $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR u.nombre_usuario LIKE ? ESCAPE '='
+                OR CONVERT(e.codigo_inventario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
+                OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '='
+                OR EXISTS (SELECT 1 FROM asignaciones hx JOIN responsables persona ON persona.id=hx.responsable_id
+                    WHERE hx.equipo_id=a.equipo_id AND persona.nombre LIKE ? ESCAPE '='))";
+            array_push($values,...array_fill(0,8,searchLike($search)));
         }
         $select=$this->historySelect().$where;
         $outer=' WHERE 1=1';

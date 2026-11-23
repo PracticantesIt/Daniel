@@ -40,7 +40,7 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title="Baja segura" subtitle={'Id ' + id + (record.data ? ' · ' + record.data.model : '')} onClose={onClose} busy={busy} wide>
+    <RecordDialog title="Baja segura" subtitle={record.data?.model} onClose={onClose} busy={busy} wide>
       {(error || record.error) && <p className="message error registry-dialog-message" role="alert">{error || record.error}</p>}
       {record.loading && <EmptyState loading />}
       {record.data && (

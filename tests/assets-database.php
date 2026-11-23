@@ -163,6 +163,13 @@ scenario('MariaDB reporte: distingue primeras entregas de transferencias', funct
 
 scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas las páginas', function () use ($api,$data,$repo,$transferEquipment) {
     $areas = $repo->equipmentOptions()['catalogs']->areas;
+    $groups = $data($api('GET','/tracking',[],['mode'=>'reassignments','q'=>'Custodio anterior de reporte']));
+    $group = array_values(array_filter($groups['items'],fn(array $item): bool => $item['key']===$transferEquipment['id']));
+    check(count($group)===1 && $group[0]['title']===$transferEquipment['model'] && $group[0]['detail']==='SERIE-REPORTE-TRANSFERENCIA',
+        'Busca por responsable y presenta el modelo y la serie del equipo.');
+    $history = $data($api('GET','/history',[],['q'=>'Custodio anterior de reporte']));
+    check(count(array_filter($history['items'],fn(array $item): bool => $item['equipmentId']===$transferEquipment['id']
+        && $item['equipmentModel']===$transferEquipment['model']))>0, 'El histórico busca personas y devuelve el modelo.');
     $options=$data($api('GET','/assets/trace/options'));
     check(in_array('Custodio anterior de reporte',$options['users']['items'],true), 'La lista incluye responsables registrados.');
     check(in_array('SERIE-REPORTE-TRANSFERENCIA',$options['serials']['items'],true), 'La lista incluye seriales.');

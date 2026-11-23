@@ -38,12 +38,12 @@ function lines(value: string, width: number, font: PDFFont, size: number, suppor
   });
 }
 
-export async function renderReturnPdf(assignment: EntityId, draft: ReturnDraft): Promise<Uint8Array> {
+export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft): Promise<Uint8Array> {
   const [regular, bold, logoBytes] = await Promise.all([
     resource('fonts/LiberationSans-Regular.ttf'), resource('fonts/LiberationSans-Bold.ttf'), resource('grammer-logo.png'),
   ]);
   const pdf = await PDFDocument.create();
-  pdf.setTitle('Comprobante de devolución · Asignación ' + assignment);
+  pdf.setTitle('Comprobante de devolución');
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(regular, { subset: true });
   const heading = await pdf.embedFont(bold, { subset: true });
@@ -59,7 +59,7 @@ export async function renderReturnPdf(assignment: EntityId, draft: ReturnDraft):
   function header() {
     page.drawImage(logo, { x: left, y: 709, width: 72, height: 72 * logo.height / logo.width });
     page.drawText('Comprobante de devolución', { x: 147, y: 732, font: heading, size: 23, color: blue });
-    page.drawText('IT Querétaro  /  Asignación ' + assignment, { x: 147, y: 711, font, size: 11, color: ink });
+    page.drawText('IT Querétaro  /  Devolución de equipo', { x: 147, y: 711, font, size: 11, color: ink });
     page.drawLine({ start: { x: left, y: 693 }, end: { x: right, y: 693 }, thickness: 1, color: line });
     y = 670;
   }
@@ -80,9 +80,10 @@ export async function renderReturnPdf(assignment: EntityId, draft: ReturnDraft):
 
   const data = draft.checklist;
   header();
-  field('Fecha y equipo', calendarDate(data.date) + '  /  Id ' + data.equipmentId + '  /  ' + data.model);
+  field('Fecha y equipo', calendarDate(data.date) + '  /  ' + data.model);
   field('Custodio verificado', data.responsible + '  /  ' + data.area + '  /  ' + data.location);
-  field(data.identifierLabel + ' validado', data.identifier);
+  if (data.identifierLabel === 'Id del equipo') field('Identificación', 'Sin serie o IMEI registrado; modelo verificado.');
+  else field(data.identifierLabel + ' validado', data.identifier);
   field('Accesorios verificados', data.accessories);
   field('Estado físico', physicalConditions[data.condition]);
   if (data.completeness) field('Equipo y accesorios',

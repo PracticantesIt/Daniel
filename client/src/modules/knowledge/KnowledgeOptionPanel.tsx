@@ -163,8 +163,8 @@ export function KnowledgeOptionPanel({
       </form>
       <p className="knowledge-catalog-selection" id={selectionId}>
         {selected
-          ? 'Seleccionado: Id ' +
-            selected.id +
+          ? 'Seleccionado: ' +
+            selected.name +
             (selected.active
               ? '. Actualizar guarda los cambios de este registro.'
               : '. Actualizar reactiva este registro.')
@@ -214,7 +214,7 @@ export function KnowledgeOptionPanel({
                         select(option);
                       }}
                       disabled={locked}
-                      aria-label={'Seleccionar ' + singular + ' ' + option.name + ', Id ' + option.id}
+                      aria-label={'Seleccionar ' + singular + ' ' + option.name}
                       aria-pressed={selected?.id === option.id}
                     >
                       {option.name}

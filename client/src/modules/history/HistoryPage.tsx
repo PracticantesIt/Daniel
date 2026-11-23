@@ -82,7 +82,7 @@ function AuditValue({ value, hideEquipmentCode }: { value: JsonValue; hideEquipm
   return (
     <dl className="audit-values">
       {Object.entries(value)
-        .filter(([key]) => !internal.has(key) && (!hideEquipmentCode || !equipmentCodes.has(key)))
+        .filter(([key]) => !internal.has(key) && !/(?:^id$|_id$|Id$)/.test(key) && (!hideEquipmentCode || !equipmentCodes.has(key)))
         .map(([key, item]) =>
           key === 'sources' || key === 'fields' || key === 'components' ? (
             <div key={key}>
@@ -129,7 +129,7 @@ function EventViewer({
               <div className="event-meta">
                 <span>{event.data.actor ?? 'Sistema'}</span>
                 <span>{historyDate(event.data)}</span>
-                {event.data.equipmentId && <strong>Id {event.data.equipmentId}</strong>}
+                {event.data.equipmentModel && <strong>{event.data.equipmentModel}</strong>}
               </div>
               {event.data.reason && <p className="inline-note">{event.data.reason}</p>}
               {event.data.originalDate && (
@@ -187,7 +187,7 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
         historyDate(r),
         r.actor,
         r.action,
-        r.equipmentId,
+        r.equipmentModel ?? '',
         r.entity,
         r.reason,
       ]),
@@ -357,11 +357,11 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
                         </span>
                       )}
                     </td>
-                    <td>{item.equipmentId ?? '—'}</td>
+                    <td>{item.equipmentModel ?? '—'}</td>
                     <td>
                       <button
                         className="edit-button"
-                        aria-label={'Ver cambio ' + item.id}
+                        aria-label={'Ver cambio de ' + (item.equipmentModel ?? item.action)}
                         onClick={() => setSelected(item.id)}
                       >
                         <Eye size={15} />

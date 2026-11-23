@@ -8,7 +8,7 @@ import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
-import { parseReturnDetail, physicalConditions } from './returnModel';
+import { parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
 import type { ReturnDetail } from './returnModel';
 
 export function AssetReturnDialog({ assignment, session, onExpired, onClose, onSaved }: {
@@ -36,9 +36,10 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const form = new FormData(event.currentTarget);
     setBusy(true); setError('');
     try {
+      const identity = verifyReturnIdentity(data, String(form.get('responsibleName')), String(form.get('identifier')));
       await save('', {
         version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
-        responsibleId: String(form.get('responsibleId')).trim(), identifier: String(form.get('identifier')),
+        ...identity,
         date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
         damage: form.get('damage'), backup: form.get('backup') || null, completeness: form.get('completeness'),
       });
@@ -79,7 +80,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const current = draft?.checklist.equipmentVersion === data?.equipmentVersion;
   return (
     <RecordDialog title={closed ? 'Devolución registrada' : 'Devolver equipo'}
-      subtitle={data ? 'Id ' + data.equipmentId + ' · ' + data.model + ' · Asignación ' + assignment : undefined}
+      subtitle={data ? data.model + ' · ' + data.responsible : undefined}
       onClose={onClose} busy={busy} wide>
       <div className="record-body">
         {(error || result.error) && <p className="message error" role="alert">{error || result.error}</p>}
@@ -146,14 +147,14 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
     <form className="return-form" onSubmit={onSubmit}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="checkbox-field form-span">
-          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} (Id {data.responsibleId}).
+          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y la asignación del equipo.
         </label>
-        <label className="field"><span>Id del responsable verificado</span>
-          <input className="form-input" name="responsibleId" inputMode="numeric" pattern="[1-9][0-9]{0,19}"
-            defaultValue={saved && data.responsibleId} maxLength={20} required />
+        <label className="field"><span>Nombre del responsable verificado</span>
+          <input className="form-input" name="responsibleName" defaultValue={saved?.responsible} maxLength={180} required />
         </label>
-        <label className="field"><span>{data.identifierLabel} del equipo recibido</span>
-          <input className="form-input" name="identifier" defaultValue={saved?.identifier} maxLength={100} required />
+        <label className="field"><span>{data.identifierLabel === 'Id del equipo' ? 'Modelo' : data.identifierLabel} del equipo recibido</span>
+          <input className="form-input" name="identifier" defaultValue={data.identifierLabel === 'Id del equipo' ? (saved ? data.model : '') : saved?.identifier} maxLength={180} required />
+          {data.identifierLabel === 'Id del equipo' && <small>Sin serie o IMEI registrado; verifica el modelo y la asignación física.</small>}
         </label>
         <label className="field"><span>Fecha de devolución</span>
           <input className="form-input" name="date" type="date" min="1900-01-01" max={mexicoToday()} defaultValue={saved?.date ?? mexicoToday()} required />

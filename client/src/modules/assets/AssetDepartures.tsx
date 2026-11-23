@@ -6,6 +6,7 @@ import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { resolveChoice } from '../../shared/catalogChoices';
 import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { formatDate, parseEquipmentOptions, parsePage } from '../../shared/records';
+import { responsibleChoice } from '../../shared/responsibles';
 import { entityId, errorMessage, integer, invalid, nullableText, object, text } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { AssetReturnDialog } from './AssetReturnDialog';
@@ -99,7 +100,7 @@ export function AssetDepartures({ session, onExpired, onChanged }: DepartureProp
       <form className="list-toolbar" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(draft.trim()); }}>
         <label className="registry-search">
           <Search size={17} aria-hidden="true" />
-          <input className="form-input" type="search" aria-label="Buscar expediente" placeholder="Persona, folio o Id"
+          <input className="form-input" type="search" aria-label="Buscar expediente" placeholder="Persona o folio de RH"
             value={draft} maxLength={100} onChange={(event) => setDraft(event.target.value)} />
         </label>
         <button className="secondary-button">Buscar</button>
@@ -129,7 +130,7 @@ export function AssetDepartures({ session, onExpired, onChanged }: DepartureProp
                   <td><button className="text-button registry-item-link" onClick={() => setSelected(entry.id)}>
                     {entry.folio}<ArrowUpRight size={16} aria-hidden="true" />
                   </button></td>
-                  <td>{entry.responsible} · Id {entry.responsibleId}</td>
+                  <td>{entry.responsible}</td>
                   <td>{formatDate(entry.createdAt)}</td><td>{entry.pending}</td><td>{entry.closedAt ? 'Cerrado' : 'Abierto'}</td>
                 </tr>
               ))}
@@ -155,7 +156,7 @@ function OpenDepartureForm({ session, onExpired, onClose, onSaved }: DeparturePr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
-  const people = options.data?.responsibles.map(({ id, name, area }) => ({ id, name, detail: area ?? undefined })) ?? [];
+  const people = options.data?.responsibles.map(responsibleChoice) ?? [];
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || options.loading) return;
@@ -179,7 +180,7 @@ function OpenDepartureForm({ session, onExpired, onClose, onSaved }: DeparturePr
         <fieldset className="form-grid" disabled={busy || options.loading}>
           <div className="form-span">
             <CatalogChoiceField id="departure-person" label="Responsable" value={name} onChange={setName} choices={people}
-              nameLimit={180} required hint="Confirma el Id y el área si aparecen nombres iguales." />
+              nameLimit={180} required hint="Confirma el área y las asignaciones cuando haya nombres iguales." />
           </div>
           <div className="field form-span">
             <label htmlFor="departure-folio">Folio de RH</label>
@@ -240,7 +241,7 @@ function DepartureDialog({ id, session, onExpired, onClose, onChanged }: Departu
   return (
     <>
       <RecordDialog title={entry ? 'Baja · ' + entry.responsible : 'Expediente de baja'}
-        subtitle={entry && 'Folio ' + entry.folio + ' · Responsable Id ' + entry.responsibleId} onClose={onClose} busy={busy} wide>
+        subtitle={entry && 'Folio ' + entry.folio} onClose={onClose} busy={busy} wide>
         {detail.error && <div className="message error" role="alert">{detail.error}</div>}
         {detail.loading && <EmptyState loading />}
         {entry && detail.data && (
@@ -267,12 +268,11 @@ function DepartureDialog({ id, session, onExpired, onClose, onChanged }: Departu
                   <div className="registry-event-heading">
                     <strong>{item.concept}</strong><span>{departureOutcomes[item.outcome]}</span>
                   </div>
-                  {item.equipmentId && <p>Equipo Id {item.equipmentId} · Asignación {item.assignmentId}</p>}
                   {item.date && <p>{calendarDate(item.date)} · {item.checkedBy}</p>}
                   {item.sap && <p>{sapLabels[item.sap]}</p>}
                   {item.type === 'ACCESOS' && !item.sap && !entry.closedAt && <p>Pendiente de confirmación manual en SAP.</p>}
                   {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}
-                  {item.movementId && <p>Devolución registrada · Movimiento {item.movementId}</p>}
+                  {item.movementId && <p>Devolución registrada</p>}
                   {item.assignmentId && (item.returnChecklist || (!entry.closedAt && item.outcome === 'PENDIENTE' && item.assignmentActive)) && (
                     <button className="text-button" disabled={busy} onClick={() => setReturnId(item.assignmentId)}>
                       {item.returnChecklist ? 'Ver comprobante' : 'Devolver equipo'}
