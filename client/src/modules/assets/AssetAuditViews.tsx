@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowUpRight, ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
 import { api, ApiError, base } from '../../shared/api';
@@ -28,24 +28,68 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
   label: string; values: string[]; selected: string[]; truncated: boolean; onChange: (selected: string[]) => void;
 }) {
   const [search, setSearch] = useState('');
+  const [open, setOpen] = useState(false);
+  const [placement, setPlacement] = useState({ above: false, maxHeight: 320 });
+  const field = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popupId = useId();
   const visible = values.filter((value) => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  return <details className="trace-choice">
-    <summary><span><strong>{label}</strong><small>{selected.length ? selected.length + ' seleccionados' : 'Todos'}</small></span><ChevronDown size={17} aria-hidden="true" /></summary>
-    <div className="trace-choice-body">
-    <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
-      placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
-    <div className="trace-choice-list">
-      {visible.map((value) => <label key={value}>
-        <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
-          onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
-        <span>{value}</span>
-      </label>)}
-      {!visible.length && <span>Sin opciones coincidentes.</span>}
-    </div>
-    {selected.length > 0 && <button className="text-button" type="button" onClick={() => onChange([])}>Limpiar selección</button>}
-    <small>Hasta 10 valores por filtro.{truncated ? ' La lista está limitada; usa el campo de búsqueda principal para otros valores.' : ''}</small>
-    </div>
-  </details>;
+  useEffect(() => {
+    if (!open) return;
+    function position() {
+      const bounds = trigger.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const below = window.innerHeight - bounds.bottom;
+      const above = bounds.top;
+      const opensAbove = below < 240 && above > below;
+      const height = Math.max(80, Math.min(320, Math.floor((opensAbove ? above : below) - 12)));
+      setPlacement((current) => current.above === opensAbove && current.maxHeight === height
+        ? current : { above: opensAbove, maxHeight: height });
+    }
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !field.current?.contains(event.target)) setOpen(false);
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    position();
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [open]);
+  return <div ref={field} className={'trace-choice' + (open ? ' is-open' : '') + (placement.above ? ' opens-up' : '')}
+    onBlur={(event) => { if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button ref={trigger} type="button" className="trace-choice-trigger" aria-expanded={open} aria-controls={popupId}
+      onClick={() => setOpen((current) => !current)}>
+      <span><strong>{label}</strong><small>{selected.length ? selected.length + (selected.length === 1 ? ' seleccionado' : ' seleccionados') : 'Todos'}</small></span>
+      <ChevronDown size={17} aria-hidden="true" />
+    </button>
+    {open && <div id={popupId} className="trace-choice-body" role="group" aria-label={'Opciones de ' + label}
+      style={{ maxHeight: placement.maxHeight }}>
+      <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
+        placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
+      <div className="trace-choice-list">
+        {visible.map((value) => <label key={value}>
+          <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
+            onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
+          <span>{value}</span>
+        </label>)}
+        {!visible.length && <span>Sin opciones coincidentes.</span>}
+      </div>
+      {selected.length > 0 && <button className="text-button" type="button" onClick={() => onChange([])}>Limpiar selección</button>}
+      <small>Hasta 10 valores por filtro.{truncated ? ' La lista está limitada; usa el campo de búsqueda principal para otros valores.' : ''}</small>
+    </div>}
+  </div>;
 }
 
 export function AssetTraceView({ onExpired, onOpen }: { onExpired: () => void; onOpen: (ref: AssetRef) => void }) {
