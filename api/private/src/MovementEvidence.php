@@ -55,11 +55,17 @@ trait StoresMovementEvidence
                 if (hash_equals($existing,$hash)) { return ['attached'=>true]; }
                 throw new HttpFailure(409,'El movimiento ya tiene un PDF archivado.');
             }
-            $this->query('INSERT INTO activos_movimientos_evidencias(movimiento_id,sha256,tamano,archivo,cargado_por) VALUES (?,?,?,?,?)',
-                [$movement->value,$hash,strlen($bytes),$bytes,$actor->value]);
-            $this->changeAudit('EVIDENCIA_MOVIMIENTO_CARGADA','activos_movimientos',$movement->value,$actor,null,
-                ['bytes'=>strlen($bytes),'sha256'=>bin2hex($hash)],$requestId,$row['equipo_id'] === null ? null : (string)$row['equipo_id']);
+            $this->archiveMovementEvidence($actor,$movement,$bytes,$row['equipo_id'] === null ? null : (string)$row['equipo_id'],$requestId);
             return ['attached'=>true];
         });
+    }
+
+    private function archiveMovementEvidence(UserId $actor, EntityId $movement, string $bytes, ?string $equipment, string $requestId): void
+    {
+        $hash = hash('sha256',$bytes,true);
+        $this->query('INSERT INTO activos_movimientos_evidencias(movimiento_id,sha256,tamano,archivo,cargado_por) VALUES (?,?,?,?,?)',
+            [$movement->value,$hash,strlen($bytes),$bytes,$actor->value]);
+        $this->changeAudit('EVIDENCIA_MOVIMIENTO_CARGADA','activos_movimientos',$movement->value,$actor,null,
+            ['bytes'=>strlen($bytes),'sha256'=>bin2hex($hash)],$requestId,$equipment);
     }
 }

@@ -1,3 +1,15 @@
+.return-identifiers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+}
+
+.return-identifiers button {
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
 .return-progress {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));

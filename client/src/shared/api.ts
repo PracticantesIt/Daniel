@@ -24,16 +24,17 @@ export async function api(
   const generation = sessionGeneration();
   let response: Response;
   const file = body instanceof Blob;
+  const form = body instanceof FormData;
   try {
     response = await fetch(base + 'api' + endpoint, {
       method,
       credentials: 'same-origin',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
       headers: {
-        ...(body ? { 'Content-Type': file ? 'application/pdf' : 'application/json' } : {}),
+        ...(body && !form ? { 'Content-Type': file ? 'application/pdf' : 'application/json' } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
       },
-      ...(body ? { body: file ? body : JSON.stringify(body) } : {}),
+      ...(body ? { body: file || form ? body : JSON.stringify(body) } : {}),
     });
   } catch (error: unknown) {
     if (signal?.aborted) throw error;

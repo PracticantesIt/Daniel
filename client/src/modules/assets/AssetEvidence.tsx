@@ -20,8 +20,8 @@ function parseAttachment(value: unknown): boolean {
   return typeof attached === 'boolean' ? attached : invalid();
 }
 
-export function MovementEvidencePdf({ movement, session, onExpired }: {
-  movement: EntityId; session: Session; onExpired: () => void;
+export function MovementEvidencePdf({ movement, session, onExpired, downloadLabel = 'Descargar PDF de evidencia' }: {
+  movement: EntityId; session: Session; onExpired: () => void; downloadLabel?: string;
 }) {
   const endpoint = '/assets/movements/' + movement + '/attachment';
   const attachment = useResource(endpoint, parseAttachment, onExpired);
@@ -43,7 +43,7 @@ export function MovementEvidencePdf({ movement, session, onExpired }: {
   }
   if (attachment.loading) return <p role="status">Buscando PDF de evidencia…</p>;
   if (attachment.error) return <p className="field-hint">{attachment.error}</p>;
-  if (attachment.data === true) return <a className="text-button" href={base + 'api' + endpoint + '?download=1'}>Descargar PDF de evidencia</a>;
+  if (attachment.data === true) return <a className="text-button" href={base + 'api' + endpoint + '?download=1'}>{downloadLabel}</a>;
   return (
     <form className="admin-form" onSubmit={upload}>
       <label className="field">

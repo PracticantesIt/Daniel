@@ -3,7 +3,6 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import { base } from '../../shared/api';
 import type { EntityId } from '../../shared/types';
-import { calendarDate } from './assetModel';
 import { handoverDestinations, handoverResults, physicalConditions } from './returnModel';
 import type { ReturnDraft } from './returnModel';
 
@@ -43,75 +42,113 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
     resource('fonts/LiberationSans-Regular.ttf'), resource('fonts/LiberationSans-Bold.ttf'), resource('grammer-logo.png'),
   ]);
   const pdf = await PDFDocument.create();
-  pdf.setTitle('Comprobante de devolución');
+  pdf.setTitle('Acta de devolución de equipo y accesorios');
+  pdf.setAuthor('GRAMMER');
+  pdf.setLanguage('es-MX');
   pdf.registerFontkit(fontkit);
   const font = await pdf.embedFont(regular, { subset: true });
   const heading = await pdf.embedFont(bold, { subset: true });
   const logo = await pdf.embedPng(logoBytes);
   const supported = new Set(font.getCharacterSet());
-  const ink = rgb(0.10, 0.20, 0.31);
-  const blue = rgb(0.00, 0.31, 0.54);
-  const line = rgb(0.73, 0.81, 0.88);
-  const left = 47, right = 565;
+  const ink = rgb(0.08, 0.08, 0.08);
+  const line = rgb(0.35, 0.35, 0.35);
+  const left = 64, right = 548, split = 208;
+  const width = right - left;
+  const data = draft.checklist;
   let page = pdf.addPage([612, 792]);
   let y = 0;
 
+  function centered(text: string, x: number, baseline: number, face: PDFFont, size: number) {
+    page.drawText(text,{ x:x - face.widthOfTextAtSize(text,size) / 2, y:baseline, font:face, size, color:ink });
+  }
   function header() {
-    page.drawImage(logo, { x: left, y: 709, width: 72, height: 72 * logo.height / logo.width });
-    page.drawText('Comprobante de devolución', { x: 147, y: 732, font: heading, size: 23, color: blue });
-    page.drawText('IT Querétaro  /  Copia para Recursos Humanos', { x: 147, y: 711, font, size: 11, color: ink });
-    page.drawLine({ start: { x: left, y: 693 }, end: { x: right, y: 693 }, thickness: 1, color: line });
-    y = 670;
+    page.drawImage(logo, { x: 236, y: 659, width: 140, height: 140 * logo.height / logo.width });
+    page.drawText('ACTA DE DEVOLUCIÓN DE EQUIPO Y ACCESORIOS', { x:left, y:635, font:heading, size:11.5, color:ink });
+    const date = new Intl.DateTimeFormat('es-MX',{ dateStyle:'long',timeZone:'UTC' }).format(new Date(data.date)).toUpperCase();
+    page.drawText(date,{ x:right - heading.widthOfTextAtSize(date,10), y:635, font:heading, size:10, color:ink });
+    page.drawText('IT Querétaro · Copia para Recursos Humanos', { x:left, y:618, font, size:10, color:ink });
+    y = 602;
   }
   function reserve(height: number) {
     if (y - height < 64) { page = pdf.addPage([612, 792]); header(); }
   }
-  function field(label: string, value: string) {
-    reserve(38);
-    page.drawText(label, { x: left, y, font: heading, size: 11, color: blue });
-    y -= 17;
-    for (const text of lines(value, right - left, font, 11, supported)) {
-      reserve(16);
-      if (text) page.drawText(text, { x: left, y, font, size: 11, color: ink });
-      y -= 15;
+  function paragraph(value: string) {
+    const size = 10.5;
+    for (const text of lines(value,width,font,size,supported)) {
+      reserve(14);
+      page.drawText(text,{ x:left, y:y - size, font, size, color:ink });
+      y -= 14;
     }
     y -= 10;
   }
+  function field(label: string, value: string) {
+    const size = 10;
+    const step = 12;
+    const text = lines(value,right-split-12,font,size,supported);
+    const keys = lines(label,split-left-12,heading,size,supported);
+    for (let offset = 0; offset < text.length;) {
+      reserve(8 + step * keys.length);
+      const fragment = text.slice(offset,offset + Math.floor((y - 64 - 8) / step));
+      const height = 8 + step * Math.max(fragment.length,keys.length);
+      page.drawRectangle({ x:left,y:y-height,width,height,borderWidth:0.5,borderColor:line });
+      page.drawLine({ start:{x:split,y},end:{x:split,y:y-height},color:line,thickness:0.5 });
+      keys.forEach((key,i)=>page.drawText(key,{ x:left+6,y:y-14-i*step,font:heading,size,color:ink }));
+      fragment.forEach((part,i)=>page.drawText(part,{ x:split+6,y:y-14-i*step,font,size,color:ink }));
+      offset += fragment.length;
+      y -= height;
+    }
+  }
 
-  const data = draft.checklist;
   header();
-  field('Fecha y equipo', calendarDate(data.date) + '  /  ' + data.model);
-  field('Custodio verificado', data.responsible + '  /  ' + data.area + '  /  ' + data.location);
-  if (data.identifierLabel === 'Id del equipo') field('Identificación', 'Sin serie o IMEI registrado; modelo verificado.');
-  else field(data.identifierLabel + ' validado', data.identifier);
-  field('Accesorios verificados', data.accessories);
+  paragraph('Por medio de esta acta se hace constar la devolución a TI del equipo y los accesorios descritos abajo. Quien entrega y quien recibe confirman con su firma el resultado de la revisión.');
+  field('Responsable', data.responsible + '  /  ' + data.area + '  /  ' + data.location);
+  field('Modelo', data.model);
+  if (data.identifierLabel === 'Id del equipo') field('Identificación', 'Modelo verificado en la entrega.');
+  else field(data.identifierLabel, data.identifier);
+  field('Accesorios recibidos', data.accessories);
   field('Estado físico', physicalConditions[data.condition]);
   if (data.completeness) field('Equipo y accesorios',
     data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes');
   field('Daños o faltantes', data.damage);
+  if (data.completeness === 'INCOMPLETO') {
+    const valuation = data.valuation;
+    field('Valor de los faltantes', valuation
+      ? new Intl.NumberFormat('es-MX',{ style:'currency',currency:valuation.currency,currencyDisplay:'code' }).format(Number(valuation.amount))
+      : 'Pendiente de valuación');
+  }
   if (data.backup) field('Respaldo de información', data.backup);
   if (data.handover) {
-    field('Documentos entregados', data.handover.documents);
+    field('Otros documentos', data.handover.documents);
     if (data.handover.destination !== 'COMPARTIDO') {
-      field('Preparación del equipo', 'Restablecimiento: ' + handoverResults[data.handover.reset]
-        + '  /  Cambio de contraseña: ' + handoverResults[data.handover.credentialChange]);
+      field('Preparación del equipo', 'Restablecimiento ' + handoverResults[data.handover.reset]
+        + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]);
     }
     field('Destino después de la recepción', handoverDestinations[data.handover.destination]);
-    field('Confirmación', 'Las firmas hacen constar la entrega del equipo y de los documentos anotados en este comprobante.');
   }
   if (draft.receipt) field('Recepción registrada', draft.receipt.evidence);
 
-  reserve(88);
-  const width = 222;
-  for (const [x, title, name] of [
-    [left, 'Nombre y firma de quien entrega', draft.receipt?.deliveredBy],
-    [right - width, 'Nombre y firma de quien recibe', draft.receipt?.receivedBy],
-  ] as const) {
-    page.drawLine({ start: { x, y: y - 36 }, end: { x: x + width, y: y - 36 }, thickness: 0.65, color: ink });
-    page.drawText(title, { x, y: y - 51, font, size: 10, color: ink });
-    if (name) lines(name, width, font, 10, supported).slice(0, 2).forEach((text, index) =>
-      page.drawText(text, { x, y: y - 64 - 12 * index, font, size: 10, color: ink }));
+  if (data.completeness === 'INCOMPLETO') {
+    y -= 12;
+    paragraph('Recursos Humanos revisará los faltantes. Si procede un descuento, la valuación asentada servirá de referencia para el importe que se acuerde con la persona trabajadora, conforme a los límites legales aplicables.');
   }
+  const signatureWidth = 201;
+  const signatures = [
+    [left, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, data.area],
+    [right - signatureWidth, 'Recibido por:', draft.receipt?.receivedBy ?? '', 'IT Querétaro'],
+  ] as const;
+  const nameLines = signatures.map(([, , name]) => lines(name,signatureWidth,font,10,supported));
+  const areaLines = signatures.map(([, , , area]) => lines(area,signatureWidth,heading,9,supported));
+  reserve(76 + 11 * Math.max(...nameLines.map((entry,index)=>entry.length+(areaLines[index]?.length ?? 0))));
+  y -= 20;
+  signatures.forEach(([x,title],column)=>{
+    const center = x + signatureWidth / 2;
+    centered(title,center,y,heading,11);
+    page.drawLine({ start:{x,y:y-41},end:{x:x+signatureWidth,y:y-41},thickness:0.65,color:ink });
+    const names = nameLines[column] ?? [];
+    names.forEach((text,i)=>centered(text,center,y-54-11*i,font,10));
+    areaLines[column]?.forEach((text,i)=>
+      centered(text,center,y-54-11*(names.length+i),heading,9));
+  });
   pdf.getPages().forEach((item, index, pages) => {
     item.drawLine({ start: { x: left, y: 49 }, end: { x: right, y: 49 }, thickness: 0.6, color: line });
     item.drawText('Inventario IT  /  GRAMMER', { x: left, y: 32, font, size: 9, color: ink });

@@ -66,13 +66,15 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         $body = [];
         $movementUpload = $method === 'POST' && movementEvidencePath($path);
         $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload);
+        $returnForm = false;
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
             $contentType = strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0]));
-            if ($contentType !== ($signedUpload ? SIGNED_PDF_MIME : 'application/json')) {
+            $returnForm = $method === 'POST' && $contentType === 'multipart/form-data' && returnUploadPath($path);
+            if (!$returnForm && $contentType !== ($signedUpload ? SIGNED_PDF_MIME : 'application/json')) {
                 throw new HttpFailure(415, $signedUpload ? 'Selecciona un PDF.' : 'Se requiere contenido JSON.');
             }
-            if (!$signedUpload) {
+            if (!$signedUpload && !$returnForm) {
                 $maximumBody = $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/') ? 131072 : 16384;
                 if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
                 try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
@@ -158,6 +160,13 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                     $payload = $movementUpload
                         ? $repo->uploadMovementEvidence($actor,$assignment,$bytes,$requestId)
                         : $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId);
+                } elseif ($returnForm) {
+                    queryFields($request['query'] ?? [],[]);
+                    $body = $request['returnFields'] ?? [];
+                    $pdf = $request['readReturnPdf']();
+                    $body['printed'] = ($body['printed'] ?? null) === '1';
+                    [$status,$payload] = handleAssetReturns($method,['',explode('/',$path)[3],'complete'],
+                        $body,$repo,$actor,$requestId,$pdf);
                 } else {
                     [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
                 }

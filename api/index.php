@@ -15,10 +15,27 @@ try {
     $route = is_string($urlPath) && str_starts_with($urlPath, $prefix . '/') ? substr($urlPath, strlen($prefix)) : '';
     $upload = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         && (Inventory\signedUploadPath($route) || Inventory\movementEvidencePath($route));
-    $input = $upload ? false : fopen('php://input', 'rb');
+    $returnForm = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && Inventory\returnUploadPath($route)
+        && strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) === 'multipart/form-data';
+    $input = $upload || $returnForm ? false : fopen('php://input', 'rb');
     $request = ['method' => $_SERVER['REQUEST_METHOD'] ?? 'GET', 'path' => $route, 'host' => $_SERVER['HTTP_HOST'] ?? '',
         'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown', 'cookies' => $_COOKIE, 'query' => $_GET,
         'body' => $input === false ? '' : stream_get_contents($input, 131073),
+        'returnFields' => $returnForm ? $_POST : [],
+        'readReturnPdf' => $returnForm ? static function (): string {
+            $file = $_FILES['pdf'] ?? null;
+            $status = $file['error'] ?? null;
+            if (in_array($status,[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)
+                || (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > Inventory\SIGNED_PDF_LIMIT + 16384) {
+                throw new Inventory\HttpFailure(413,'El PDF supera el tamaño permitido por el servidor.');
+            }
+            if (count($_FILES) !== 1 || $status !== UPLOAD_ERR_OK || !is_string($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+                throw new Inventory\HttpFailure(400,'Selecciona el PDF firmado y vuelve a intentar.');
+            }
+            $bytes = file_get_contents($file['tmp_name'],false,null,0,Inventory\SIGNED_PDF_LIMIT + 1);
+            if ($bytes === false) { throw new RuntimeException('RETURN_PDF_INPUT'); }
+            return $bytes;
+        } : null,
         'readUpload' => $upload ? static function (): string {
             $input = fopen('php://input','rb');
             if (!$input) { throw new RuntimeException('PDF_INPUT'); }

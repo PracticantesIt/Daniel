@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleAlert, CircleCheck, Clock, Printer } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Printer, Upload } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
@@ -26,6 +26,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [signedFile, setSignedFile] = useState<File | null>(null);
   const data = result.data;
   const people = responsiblePickerChoices(options.data?.responsibles ?? []);
   if (data && !people.some(({ id }) => id === data.responsibleId)) {
@@ -47,23 +48,27 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const form = new FormData(event.currentTarget);
     setBusy(true); setError('');
     try {
-      if (form.get('responsibleSelection') !== data.responsibleId) {
+      const selected = form.get('responsibleSelection');
+      if (selected && selected !== data.responsibleId) {
         throw new Error('Selecciona en la lista a la persona asignada al equipo.');
       }
       const identity = verifyReturnIdentity(data, String(form.get('responsibleName')), String(form.get('identifier')));
+      const amount = String(form.get('missingAmount') ?? '').trim();
       await save('', {
         version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
         ...identity,
         date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
         damage: form.get('damage'), backup: form.get('backup') || null, completeness: form.get('completeness'),
+        ...(amount ? { valuation: { amount, currency: form.get('missingCurrency') } } : {}),
         handover: {
           reset: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('reset'),
           credentialChange: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('credentialChange'),
-          documents: form.get('documents'),
+          documents: String(form.get('documents') ?? '').trim() || 'Sin documentos adicionales',
           destination: data.otherResponsibles > 0 ? 'COMPARTIDO' : form.get('destination'),
         },
       });
       setEditing(false);
+      setSignedFile(null);
       onSaved();
     } catch (failure: unknown) { failed(failure); }
     finally { setBusy(false); }
@@ -87,10 +92,22 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const form = new FormData(event.currentTarget);
     setBusy(true); setError('');
     try {
-      await save('/complete', {
-        version: data.draft.version, printed: form.has('printed'),
-        deliveredBy: form.get('deliveredBy'), receivedBy: form.get('receivedBy'), evidence: form.get('evidence'),
-      });
+      const { version } = data.draft;
+      const deliveredBy = String(form.get('deliveredBy') ?? '');
+      const receivedBy = String(form.get('receivedBy') ?? '');
+      if (signedFile) {
+        if (signedFile.size > 8 * 1024 * 1024) throw new Error('El PDF supera 8 MB.');
+        const closure = new FormData();
+        closure.set('version',version);
+        closure.set('printed',form.has('printed') ? '1' : '0');
+        closure.set('deliveredBy',deliveredBy);
+        closure.set('receivedBy',receivedBy);
+        closure.set('pdf',signedFile);
+        await save('/complete',closure);
+        setSignedFile(null);
+      } else {
+        await save('/complete',{ version, printed: form.has('printed'), deliveredBy, receivedBy, evidence: form.get('evidence') });
+      }
       onSaved();
     } catch (failure: unknown) { failed(failure); }
     finally { setBusy(false); }
@@ -114,7 +131,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         {data && (data.active || closed) && (
           <ol className="return-progress" aria-label="Progreso de la devolución">
             <li><span>Checklist</span><CheckStatus status={closed || current ? (issue ? 'issue' : 'done') : 'pending'} /></li>
-            <li><span>Comprobante</span><CheckStatus status={draft?.printed && (current || closed) ? 'done' : 'pending'} /></li>
+            <li><span>Acta de devolución</span><CheckStatus status={draft?.printed && (current || closed) ? 'done' : 'pending'} /></li>
             <li><span>Recepción y firmas</span><CheckStatus status={closed ? 'done' : 'pending'} /></li>
           </ol>
         )}
@@ -130,35 +147,42 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         {draft && (closed || (current && data?.active && !editing)) && (
           <section className="return-receipt">
             <div className="registry-section-heading">
-              <h3>Comprobante de devolución</h3>
+              <h3>Documentos de cierre</h3>
               <button className="secondary-button" type="button" onClick={() => void print()} disabled={busy}>
-                <Printer size={16} /> Abrir para imprimir
+                <Printer size={16} /> {closed ? 'Volver a generar acta' : 'Generar acta para firma'}
               </button>
             </div>
             {draft.receipt ? (
               <><dl className="registry-facts">
                 <div><dt>Entregó</dt><dd>{draft.receipt.deliveredBy}</dd></div>
                 <div><dt>Recibió</dt><dd>{draft.receipt.receivedBy}</dd></div>
-                <div><dt>Evidencia firmada</dt><dd><EvidenceReference value={draft.receipt.evidence} /></dd></div>
+                <div><dt>Documento de cierre</dt><dd><EvidenceReference value={draft.receipt.evidence} /></dd></div>
               </dl>
-              {draft.movementId && <MovementEvidencePdf movement={draft.movementId} session={session} onExpired={onExpired} />}
+              {draft.movementId && <MovementEvidencePdf movement={draft.movementId} session={session} onExpired={onExpired}
+                downloadLabel="Descargar acta firmada" />}
               </>
             ) : draft.printed ? (
               <form className="return-form" onSubmit={complete}>
                 <fieldset className="form-grid" disabled={busy}>
                   <label className="checkbox-field form-span">
-                    <input type="checkbox" name="printed" required /> Confirmo que se entregaron los documentos indicados y se recabaron las dos firmas en el comprobante impreso para RH.
+                    <input type="checkbox" name="printed" required /> Confirmo la entrega de los documentos indicados y que el acta tiene las dos firmas.
                   </label>
                   <PersonChoiceField name="deliveredBy" label="Quién entrega" choices={people}
                     initial={data ? { name: data.responsible, id: data.responsibleId } : undefined} />
                   <PersonChoiceField name="receivedBy" label="Quién recibe" choices={people} />
-                  <label className="field form-span"><span>Folio o enlace al comprobante firmado</span>
-                    <input name="evidence" className="form-input" required maxLength={500} />
+                  <label className="field form-span"><span><Upload size={15} aria-hidden="true" /> Acta firmada en PDF (hasta 8 MB)</span>
+                    <input className="form-input" type="file" accept=".pdf,application/pdf"
+                      onChange={(event) => setSignedFile(event.target.files?.[0] ?? null)} />
                   </label>
+                  {!signedFile && <label className="field form-span"><span>Folio o enlace al acta firmada, si se archivó por separado</span>
+                    <input name="evidence" className="form-input" required maxLength={500} />
+                  </label>}
                 </fieldset>
-                <div className="dialog-actions"><button className="primary-button" disabled={busy}>Registrar recepción</button></div>
+                <div className="dialog-actions"><button className="primary-button" disabled={busy}>
+                  {signedFile ? 'Guardar acta y cerrar devolución' : 'Registrar recepción'}
+                </button></div>
               </form>
-            ) : <p className="field-hint">Imprime el comprobante desde el visor y recaba ambas firmas.</p>}
+            ) : <p className="field-hint">Genera e imprime el acta. Una vez firmada puedes adjuntar el PDF aquí.</p>}
           </section>
         )}
       </div>
@@ -171,18 +195,28 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel?: () => void;
 }) {
   const saved = data.draft?.checklist;
+  const modelOnly = data.identifierLabel === 'Id del equipo';
+  const [identifier, setIdentifier] = useState(modelOnly && saved ? data.model : saved?.identifier ?? '');
+  const [completeness, setCompleteness] = useState<string>(saved?.completeness ?? '');
   return (
     <form className="return-form" onSubmit={onSubmit}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="checkbox-field form-span">
-          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y la asignación del equipo.
+          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y el identificador del equipo físico.
         </label>
         <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
-          choices={people} initial={saved ? { name: data.responsible, id: data.responsibleId } : undefined} />
-        <label className="field"><span>{data.identifierLabel === 'Id del equipo' ? 'Modelo' : data.identifierLabel} del equipo recibido</span>
-          <input className="form-input" name="identifier" defaultValue={data.identifierLabel === 'Id del equipo' ? (saved ? data.model : '') : saved?.identifier} maxLength={180} required />
-          {data.identifierLabel === 'Id del equipo' && <small>Sin serie o IMEI registrado; verifica el modelo y la asignación física.</small>}
-        </label>
+          choices={people} initial={{ name: data.responsible, id: data.responsibleId }} />
+        <div className="field">
+          <label><span>{modelOnly ? 'Modelo' : data.identifierLabel} del equipo recibido</span>
+            <input className="form-input" name="identifier" value={identifier} onChange={(event) => setIdentifier(event.target.value)}
+              maxLength={modelOnly ? 180 : 100} required />
+          </label>
+          {modelOnly ? <small>Sin serie o IMEI registrado. Verifica el modelo y la asignación física.</small> :
+            <div className="return-identifiers"><small>Registrado</small>{data.identifiers.map((value) => (
+              <button key={value} type="button" className="text-button" onClick={() => setIdentifier(value)}
+                aria-label={'Usar identificador registrado ' + value}>{value}</button>
+            ))}</div>}
+        </div>
         <label className="field"><span>Fecha de devolución</span>
           <input className="form-input" name="date" type="date" min="1900-01-01" max={mexicoToday()} defaultValue={saved?.date ?? mexicoToday()} required />
         </label>
@@ -190,11 +224,23 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
           initial={saved?.condition} flagged="DANADO" />
         <ReturnResultField title="Entrega completa" name="completeness"
           options={{ COMPLETO: 'Equipo y accesorios completos', INCOMPLETO: 'Con faltantes' }}
-          initial={saved?.completeness ?? undefined} flagged="INCOMPLETO" />
+          initial={saved?.completeness ?? undefined} flagged="INCOMPLETO" onChange={setCompleteness} />
         <label className="field"><span>Accesorios verificados</span>
           <textarea className="form-input form-textarea" name="accessories" defaultValue={saved?.accessories} maxLength={750} required
             placeholder="Enumera lo que recibiste o indica que el equipo no tenía accesorios." />
         </label>
+        {completeness === 'INCOMPLETO' && <>
+          <label className="field"><span>Importe valuado de los faltantes (opcional)</span>
+            <input className="form-input" name="missingAmount" inputMode="decimal" placeholder="Ej. 1250.00"
+              pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" maxLength={13} defaultValue={saved?.valuation?.amount ?? ''} />
+            <small>Si aún no hay una valuación, el acta indicará que está pendiente.</small>
+          </label>
+          <label className="field"><span>Moneda de la valuación</span>
+            <select className="form-input" name="missingCurrency" defaultValue={saved?.valuation?.currency ?? 'MXN'}>
+              <option value="MXN">MXN</option><option value="USD">USD</option>
+            </select>
+          </label>
+        </>}
         <label className="field"><span>Daños o componentes faltantes</span>
           <textarea className="form-input form-textarea" name="damage" defaultValue={saved?.damage} maxLength={750} required
             placeholder="Anota el resultado. Si todo está completo, indícalo aquí." />
@@ -218,10 +264,10 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
             </select>
           </label>
         </>}
-        <label className="field form-span"><span>Documentos entregados para el cierre</span>
-          <textarea className="form-input form-textarea" name="documents" maxLength={500} required
+        <label className="field form-span"><span>Otros documentos de cierre (opcional)</span>
+          <textarea className="form-input form-textarea" name="documents" maxLength={500}
             defaultValue={saved?.handover?.documents ?? ''}
-            placeholder="Anota qué documentos entregó la persona. Si no aplica, indícalo." />
+            placeholder="Anota los documentos que acompañan al acta." />
         </label>
       </fieldset>
       <div className="dialog-actions">
@@ -242,12 +288,13 @@ function CheckStatus({ status }: { status: 'done' | 'pending' | 'issue' | 'skipp
   return <span className="check-status" data-status={status}><figure.Icon size={14} aria-hidden="true" />{figure.label}</span>;
 }
 
-function ReturnResultField({ title, name, options, initial = '', flagged }: {
+function ReturnResultField({ title, name, options, initial = '', flagged, onChange }: {
   title: string;
   name: string;
   options: Readonly<Record<string, string>>;
   initial?: string;
   flagged?: string;
+  onChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState(initial);
   const status = value && value === flagged ? 'issue'
@@ -257,7 +304,7 @@ function ReturnResultField({ title, name, options, initial = '', flagged }: {
     <label className="field">
       <span className="return-field-caption"><span>{title}</span><CheckStatus status={status} /></span>
       <select className="form-input" name={name} aria-label={title} value={value} required
-        onChange={(event) => setValue(event.target.value)}>
+        onChange={(event) => { setValue(event.target.value); onChange?.(event.target.value); }}>
         <option value="">Selecciona el resultado</option>
         {Object.entries(options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>

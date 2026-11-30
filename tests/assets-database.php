@@ -378,11 +378,19 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
         'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Resguardo y acuse de prueba','destination'=>'ALMACEN',
     ]];
     check($api('POST',$return,array_replace($prepare,['identityConfirmed'=>false]))['status']===400,'Identidad obligatoria.');
-    check($api('POST',$return,array_replace($prepare,['identifier'=>'IMEI-INCORRECTO']))['status']===409,'Valida el IMEI.');
+    $wrongIdentifier = $api('POST',$return,array_replace($prepare,['identifier'=>'IMEI-INCORRECTO']));
+    check($wrongIdentifier['status']===409 && str_contains($wrongIdentifier['body']['message'],'IMEI capturado'),'Distingue el IMEI de la identidad.');
+    $wrongPerson = $api('POST',$return,array_replace($prepare,['responsibleId'=>'999999999']));
+    check($wrongPerson['status']===409 && str_contains($wrongPerson['body']['message'],'persona seleccionada'),'Distingue la identidad del IMEI.');
     check($api('POST',$return,array_replace($prepare,['damage'=>'']))['status']===400,'Inspección obligatoria.');
     check($api('POST',$return,array_replace($prepare,['completeness'=>'INCOMPLETO']))['status']===400,'Una entrega incompleta no queda disponible.');
     check($api('POST',$return,array_replace_recursive($prepare,['handover'=>['reset'=>'PENDIENTE']]))['status']===400,'El reset pendiente impide ofrecerlo como disponible.');
-    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $incomplete = array_replace_recursive($prepare,[
+        'completeness'=>'INCOMPLETO','damage'=>'Falta cargador','valuation'=>['amount'=>'650','currency'=>'MXN'],
+        'handover'=>['destination'=>'MANTENIMIENTO'],
+    ]);
+    $draft = $data($api('POST',$return,$incomplete))['draft'];
+    check($draft['checklist']['valuation']===['amount'=>'650.00','currency'=>'MXN'],'Conserva la valuación como decimal exacto.');
     $receipt = $receiptFields+['version'=>$draft['version']];
     check($api('POST',$return.'/complete',$receipt)['status']===409,'Exige abrir el comprobante para imprimir.');
     check($data($api('GET','/assets',[],['pending'=>'return','q'=>$phone['code']]))['total']===1,'Muestra devoluciones sin cerrar.');
@@ -391,24 +399,34 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check(!$updated['printed'] && $updated['version']!==$draft['version'],'Editar requiere imprimir la revisión nueva.');
     $receipt['version'] = $updated['version'];
     $data($api('POST',$return.'/print',['version'=>$updated['version']]));
-    $finished = $data($api('POST',$return.'/complete',$receipt))['draft'];
+    $bytes = "%PDF-1.4\n% Prueba de entrega firmada\n%%EOF\n";
+    $signedFields = array_replace(array_diff_key($receipt,['evidence'=>true]),['printed'=>'1']);
+    $closeWithPdf = static fn(string $file,array $headers = []): array => callApi($repo,$return.'/complete',[],$admin,[
+        'method'=>'POST','headers'=>['content-type'=>'multipart/form-data; boundary=fixture']+$headers,
+        'returnFields'=>$signedFields,'readReturnPdf'=>static fn(): string => $file,
+    ]);
+    check($closeWithPdf($bytes,['x-csrf-token'=>'incorrecto'])['status']===403,'El cierre con PDF exige CSRF.');
+    check($closeWithPdf('archivo inválido')['status']===415,'Un archivo inválido no cierra la devolución.');
+    check($data($api('GET',$return))['active']===true,'La devolución sigue disponible tras rechazar el PDF.');
+    $finished = $data($closeWithPdf($bytes))['draft'];
+    check($finished['receipt']['evidence']==='Acta de devolución firmada (PDF)','El PDF queda asentado como documento de cierre.');
     check($finished['movementId']!==null && $finished['checklist']['responsible']===$phone['custodian'], 'Custodio anterior conservado.');
     $returned = $data($api('GET',$path))['asset'];
     check($returned['custodian']===null && $returned['status']==='ALMACEN', 'Cierra la custodia y envía a almacén.');
     check($data($api('GET','/assets',[],['pending'=>'available','q'=>$phone['code']]))['total']===1,'El equipo aparece en Disponibles.');
     $attachment = '/assets/movements/'.$finished['movementId'].'/attachment';
-    $bytes = "%PDF-1.4\n% Prueba de entrega firmada\n%%EOF\n";
     $upload = static fn(string $pdf): array => callApi($repo,$attachment,[],$admin,[
         'method'=>'POST','headers'=>['content-type'=>'application/pdf'],'body'=>$pdf,
     ]);
     check($api('GET',$attachment,[],[],true)['status']===403,'Solo editores consultan documentos.');
     check($upload('archivo ilegible')['status']===415,'No acepta archivos que no sean PDF.');
+    check($data($api('GET',$attachment))['attached']===true,'La evidencia aparece en el movimiento sin volver a cargarla.');
     check($upload($bytes)['status']===201 && $upload($bytes)['status']===201,'Carga PDF con reintento idempotente.');
-    check($data($api('GET',$attachment))['attached']===true,'La evidencia aparece en el movimiento.');
     $download = $api('GET',$attachment,[],['download'=>'1']);
     check($download['status']===200 && $download['body']->bytes===$bytes
         && str_starts_with($download['headers']['Content-Disposition'],'attachment;'),'Descarga autorizada y bytes íntegros.');
-    check($data($api('POST',$return.'/complete',$receipt))['draft']['movementId']===$finished['movementId'],'Reintento sin duplicar.');
+    check($data($closeWithPdf($bytes))['draft']['movementId']===$finished['movementId'],'Reintento sin duplicar.');
+    check($closeWithPdf(str_replace('firmada','alternativa',$bytes))['status']===409,'El reintento no reemplaza el acta archivada.');
     check($data($api('GET',$url))['total'] === 5, 'Movimientos completos.');
 });
 

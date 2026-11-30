@@ -9,6 +9,11 @@ interface AssetReturnRepository
     public function updateReturn(UserId $actor, EntityId $assignment, string $action, array $input, string $requestId): array;
 }
 
+function returnUploadPath(string $path): bool
+{
+    return (bool)preg_match('#^/assets/assignments/[1-9][0-9]{0,19}/return/complete$#D',$path);
+}
+
 trait ManagesAssetReturns
 {
     private function returnDraft(?array $row): ?array
@@ -34,7 +39,7 @@ trait ManagesAssetReturns
         $identifiers = match ($row['tipo']) {
             'TELEFONO' => $this->query('SELECT imei FROM equipo_imeis WHERE equipo_id=? ORDER BY ranura',[$row['equipo_id']])
                 ->fetchAll(\PDO::FETCH_COLUMN),
-            'LAPTOP','PC' => $row['numero_serie'] ? [$row['numero_serie']] : [],
+            'LAPTOP','PC' => $row['numero_serie'] !== null && trim($row['numero_serie']) !== '' ? [$row['numero_serie']] : [],
             default => [],
         };
         $label = $identifiers === [] ? 'Id del equipo' : ($row['tipo'] === 'TELEFONO' ? 'IMEI' : 'Número de serie');
@@ -46,7 +51,7 @@ trait ManagesAssetReturns
             'active'=>$row['vigente'] !== null, 'equipmentVersion'=>$row['actualizado_en'],
             'otherResponsibles'=>(int)$this->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id=? AND vigente=1
                 AND responsable_id IS NOT NULL AND id<>?',[$row['equipo_id'],$assignment->value])->fetchColumn(),
-            'identifierLabel'=>$label, 'identifiers'=>$identifiers ?: [(string)$row['equipo_id']],
+            'identifierLabel'=>$label, 'identifiers'=>$identifiers === [] ? [(string)$row['equipo_id']] : array_map('trim',$identifiers),
         ];
     }
 
@@ -65,9 +70,15 @@ trait ManagesAssetReturns
 
     private function prepareReturn(UserId $actor, EntityId $assignment, array $context, ?array $draft, array $input, string $requestId): array
     {
-        if ($context['responsibleId'] !== $input['responsibleId'] ||
-            !in_array(strtoupper($input['identifier']),array_map('strtoupper',$context['identifiers']),true)) {
-            throw new HttpFailure(409,'El responsable o los datos del equipo no coinciden con la asignación.');
+        if ($context['responsibleId'] !== $input['responsibleId']) {
+            throw new HttpFailure(409,'La persona seleccionada no corresponde a esta asignación. Vuelve a abrir la devolución.');
+        }
+        $match = array_search(strtoupper(trim($input['identifier'])),array_map('strtoupper',$context['identifiers']),true);
+        if ($match === false) {
+            $label = match ($context['identifierLabel']) {
+                'IMEI'=>'El IMEI', 'Número de serie'=>'El número de serie', default=>'El identificador',
+            };
+            throw new HttpFailure(409,$label.' capturado no coincide con el registrado para este equipo.');
         }
         $handover = $input['handover'];
         if ($handover !== null && ($handover['destination'] === 'COMPARTIDO') !== ($context['otherResponsibles'] > 0)) {
@@ -76,11 +87,17 @@ trait ManagesAssetReturns
         $data = [
             'equipmentVersion'=>$context['equipmentVersion'], 'equipmentId'=>$context['equipmentId'],
             'responsible'=>$context['responsible'], 'model'=>$context['model'], 'area'=>$context['area'], 'location'=>$context['location'],
-            'identifierLabel'=>$context['identifierLabel'], 'identifier'=>$input['identifier'], 'date'=>$input['date'],
+            'identifierLabel'=>$context['identifierLabel'], 'identifier'=>$context['identifiers'][$match], 'date'=>$input['date'],
             'accessories'=>$input['accessories'],'condition'=>$input['condition'],'damage'=>$input['damage'],'backup'=>$input['backup'],
             'completeness'=>$input['completeness'],
             'handover'=>$handover,
         ];
+        if (isset($input['valuation'])) {
+            if ($input['completeness'] !== 'INCOMPLETO') {
+                throw new HttpFailure(400,'Registra un valor solo cuando haya faltantes.');
+            }
+            $data['valuation'] = $input['valuation'];
+        }
         if ($context['otherResponsibles'] === 0 && $input['handover'] !== null
             && $input['handover']['destination'] === 'ALMACEN'
             && ($input['condition'] === 'DANADO' || $input['completeness'] !== 'COMPLETO'
@@ -108,6 +125,9 @@ trait ManagesAssetReturns
             'detail'=>'Devolución con checklist y comprobante firmado.','evidence'=>$input['evidence'],
             'vendor'=>null,'approvedBy'=>null,'controls'=>null,'version'=>null,
         ],$requestId);
+        if (isset($input['pdf'])) {
+            $this->archiveMovementEvidence($actor,new EntityId($movement['id']),$input['pdf'],$context['equipmentId'],$requestId);
+        }
         $handover = $checklist['handover'] ?? null;
         if ($context['otherResponsibles'] === 0 && $handover !== null) {
             $this->releaseReturnedEquipment($actor,$context,$handover['destination'],$input['deliveredBy'],$requestId);
@@ -149,6 +169,7 @@ trait ManagesAssetReturns
     public function updateReturn(UserId $actor, EntityId $assignment, string $action, array $input, string $requestId): array
     {
         $this->requireOperationalSchema();
+        if (isset($input['pdf'])) { $this->requireMovementEvidenceSchema(); }
         return $this->transaction(function () use ($actor,$assignment,$action,$input,$requestId): array {
             $this->lockInventory();
             $this->lockEditor($actor);
@@ -157,6 +178,13 @@ trait ManagesAssetReturns
             if ($draft && $draft['movementId'] !== null) {
                 if ($action !== 'prepare' && $input['version'] === $draft['version']) {
                     if ($action === 'print' || $draft['receipt'] === array_intersect_key($input,$draft['receipt'])) {
+                        if (isset($input['pdf'])) {
+                            $archived = $this->query('SELECT sha256 FROM activos_movimientos_evidencias WHERE movimiento_id=?',
+                                [$draft['movementId']])->fetchColumn();
+                            if ($archived === false || !hash_equals($archived,hash('sha256',$input['pdf'],true))) {
+                                throw new HttpFailure(409,'La devolución ya tiene un cierre registrado.');
+                            }
+                        }
                         return $context + ['draft'=>$draft];
                     }
                 }
@@ -190,7 +218,7 @@ function operationalDate(mixed $value): string
     return $date;
 }
 
-function handleAssetReturns(string $method, array $parts, array $body, AssetReturnRepository $repo, UserId $actor, string $requestId): array
+function handleAssetReturns(string $method, array $parts, array $body, AssetReturnRepository $repo, UserId $actor, string $requestId, ?string $pdf = null): array
 {
     $assignment = new EntityId($parts[1]);
     $action = $parts[2] ?? 'prepare';
@@ -199,6 +227,7 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
     if ($action === 'prepare') {
         exactFields($body,['version','identityConfirmed','responsibleId','identifier','date','accessories','condition','damage','backup',
             ...(array_key_exists('completeness',$body)?['completeness']:[]),
+            ...(array_key_exists('valuation',$body)?['valuation']:[]),
             ...(array_key_exists('handover',$body)?['handover']:[])]);
         if ($body['identityConfirmed'] !== true) { throw new HttpFailure(400,'Confirma la identidad de quien devuelve el equipo.'); }
         $input = [
@@ -212,11 +241,24 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
                 ? assetChoice($body['completeness'],['COMPLETO','INCOMPLETO'],'Indica si el equipo se entregó completo.') : null,
             'handover'=>array_key_exists('handover',$body) ? handoverInput($body['handover']) : null,
         ];
+        if (isset($body['valuation'])) {
+            if (!$body['valuation'] instanceof \stdClass) { throw new HttpFailure(400,'Captura el importe y la moneda del faltante.'); }
+            $valuation = get_object_vars($body['valuation']);
+            exactFields($valuation,['amount','currency']);
+            $amount = new Money($valuation['amount']);
+            if ($amount->cents === 0) { throw new HttpFailure(400,'El valor del faltante debe ser mayor que cero.'); }
+            $input['valuation'] = ['amount'=>$amount->value,'currency'=>Currency::parse($valuation['currency'])->value];
+        }
     } elseif ($action === 'complete') {
-        exactFields($body,['version','printed','deliveredBy','receivedBy','evidence']);
+        exactFields($body,$pdf === null ? ['version','printed','deliveredBy','receivedBy','evidence'] : ['version','printed','deliveredBy','receivedBy']);
         if ($body['printed'] !== true) { throw new HttpFailure(400,'Confirma que imprimiste el comprobante.'); }
         $input = ['version'=>dataVersion($body['version']),'deliveredBy'=>dataText($body['deliveredBy'],180),
-            'receivedBy'=>dataText($body['receivedBy'],180),'evidence'=>dataText($body['evidence'],500)];
+            'receivedBy'=>dataText($body['receivedBy'],180),
+            'evidence'=>$pdf === null ? dataText($body['evidence'],500) : 'Acta de devolución firmada (PDF)'];
+        if ($pdf !== null) {
+            validEvidencePdf($pdf);
+            $input['pdf'] = $pdf;
+        }
     } else {
         exactFields($body,['version']);
         $input = ['version'=>dataVersion($body['version'])];

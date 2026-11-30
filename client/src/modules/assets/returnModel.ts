@@ -1,5 +1,7 @@
 import { entityId, integer, invalid, object, text, nullableText } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
+import { parseCurrency } from '../../shared/custody';
+import type { Currency } from '../../shared/custody';
 
 export const physicalConditions = { BUENO: 'Buen estado', DESGASTE: 'Desgaste de uso', DANADO: 'Dañado' } as const;
 export type PhysicalCondition = keyof typeof physicalConditions;
@@ -26,6 +28,7 @@ export interface ReturnChecks {
   damage: string;
   backup: string | null;
   completeness?: 'COMPLETO' | 'INCOMPLETO' | null;
+  valuation?: { amount: string; currency: Currency };
   handover?: ReturnHandover | null;
 }
 export interface ReturnReceipt { deliveredBy: string; receivedBy: string; evidence: string }
@@ -48,29 +51,40 @@ export interface ReturnDetail {
   equipmentVersion: string;
   otherResponsibles: number;
   identifierLabel: string;
+  identifiers: string[];
   draft: ReturnDraft | null;
 }
 
-export function verifyReturnIdentity(data: Pick<ReturnDetail, 'responsible' | 'responsibleId' | 'model' | 'equipmentId' | 'identifierLabel'>,
+export function verifyReturnIdentity(data: Pick<ReturnDetail, 'responsible' | 'responsibleId' | 'model' | 'equipmentId' | 'identifierLabel'>
+  & Partial<Pick<ReturnDetail, 'identifiers'>>,
   responsibleName: string, equipmentIdentifier: string): { responsibleId: EntityId; identifier: string } {
   const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('es-MX');
   if (normalize(responsibleName) !== normalize(data.responsible))
     throw new Error('El nombre no coincide con la persona responsable.');
   const modelOnly = data.identifierLabel === 'Id del equipo';
   const identifier = equipmentIdentifier.trim();
-  if (!identifier || (modelOnly && normalize(identifier) !== normalize(data.model)))
-    throw new Error('El modelo no coincide con el equipo asignado.');
-  return { responsibleId: data.responsibleId, identifier: modelOnly ? data.equipmentId : identifier };
+  if (modelOnly) {
+    if (normalize(identifier) !== normalize(data.model)) throw new Error('El modelo no coincide con el equipo asignado.');
+    return { responsibleId: data.responsibleId, identifier: data.equipmentId };
+  }
+  const registered = data.identifiers?.find((value) => value.trim().toUpperCase() === identifier.toUpperCase());
+  if (!identifier || (data.identifiers?.length && registered === undefined)) {
+    const label = data.identifierLabel === 'IMEI' ? 'El IMEI' : 'El número de serie';
+    throw new Error(label + ' capturado no coincide con el registrado para este equipo.');
+  }
+  return { responsibleId: data.responsibleId, identifier: registered?.trim() ?? identifier };
 }
 
 export function parseReturnDetail(value: unknown): ReturnDetail {
   const row = object(value);
   const draft = row.draft === null ? null : object(row.draft);
-  if (typeof row.active !== 'boolean') return invalid();
+  const identifiers = row.identifiers ?? [];
+  if (typeof row.active !== 'boolean' || !Array.isArray(identifiers)) return invalid();
   return {
     assignmentId: entityId(row.assignmentId), equipmentId: entityId(row.equipmentId), responsibleId: entityId(row.responsibleId),
     responsible: text(row.responsible), model: text(row.model), area: text(row.area), location: text(row.location),
     identifierLabel: text(row.identifierLabel), active: row.active, equipmentVersion: text(row.equipmentVersion),
+    identifiers: identifiers.map(text),
     otherResponsibles: integer(row.otherResponsibles ?? 0),
     draft: draft ? parseDraft(draft) : null,
   };
@@ -82,6 +96,9 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
   if (!Object.hasOwn(physicalConditions, condition)) return invalid();
   const receipt = row.receipt === null ? null : object(row.receipt);
   const completeness = fields.completeness ?? null;
+  const valuation = fields.valuation == null ? null : object(fields.valuation);
+  const amount = valuation ? text(valuation.amount) : '';
+  if (valuation && !/^(0|[1-9][0-9]{0,9})\.\d{2}$/.test(amount)) return invalid();
   if (completeness !== null && completeness !== 'COMPLETO' && completeness !== 'INCOMPLETO') return invalid();
   return {
     version: text(row.version), printed: row.printed,
@@ -93,6 +110,7 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
       accessories: text(fields.accessories), condition: condition as PhysicalCondition, damage: text(fields.damage),
       backup: nullableText(fields.backup),
       completeness,
+      ...(valuation ? { valuation: { amount, currency: parseCurrency(valuation.currency) } } : {}),
       handover: fields.handover == null ? null : parseHandover(fields.handover),
     },
     receipt: receipt ? { deliveredBy: text(receipt.deliveredBy), receivedBy: text(receipt.receivedBy), evidence: text(receipt.evidence) } : null,
