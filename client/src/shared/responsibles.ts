@@ -10,6 +10,21 @@ export function responsibleChoice(person: ResponsibleOption) {
 }
 const normalize = (value: string): string =>
   value.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('es-MX');
+
+export function responsiblePickerChoices(people: ResponsibleOption[]) {
+  const key = (name: string) => normalize(name).normalize('NFD').replace(/\p{M}/gu, '');
+  const counts = new Map<string, number>();
+  for (const { name } of people) {
+    const label = key(name);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return people.map((person) => {
+    const name = person.name.trim().replace(/\s+/gu, ' ');
+    return counts.get(key(name)) === 1
+      ? { id: person.id, name }
+      : responsibleChoice({ ...person, name });
+  });
+}
 export function responsibleDestination(
   value: string,
   people: ResponsibleOption[],

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
@@ -7,7 +7,7 @@ import type { CatalogModel, CatalogOption, DeviceType, EntityId, Session } from 
 import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
 import { equipmentStatusChoices, equipmentStatusCode, equipmentStatusLabel, parseEquipmentSaved } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
-import { responsibleChoice, responsibleDestination } from '../../shared/responsibles';
+import { responsibleDestination, responsiblePickerChoices } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 
@@ -70,12 +70,17 @@ export function EquipmentEditor({
     return [{ key: 'initial', value: record?.responsible ?? '',
       originalId: record?.responsibleId ?? null, originalName: record?.responsible ?? null }];
   });
-  const responsibleName = responsibleDrafts[0]?.value ?? '';
   const [warehouseReturner, setWarehouseReturner] = useState(() =>
     record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
       ? record.warehouseReturner ?? record.responsible ?? ''
       : (record?.responsibles?.length ?? 0) > 1 ? '' : record?.responsible ?? '',
   );
+  const [warehouseIdentity, setWarehouseIdentity] = useState(() => ({
+    id: record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
+      ? record.warehouseReturnerId ?? record.responsibleId
+      : record?.responsibleId ?? null,
+    name: warehouseReturner || null,
+  }));
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -101,6 +106,7 @@ export function EquipmentEditor({
     (model) => model.type === type && (model.active || model.id === record?.modelId),
   );
   const modelChoices = models.map((model) => ({ ...model, detail: model.brand }));
+  const responsibleChoices = useMemo(() => responsiblePickerChoices(options.responsibles), [options.responsibles]);
   const areas = [
     ...options.catalogs.areas.filter((o) => !addedAreas.some((a) => a.id === o.id)),
     ...addedAreas,
@@ -233,10 +239,7 @@ export function EquipmentEditor({
                 areaId: area?.id ?? null,
                 locationId: location?.id ?? null,
                 ...(warehouse
-                  ? responsibleDestination(warehouseReturner, options.responsibles, {
-                      id: record?.warehouseReturnerId ?? record?.responsibleId ?? null,
-                      name: record?.warehouseReturner ?? record?.responsible ?? null,
-                    })
+                  ? responsibleDestination(warehouseReturner, options.responsibles, warehouseIdentity)
                   : { responsibleId: null, responsibleName: null, responsibles }),
               }
             : null,
@@ -283,7 +286,12 @@ export function EquipmentEditor({
                   {warehouse ? (
                     <CatalogChoiceField id="equipment-responsible" label="Última persona que entregó"
                       value={warehouseReturner} onChange={setWarehouseReturner}
-                      choices={options.responsibles.map(responsibleChoice)} nameLimit={180}
+                      onSelect={(choice) => {
+                        setWarehouseReturner(choice.name);
+                        setWarehouseIdentity({ id: choice.id, name: choice.name });
+                      }}
+                      selectedChoiceId={warehouseIdentity.id} showDetails={false}
+                      choices={responsibleChoices} nameLimit={180}
                       placeholder="Nombre de quien entregó" />
                   ) : responsibleDrafts.map((person, index) => (
                     <div key={person.key}>
@@ -292,7 +300,12 @@ export function EquipmentEditor({
                         value={person.value}
                         onChange={(value) => setResponsibleDrafts((items) =>
                           items.map((item) => item.key === person.key ? { ...item, value } : item))}
-                        choices={options.responsibles.map(responsibleChoice)} nameLimit={180}
+                        onSelect={(choice) => setResponsibleDrafts((items) =>
+                          items.map((item) => item.key === person.key
+                            ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name }
+                            : item))}
+                        selectedChoiceId={person.originalId} showDetails={false}
+                        choices={responsibleChoices} nameLimit={180}
                         placeholder="Busca o escribe un nombre"
                         onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
                           nextResponsible.current += 1;
@@ -340,9 +353,12 @@ export function EquipmentEditor({
                   onChange={(event) => {
                     const selected = statusOptions.find((option) => option.id === event.target.value);
                     if (selected) {
+                      const [person, ...others] = responsibleDrafts.filter((item) => item.value.trim());
                       if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' &&
-                        !warehouseReturner && responsibleDrafts.filter((person) => person.value.trim()).length === 1 && responsibleName)
-                        setWarehouseReturner(responsibleName);
+                        !warehouseReturner && person && others.length === 0) {
+                        setWarehouseReturner(person.value);
+                        setWarehouseIdentity({ id: person.originalId, name: person.originalName });
+                      }
                       setStateId(selected.id);
                     }
                   }}

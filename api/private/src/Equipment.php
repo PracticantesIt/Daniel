@@ -219,7 +219,7 @@ trait ManagesEquipment
         if ($matches!==[]) {
             $inArea=array_values(array_filter($matches,static fn(array $row): bool => (bool)$row['en_area']));
             if (count($inArea)===1) { return (string)$inArea[0]['id']; }
-            throw new HttpFailure(409,'Hay varios responsables con ese nombre. Selecciona la sugerencia con su Id.');
+            throw new HttpFailure(409,'Hay varios responsables con ese nombre. Selecciona la persona correcta en la lista.');
         }
         $this->query('INSERT INTO responsables (codigo,tipo,nombre) VALUES (?, ?, ?)',
             ['RESP-'.strtoupper(bin2hex(random_bytes(8))),'PERSONA',$name]);

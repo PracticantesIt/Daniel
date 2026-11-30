@@ -40,7 +40,7 @@ import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
 import { AssetTraceView } from '../client/src/modules/assets/AssetAuditViews';
 import { verifyReturnIdentity } from '../client/src/modules/assets/returnModel';
-import { responsibleChoice, responsibleDestination, responsibleLabel } from '../client/src/shared/responsibles';
+import { responsibleChoice, responsibleDestination, responsibleLabel, responsiblePickerChoices } from '../client/src/shared/responsibles';
 import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
@@ -463,6 +463,14 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
   assert.deepEqual(responsibleDestination(choiceLabel(identicalChoices[1], identicalChoices), identical),
     { responsibleId: other.id, responsibleName: null });
   assert.throws(() => responsibleDestination('a'.repeat(181), []), /180/);
+  const cleanChoices = responsiblePickerChoices([
+    { ...first, name: '  Ana  Torres  ', equipment: 'Equipo de prueba' },
+    { ...first, id: entityId('4') },
+    other,
+  ]);
+  assert.deepEqual(cleanChoices[0], { id: first.id, name: 'Ana Torres' });
+  assert.equal(cleanChoices[1].detail, 'IT');
+  assert.equal(cleanChoices[2].detail, 'Calidad');
 });
 test('Captura libre: las sugerencias distinguen homónimos sin mostrar identificadores internos', () => {
   const first = { id: sampleId, name: 'Ingeniería', active: true, version: 'original', code: null };

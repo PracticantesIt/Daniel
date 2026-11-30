@@ -212,6 +212,33 @@ scenario('MariaDB líneas: transferencia conserva historia y cambia la versión 
     $phone2=moduleData(moduleApi('POST','/equipment',$body),201)['item'];$phone=moduleData(moduleApi('GET','/equipment/'.$phone['id']));
     check($phone['line']===null&&$phone2['line']==='+524421111111'&&$phone['version']!==$before,'transferencia consistente');
 });
+scenario('MariaDB responsables: depura nombres con respaldo de origen y conserva las identidades',function()use($pdo){
+    $create=$pdo->prepare('INSERT INTO responsables(codigo,nombre,tipo) VALUES (?,?,?)');
+    $create->execute(['QA-RESP-LEGADO','5 Ángela Pérez','PERSONA']);
+    $person=$pdo->lastInsertId();
+    $create->execute(['QA-RESP-ESPACIO',"  Elena\u{00A0}   Salas ",'PERSONA']);
+    $spacing=$pdo->lastInsertId();
+    $create->execute(['QA-RESP-PUESTO','7 Estación Ensamble','PUESTO']);
+    $station=$pdo->lastInsertId();
+    $create->execute(['QA-RESP-SIN-ORIGEN','2 Luis Pérez','PERSONA']);
+    $withoutEvidence=$pdo->lastInsertId();
+    $source = ['assignment'=>['responsible'=>['code'=>'QA-RESP-LEGADO','name'=>'5 Ángela Pérez']]];
+    $pdo->prepare("INSERT INTO auditoria_eventos(accion,entidad,despues) VALUES('EQUIPO_IMPORTADO','equipos',?)")
+        ->execute([json_encode($source,JSON_THROW_ON_ERROR)]);
+    $sql=file_get_contents(dirname(__DIR__).'/database/migrations/015_limpieza_nombres_responsables.sql');
+    for ($attempt=0;$attempt<2;$attempt++) {
+        $batch=$pdo->query($sql);
+        while ($batch->nextRowset()) { $batch->fetchAll(); }
+        $batch->closeCursor();
+    }
+    $names=$pdo->query("SELECT id,nombre FROM responsables WHERE codigo LIKE 'QA-RESP-%'")->fetchAll(PDO::FETCH_KEY_PAIR);
+    check($names[$person]==='Ángela Pérez' && $names[$spacing]==='Elena Salas','Limpia prefijo confirmado y espacio Unicode.');
+    check($names[$station]==='7 Estación Ensamble' && $names[$withoutEvidence]==='2 Luis Pérez','Conserva números fuera del alcance confirmado.');
+    $events=$pdo->query("SELECT entidad_id,antes,despues FROM auditoria_eventos WHERE accion='RESPONSABLE_NOMBRE_DEPURADO' ORDER BY id")->fetchAll();
+    check(count($events)===2,'Audita una vez por persona aunque se reimporte.');
+    $audit=array_column($events,null,'entidad_id')[$person];
+    check(json_decode($audit['antes'],true)['name']==='5 Ángela Pérez' && json_decode($audit['despues'],true)['name']==='Ángela Pérez','Preserva el nombre original.');
+});
 scenario('MariaDB responsables: reutiliza nombres por área y conserva el IMEI primario al actualizar por el secundario',function()use($pdo,$repo){
     $name='Responsable homónimo de prueba';
     $first=destination($name);

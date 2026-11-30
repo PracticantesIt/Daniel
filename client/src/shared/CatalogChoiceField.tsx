@@ -10,6 +10,9 @@ export interface CatalogChoiceFieldProps {
   value: string;
   choices: readonly Choice[];
   onChange: (value: string) => void;
+  onSelect?: (choice: Choice) => void;
+  selectedChoiceId?: Choice['id'] | null;
+  showDetails?: boolean;
   required?: boolean;
   nameLimit: number;
   onCreate?: () => void;
@@ -41,6 +44,9 @@ export function CatalogChoiceField({
   value,
   choices,
   onChange,
+  onSelect,
+  selectedChoiceId,
+  showDetails = true,
   required = false,
   nameLimit,
   onCreate,
@@ -64,6 +70,7 @@ export function CatalogChoiceField({
   const active = visible[activeIndex];
   const sameName = choices.filter((choice) => normalized(choice.name) === normalized(value));
   const selected =
+    choices.find((choice) => choice.id === selectedChoiceId && normalized(choice.name) === normalized(value)) ??
     choices.find((choice) => labels.get(choice.id) === value) ??
     (sameName.length === 1 ? sameName[0] : undefined);
   const maximum = choices.reduce(
@@ -99,7 +106,8 @@ export function CatalogChoiceField({
 
   function select(choice: Choice) {
     if (unavailable()) return;
-    onChange(labels.get(choice.id) ?? choice.name);
+    if (onSelect) onSelect(choice);
+    else onChange(labels.get(choice.id) ?? choice.name);
     close();
     focusInput();
   }
@@ -263,16 +271,18 @@ export function CatalogChoiceField({
                   role="option"
                   tabIndex={-1}
                   aria-selected={selected?.id === choice.id}
+                  aria-label={showDetails ? undefined : labels.get(choice.id)}
+                  title={showDetails ? undefined : choice.detail}
                   className={'catalog-choice-option' + (index === activeIndex ? ' is-active' : '')}
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => select(choice)}
                 >
                   <span className="catalog-choice-name">{choice.name}</span>
-                  <span className="catalog-choice-detail">
+                  {showDetails && <span className="catalog-choice-detail">
                     {(labels.get(choice.id) ?? '').slice(choice.name.length).replace(/^ · /, '')}
                     {choice.active === false ? ' · Inactiva' : ''}
-                  </span>
+                  </span>}
                 </button>
               </li>
             ))}
