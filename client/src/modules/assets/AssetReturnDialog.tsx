@@ -173,6 +173,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
                   <label className="field form-span"><span><Upload size={15} aria-hidden="true" /> Acta firmada en PDF (hasta 8 MB)</span>
                     <input className="form-input" type="file" accept=".pdf,application/pdf"
                       onChange={(event) => setSignedFile(event.target.files?.[0] ?? null)} />
+                    <small>Guarda o escanea el acta con las firmas y adjúntala aquí.</small>
                   </label>
                   {!signedFile && <label className="field form-span"><span>Folio o enlace al acta firmada, si se archivó por separado</span>
                     <input name="evidence" className="form-input" required maxLength={500} />
@@ -182,7 +183,8 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
                   {signedFile ? 'Guardar acta y cerrar devolución' : 'Registrar recepción'}
                 </button></div>
               </form>
-            ) : <p className="field-hint">Genera e imprime el acta. Una vez firmada puedes adjuntar el PDF aquí.</p>}
+            ) : <p className="field-hint">Puedes completar los accesorios, daños y documentos en el PDF antes de firmarlo.
+              Para cambiar el resultado o la valuación, edita el checklist y vuelve a generar el acta.</p>}
           </section>
         )}
       </div>

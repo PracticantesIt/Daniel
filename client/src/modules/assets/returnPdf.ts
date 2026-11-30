@@ -55,6 +55,7 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   const left = 64, right = 548, split = 208;
   const width = right - left;
   const data = draft.checklist;
+  const form = draft.movementId === null ? pdf.getForm() : null;
   let page = pdf.addPage([612, 792]);
   let y = 0;
 
@@ -81,19 +82,33 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
     }
     y -= 10;
   }
-  function field(label: string, value: string) {
+  function field(label: string, value: string, editableName?: string) {
     const size = 10;
     const step = 12;
     const text = lines(value,right-split-12,font,size,supported);
     const keys = lines(label,split-left-12,heading,size,supported);
+    const editable = Boolean(form && editableName);
     for (let offset = 0; offset < text.length;) {
-      reserve(8 + step * keys.length);
+      const minimumLines = Math.max(keys.length,editable ? 2 : 1);
+      reserve(8 + step * minimumLines);
       const fragment = text.slice(offset,offset + Math.floor((y - 64 - 8) / step));
-      const height = 8 + step * Math.max(fragment.length,keys.length);
+      const height = 8 + step * Math.max(fragment.length,minimumLines);
       page.drawRectangle({ x:left,y:y-height,width,height,borderWidth:0.5,borderColor:line });
       page.drawLine({ start:{x:split,y},end:{x:split,y:y-height},color:line,thickness:0.5 });
       keys.forEach((key,i)=>page.drawText(key,{ x:left+6,y:y-14-i*step,font:heading,size,color:ink }));
-      fragment.forEach((part,i)=>page.drawText(part,{ x:split+6,y:y-14-i*step,font,size,color:ink }));
+      if (form && editableName) {
+        const input = form.createTextField(editableName + (offset ? '-' + offset : ''));
+        input.enableMultiline();
+        input.disableScrolling();
+        input.addToPage(page,{
+          x:split+5,y:y-height+3,width:right-split-10,height:height-6,
+          font,textColor:ink,borderWidth:0,backgroundColor:rgb(1,1,1),
+        });
+        input.setText(fragment.join('\n'));
+        input.setFontSize(size);
+      } else {
+        fragment.forEach((part,i)=>page.drawText(part,{ x:split+6,y:y-14-i*step,font,size,color:ink }));
+      }
       offset += fragment.length;
       y -= height;
     }
@@ -105,11 +120,11 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   field('Modelo', data.model);
   if (data.identifierLabel === 'Id del equipo') field('Identificación', 'Modelo verificado en la entrega.');
   else field(data.identifierLabel, data.identifier);
-  field('Accesorios recibidos', data.accessories);
+  field('Accesorios recibidos', data.accessories,'Accesorios recibidos');
   field('Estado físico', physicalConditions[data.condition]);
   if (data.completeness) field('Equipo y accesorios',
     data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes');
-  field('Daños o faltantes', data.damage);
+  field('Daños o faltantes', data.damage,'Daños o faltantes');
   if (data.completeness === 'INCOMPLETO') {
     const valuation = data.valuation;
     field('Valor de los faltantes', valuation
@@ -118,7 +133,7 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   }
   if (data.backup) field('Respaldo de información', data.backup);
   if (data.handover) {
-    field('Otros documentos', data.handover.documents);
+    field('Otros documentos', data.handover.documents,'Otros documentos');
     if (data.handover.destination !== 'COMPARTIDO') {
       field('Preparación del equipo', 'Restablecimiento ' + handoverResults[data.handover.reset]
         + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]);
@@ -154,5 +169,6 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
     item.drawText('Inventario IT  /  GRAMMER', { x: left, y: 32, font, size: 9, color: ink });
     item.drawText('Página ' + (index + 1) + ' de ' + pages.length, { x: right - 67, y: 32, font, size: 9, color: ink });
   });
+  form?.updateFieldAppearances(font);
   return pdf.save();
 }
