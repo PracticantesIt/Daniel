@@ -13,6 +13,9 @@ export const followupPeriods = {
   all: 'Todos los registros',
 } as const;
 export type FollowupPeriod = keyof typeof followupPeriods;
+export const currentTrackingLabel = 'Desde el reinicio (30/11/2026)';
+export const movementPeriods = { actual: currentTrackingLabel, all: 'Todos los movimientos', nuevo: 'De activos nuevos', anterior: 'De activos anteriores' } as const;
+export type MovementPeriod = keyof typeof movementPeriods;
 export type AssetTab = 'register' | 'history' | 'pending' | 'signed';
 export type TraceEntryRef = { id: EntityId; source: 'auditoria' | 'movimiento' };
 

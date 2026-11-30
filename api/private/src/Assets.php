@@ -108,8 +108,9 @@ trait ManagesAssets
     {
         $select = 'SELECT * FROM (' . $this->assetSelect() . ') activos WHERE 1=1';
         $parameters = [];
-        $period = assetChoice(queryText($query,'period',10,'all'),['all','nuevo','anterior'],'Etapa de seguimiento inválida.');
-        $select .= ' AND (' . $this->assetPeriodCondition($period) . ')';
+        $period = assetChoice(queryText($query,'period',10,'all'),['all','actual','nuevo','anterior'],'Etapa de seguimiento inválida.');
+        $current = $period === 'actual';
+        if (!$current) { $select .= ' AND (' . $this->assetPeriodCondition($period) . ')'; }
         if (assetChoice(queryText($query,'scope',10,'all'),['all','equipment'],'Origen de activo inválido.') === 'equipment') {
             $select .= " AND origen='equipo'";
         }
@@ -140,8 +141,9 @@ trait ManagesAssets
                 }
             }
         }
-        $conditions = $this->assetPendingConditions();
+        $conditions = $this->assetPendingConditions($current);
         $pending = assetChoice(queryText($query,'pending',24,'all'),['all',...array_keys($conditions)],'Filtro de pendiente inválido.');
+        if ($current && $pending === 'all') { $select .= ' AND (' . $this->currentAssetCondition() . ')'; }
         $verification = assetChoice(queryText($query,'verification',12,'all'),['all','due'],'Filtro de verificación inválido.');
         if ($verification === 'due') { $select .= ' AND (' . $conditions['verification'] . ')'; }
         if ($pending !== 'all') { $select .= ' AND (' . $conditions[$pending] . ')'; }
@@ -167,13 +169,18 @@ trait ManagesAssets
         };
     }
 
+    private function currentAssetCondition(): string
+    {
+        return "activos.periodo='NUEVO' AND activos.registrado_en >= '" . ASSET_TRACKING_STARTED_UTC . "'";
+    }
+
     public function assetDashboard(array $query): array
     {
         $this->requireAssetSchema();
         $this->requireOperationalSchema();
         queryFields($query,['type','areaId','responsibleId','period']);
         [$select,$values] = $this->assetListSelect($query+['scope'=>'equipment']);
-        $conditions = $this->assetPendingConditions();
+        $conditions = $this->assetPendingConditions(($query['period'] ?? 'all') === 'actual');
         $counts = ['COUNT(*) AS total'];
         foreach (['assigned','available','review','receipt','return','unassigned'] as $key) {
             $counts[] = "COUNT(CASE WHEN " . $conditions[$key] . " THEN 1 END) AS `$key`";
@@ -186,8 +193,13 @@ trait ManagesAssets
         return "(estado IN ('BAJA','LEGADO_3') OR (tipo <=> 'OTRO' AND estado='LEGADO_0'))";
     }
 
-    private function assetPendingConditions(): array
+    private function assetPendingConditions(bool $current = false): array
     {
+        $cutoff = "'" . ASSET_TRACKING_STARTED_UTC . "'";
+        $receiptSince = $current ? "AND (persona.iniciada_en >= $cutoff OR (" . $this->currentAssetCondition() . "))" : '';
+        $departureSince = $current ? "AND s.creado_en >= $cutoff" : '';
+        $draftSince = $current ? "AND d.actualizado_en >= $cutoff" : '';
+        $returnSince = $current ? "AND m.creado_en >= $cutoff" : '';
         $retired = $this->retiredAssetCondition();
         $review = "m.activo_id=activos.perfil AND m.tipo='SEGURIDAD' AND m.fecha<=UTC_DATE()
             ORDER BY m.fecha DESC,m.id DESC LIMIT 1";
@@ -209,7 +221,7 @@ trait ManagesAssets
             'status'=>"tipo='TELEFONO' AND estado='LEGADO_0'",
             'receipt'=>"NOT $retired AND origen='equipo' AND EXISTS (
                 SELECT 1 FROM asignaciones persona WHERE persona.equipo_id=activos.referencia AND persona.vigente=1
-                    AND persona.responsable_id IS NOT NULL
+                    AND persona.responsable_id IS NOT NULL $receiptSince
                     AND NOT EXISTS (SELECT 1 FROM resguardos_firmados f WHERE f.asignacion_id=persona.id)
                     AND NOT EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.activo_id=activos.perfil AND m.asignacion_id=persona.id
                         AND m.tipo='RECEPCION' AND m.resultado='FIRMADA' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL))",
@@ -226,10 +238,10 @@ trait ManagesAssets
             'return'=>"origen='equipo' AND EXISTS (SELECT 1 FROM asignaciones persona
                 WHERE persona.equipo_id=activos.referencia AND persona.vigente=1 AND persona.responsable_id IS NOT NULL AND (
                 EXISTS (SELECT 1 FROM activos_salida_items i JOIN activos_salidas s ON s.id=i.salida_id
-                    WHERE i.asignacion_id=persona.id AND i.resultado='PENDIENTE' AND s.cerrado_en IS NULL)
-                OR EXISTS (SELECT 1 FROM activos_devoluciones d WHERE d.asignacion_id=persona.id AND d.movimiento_id IS NULL)
+                    WHERE i.asignacion_id=persona.id AND i.resultado='PENDIENTE' AND s.cerrado_en IS NULL $departureSince)
+                OR EXISTS (SELECT 1 FROM activos_devoluciones d WHERE d.asignacion_id=persona.id AND d.movimiento_id IS NULL $draftSince)
                 OR EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=persona.id
-                    AND m.tipo='DEVOLUCION' AND m.resultado='PENDIENTE')))",
+                    AND m.tipo='DEVOLUCION' AND m.resultado='PENDIENTE' $returnSince)))",
             'unassigned'=>"origen='equipo' AND NOT $retired AND custodio IS NULL",
             'assigned'=>"origen='equipo' AND NOT $retired AND custodio IS NOT NULL",
         ];
@@ -237,6 +249,13 @@ trait ManagesAssets
             OR (tipo IN ('LAPTOP','PC') AND estado='LEGADO_0'))";
         $conditions['review'] = implode(' OR ',array_map(static fn(string $key): string => '(' . $conditions[$key] . ')',
             ['verification','security','status','disposal'])) . " OR estado IN ('MANTENIMIENTO','LEGADO_2','DANADO','EXTRAVIADO')";
+        if ($current) {
+            foreach ($conditions as $key => $predicate) {
+                if ($key !== 'receipt' && $key !== 'return') {
+                    $conditions[$key] = '(' . $this->currentAssetCondition() . ') AND (' . $predicate . ')';
+                }
+            }
+        }
         return $conditions;
     }
 
@@ -245,14 +264,17 @@ trait ManagesAssets
         $this->requireAssetSchema();
         $this->requireOperationalSchema();
         queryFields($query,['period']);
-        $period = assetChoice(queryText($query,'period',10,'all'),['all','nuevo','anterior'],'Etapa de seguimiento inválida.');
+        $period = assetChoice(queryText($query,'period',10,'all'),['all','actual','nuevo','anterior'],'Etapa de seguimiento inválida.');
+        $current = $period === 'actual';
         $periodCondition = $this->assetPeriodCondition($period);
-        $columns = ['COUNT(CASE WHEN categoria=\'INFORMACION\' THEN 1 END) AS informationAssets'];
-        foreach (array_diff_key($this->assetPendingConditions(),array_flip(['assigned','available','review'])) as $key => $predicate) {
+        $information = $current ? '(' . $this->currentAssetCondition() . ') AND ' : '';
+        $columns = ["COUNT(CASE WHEN {$information}categoria='INFORMACION' THEN 1 END) AS informationAssets"];
+        foreach (array_diff_key($this->assetPendingConditions($current),array_flip(['assigned','available','review'])) as $key => $predicate) {
             $columns[] = "COUNT(CASE WHEN $predicate THEN 1 END) AS `$key`";
         }
         $counts = $this->query('SELECT ' . implode(',', $columns) . ' FROM (' . $this->assetSelect() . ') activos WHERE ' . $periodCondition)->fetch();
         $movementPeriod = $this->assetPeriodCondition($period,'COALESCE(e.etapa_seguimiento,c.etapa_seguimiento)');
+        if ($current) { $movementPeriod = "m.creado_en >= '" . ASSET_TRACKING_STARTED_UTC . "'"; }
         $counts['evidence'] = $this->query("SELECT COUNT(*) FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
             LEFT JOIN equipos e ON e.id=c.equipo_id WHERE NULLIF(TRIM(m.evidencia),'') IS NULL AND $movementPeriod")->fetchColumn();
         return array_map('intval', $counts);

@@ -7,8 +7,8 @@ import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetHistory } from './AssetHistory';
-import { assetTabForHash, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
-import type { AssetTab, FollowupPeriod } from './operationalModel';
+import { assetTabForHash, currentTrackingLabel, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
+import type { AssetTab } from './operationalModel';
 import { AssetDetailDialog } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
@@ -20,11 +20,13 @@ import type { AssetCategory, AssetPending, AssetPendingCounts, AssetRef } from '
 const assetRegisterFilters = { ...assetPendingLabels, ...dashboardCategories };
 
 type RegisterFilter = keyof typeof assetRegisterFilters | 'all';
+const registerPeriods = { actual: currentTrackingLabel, ...followupPeriods };
+type RegisterPeriod = keyof typeof registerPeriods;
 
 function hashFilters() {
   const params = new URLSearchParams(window.location.hash.split('?')[1]);
   const rawPeriod = params.get('period');
-  const period = rawPeriod === 'nuevo' || rawPeriod === 'anterior' || rawPeriod === 'all' ? rawPeriod : 'all';
+  const period = rawPeriod && Object.hasOwn(registerPeriods, rawPeriod) ? rawPeriod as RegisterPeriod : 'all';
   const filters = { ...defaultDashboardFilters, period, scope: params.get('scope') === 'equipment' ? 'equipment' : 'all' };
   for (const key of ['areaId', 'responsibleId'] as const) {
     const value = params.get(key);
@@ -55,7 +57,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const writer = canEdit(session.user.roles);
   const [tab, setTab] = useState<AssetTab>(() => assetTabForHash(window.location.hash, writer));
   const [historyEquipment, setHistoryEquipment] = useState(() => historyEquipmentForHash(window.location.hash));
-  const [historyPreset, setHistoryPreset] = useState<{ period: FollowupPeriod; missing: boolean }>({ period: 'all', missing: false });
+  const [missingHistoryEvidence, setMissingHistoryEvidence] = useState(false);
   const [historyRevision, setHistoryRevision] = useState(0);
   const [filters, setFilters] = useState(hashFilters);
   const [page, setPage] = useState(1);
@@ -63,7 +65,6 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'all' | AssetCategory>('all');
   const [pending, setPending] = useState<RegisterFilter>(hashPending);
-  const [pendingPeriod, setPendingPeriod] = useState<'nuevo' | 'anterior' | 'all'>('all');
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -71,7 +72,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const assets = useResource(tab === 'register'
     ? '/assets?' + new URLSearchParams({ ...filters, q: search, category, pending, page: String(page) })
     : null, parseAssets, onExpired);
-  const counts = useResource(tab === 'pending' ? '/assets/pending?period=' + pendingPeriod : null, parseAssetPending, onExpired);
+  const counts = useResource(tab === 'pending' ? '/assets/pending?period=actual' : null, parseAssetPending, onExpired);
   useEffect(() => {
     function changed() {
       const target = linkedAsset();
@@ -79,7 +80,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       if (!target) {
         setFilters(hashFilters()); setPending(hashPending()); setCategory('all'); setPage(1);
         setHistoryEquipment(historyEquipmentForHash(window.location.hash));
-        setHistoryPreset({ period: 'all', missing: false });
+        setMissingHistoryEvidence(false);
         setTab(assetTabForHash(window.location.hash, writer));
       }
     }
@@ -96,25 +97,26 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     setTab(next);
     setPage(1);
     setHistoryEquipment(null);
-    setHistoryPreset({ period: 'all', missing: false });
+    setMissingHistoryEvidence(false);
     window.history.replaceState(window.history.state, '', next === 'register' ? '#activos' : '#activos?tab=' + next);
   }
   function clearHistoryEquipment() {
     setHistoryEquipment(null);
     window.history.replaceState(window.history.state, '', '#activos?tab=history');
   }
-  function showPending(filter: AssetPending | 'informationAssets' | 'evidence') {
+  function showPending(filter: AssetPending | 'evidence') {
     setQuery('');
     setSearch('');
-    setFilters({ ...defaultDashboardFilters, period: pendingPeriod, scope: 'all' });
+    setFilters({ ...defaultDashboardFilters, period: 'actual', scope: 'all' });
     setPage(1);
     if (filter === 'evidence') {
       openTab('history');
-      setHistoryPreset({ period: pendingPeriod, missing: true });
+      setMissingHistoryEvidence(true);
     } else {
-      setCategory(filter === 'informationAssets' ? 'INFORMACION' : 'all');
-      setPending(filter === 'informationAssets' ? 'all' : filter);
+      setCategory('all');
+      setPending(filter);
       openTab('register');
+      window.history.replaceState(window.history.state, '', '#activos?period=actual&pending=' + filter);
     }
   }
   async function exportReport() {
@@ -151,24 +153,13 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         {writer && <button aria-pressed={tab === 'signed'} onClick={() => openTab('signed')}>Resguardos firmados</button>}
         <button aria-pressed={tab === 'pending'} onClick={() => openTab('pending')}>Pendientes</button>
       </div>
-      {tab === 'history' && <AssetHistory key={(historyEquipment ?? 'all') + (historyPreset.missing ? '-' + historyPreset.period : '')}
-        equipment={historyEquipment} period={historyPreset.period} missingEvidence={historyPreset.missing}
+      {tab === 'history' && <AssetHistory key={(historyEquipment ?? 'all') + (missingHistoryEvidence ? '-sin-referencia' : '')}
+        equipment={historyEquipment} missingEvidence={missingHistoryEvidence}
         revision={historyRevision} session={session} onExpired={onExpired} onOpen={setTarget}
         onClearEquipment={clearHistoryEquipment} onChanged={reload} />}
       {writer && tab === 'signed' && <SignedCustodySection session={session} onExpired={onExpired} />}
       {tab === 'pending' && (
         <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
-          <label className="state-filter registry-period-filter">
-            <span>Etapa de seguimiento</span>
-            <select aria-label="Etapa de seguimiento de pendientes" value={pendingPeriod}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value === 'nuevo' || value === 'anterior' || value === 'all') setPendingPeriod(value);
-              }}>
-              {Object.entries(followupPeriods).map(([value,label]) =>
-                <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
           {counts.error && <div className="message error" role="alert">{counts.error}<button className="text-button" onClick={counts.reload}>Reintentar</button></div>}
           {counts.loading && <EmptyState loading />}
           {!counts.loading && counts.data && <PendingAssets counts={counts.data} onSelect={showPending} />}
@@ -197,11 +188,11 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           <select className="form-input" aria-label="Etapa de seguimiento" value={filters.period}
             onChange={(event) => {
               const value = event.target.value;
-              if (value === 'nuevo' || value === 'anterior' || value === 'all') {
-                setFilters({ ...filters, period: value }); setPage(1);
+              if (Object.hasOwn(registerPeriods, value)) {
+                setFilters({ ...filters, period: value as RegisterPeriod }); setPage(1);
               }
             }}>
-            {Object.entries(followupPeriods).map(([value,label]) =>
+            {Object.entries(registerPeriods).map(([value,label]) =>
               <option key={value} value={value}>{label}</option>)}
           </select>
           <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
@@ -256,19 +247,23 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
 
 const pendingCards = {
   ...assetPendingLabels,
-  informationAssets: 'Activos de información registrados',
   evidence: 'Movimientos sin referencia',
 } as const;
 
 function PendingAssets({ counts, onSelect }: {
   counts: AssetPendingCounts;
-  onSelect: (key: keyof AssetPendingCounts) => void;
+  onSelect: (key: keyof typeof pendingCards) => void;
 }) {
+  const visible = choices(pendingCards).filter((key) => counts[key] > 0);
+  if (!visible.length) {
+    return <EmptyState loading={false} title="No hay pendientes en el seguimiento actual"
+      hint="Aquí aparecerán los pendientes de las nuevas altas, devoluciones y movimientos." />;
+  }
   return (
     <>
-      <p className="registry-caption">Abre un grupo para revisar sus registros. Un activo puede tener varios pendientes.</p>
+      <p className="registry-caption">{currentTrackingLabel}</p>
       <div className="registry-summary">
-        {choices(pendingCards).map((key) => (
+        {visible.map((key) => (
           <button key={key} className="registry-summary-card" onClick={() => onSelect(key)}>
             <span>{pendingCards[key]}</span>
             <strong>{counts[key]}</strong>

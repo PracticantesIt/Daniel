@@ -10,10 +10,10 @@ import { AssetEvidenceForm } from './AssetEvidence';
 import { AssetReturnDialog } from './AssetReturnDialog';
 import { parseMovement } from './assetModel';
 import type { AssetMovement, AssetRef } from './assetModel';
-import type { FollowupPeriod, TraceEntryRef } from './operationalModel';
+import type { TraceEntryRef } from './operationalModel';
 
-export function AssetHistory({ equipment, period, missingEvidence, revision, session, onExpired, onOpen, onClearEquipment, onChanged }: {
-  equipment: EntityId | null; period: FollowupPeriod; missingEvidence: boolean; revision: number;
+export function AssetHistory({ equipment, missingEvidence, revision, session, onExpired, onOpen, onClearEquipment, onChanged }: {
+  equipment: EntityId | null; missingEvidence: boolean; revision: number;
   session: Session; onExpired: () => void; onOpen: (ref: AssetRef) => void; onClearEquipment: () => void; onChanged: () => void;
 }) {
   const [audit, setAudit] = useState(false);
@@ -30,7 +30,7 @@ export function AssetHistory({ equipment, period, missingEvidence, revision, ses
       </div>}
       {audit
         ? <HistoryAudit key={equipment ?? 'all'} equipment={equipment} session={session} onExpired={onExpired} />
-        : <AssetTraceView equipment={equipment} initialPeriod={period} missingEvidence={missingEvidence} revision={revision}
+        : <AssetTraceView equipment={equipment} missingEvidence={missingEvidence} revision={revision}
             onExpired={onExpired} onOpen={onOpen} onDetails={setEntry} />}
       {entry?.source === 'auditoria' && <EventViewer id={entry.id} onExpired={onExpired} onClose={() => setEntry(null)} />}
       {entry?.source === 'movimiento' && <MovementViewer key={entry.id} id={entry.id} session={session}

@@ -50,7 +50,7 @@ trait ReadsAssetTrace
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
                     COALESCE(JSON_VALUE(a.antes,'$.areaName'),ar0.nombre) AS area_anterior,
                     COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual,
-                    e.etapa_seguimiento AS periodo
+                    e.etapa_seguimiento AS periodo,a.ocurrido_en AS capturado_en
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
                 JOIN equipos e ON e.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
@@ -69,12 +69,27 @@ trait ReadsAssetTrace
                     CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia,
                     v.numero_serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id),
-                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento)
+                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento),m.creado_en
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
                 LEFT JOIN equipos e ON e.id=c.equipo_id
                 LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id
                 LEFT JOIN asignaciones asignacion ON asignacion.id=m.asignacion_id
-                LEFT JOIN areas ma ON ma.id=asignacion.area_id JOIN usuarios actor ON actor.id=m.actor_id";
+                LEFT JOIN areas ma ON ma.id=asignacion.area_id JOIN usuarios actor ON actor.id=m.actor_id
+                UNION ALL
+                SELECT 'auditoria',a.id,'catalogo',c.id,c.nombre,
+                    CASE WHEN a.accion='ACTIVO_CREADO' THEN 'ALTA'
+                         WHEN JSON_VALUE(a.despues,'$.status')='BAJA' AND JSON_VALUE(a.antes,'$.status')<>'BAJA' THEN 'BAJA'
+                         WHEN NOT (JSON_VALUE(a.antes,'$.department') <=> JSON_VALUE(a.despues,'$.department')) THEN 'AREA'
+                         WHEN NOT (JSON_VALUE(a.antes,'$.location') <=> JSON_VALUE(a.despues,'$.location')) THEN 'UBICACION'
+                         ELSE 'CAMBIO' END,
+                    DATE(a.ocurrido_en),a.ocurrido_en,actor.nombre_usuario,NULL,
+                    JSON_VALUE(a.antes,'$.custodian'),JSON_VALUE(a.despues,'$.custodian'),
+                    JSON_VALUE(a.antes,'$.location'),JSON_VALUE(a.despues,'$.location'),a.motivo,NULL,NULL,NULL,
+                    JSON_VALUE(a.antes,'$.department'),JSON_VALUE(a.despues,'$.department'),c.departamento,
+                    c.etapa_seguimiento,a.ocurrido_en
+                FROM activos_control c JOIN auditoria_eventos a ON a.entidad='activos_control' AND a.entidad_id=CAST(c.id AS CHAR)
+                LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
+                WHERE c.equipo_id IS NULL AND a.accion IN ('ACTIVO_CREADO','ACTIVO_ACTUALIZADO')";
     }
 
     private function assetTraceRecord(array $row): array
@@ -103,8 +118,13 @@ trait ReadsAssetTrace
         $order = assetChoice(queryText($query,'order',8,'newest'),['newest','oldest'],'Orden de trazabilidad inválido.');
         $sql = 'SELECT * FROM (' . $this->assetTraceSelect() . ') trazabilidad WHERE 1=1';
         $args = [];
-        $period = assetChoice(queryText($query,'period',10,'all'),['all','nuevo','anterior'],'Etapa de seguimiento inválida.');
-        $sql .= ' AND (' . $this->assetPeriodCondition($period,'periodo') . ')';
+        $period = assetChoice(queryText($query,'period',10,'all'),['all','actual','nuevo','anterior'],'Etapa de seguimiento inválida.');
+        if ($period === 'actual') {
+            $sql .= " AND tipo<>'LEGADO' AND capturado_en>=?";
+            $args[] = ASSET_TRACKING_STARTED_UTC;
+        } else {
+            $sql .= ' AND (' . $this->assetPeriodCondition($period,'periodo') . ')';
+        }
         $evidence = assetChoice(queryText($query,'evidence',8,'all'),['all','missing'],'Filtro de evidencia inválido.');
         if ($evidence === 'missing') { $sql .= " AND fuente='movimiento' AND NULLIF(TRIM(evidencia),'') IS NULL"; }
         $equipmentId = queryText($query,'equipmentId',20);
@@ -160,7 +180,8 @@ trait ReadsAssetTrace
             if ($conditions !== []) { $sql .= ' AND ('.implode(' OR ',$conditions).')'; }
         }
         $sort = $order === 'oldest' ? ' ASC' : ' DESC';
-        return $this->registryPage($sql,$args,' ORDER BY fecha'.$sort.',registrado'.$sort.',fuente,id'.$sort,queryPage($query),
+        $dateOrder = $period === 'actual' ? 'capturado_en' : 'fecha';
+        return $this->registryPage($sql,$args,' ORDER BY '.$dateOrder.$sort.',registrado'.$sort.',fuente,id'.$sort,queryPage($query),
             fn(array $row): array => $this->assetTraceRecord($row));
     }
 

@@ -17,6 +17,8 @@ const ASSET_OUTCOMES = [
     'SEGURIDAD'=>['REVISADO'],
 ];
 const ASSET_CONTROLS = ['bitlocker','defender','intune','mfa','screenLock','antivirus'];
+// El seguimiento operativo reinició el 30/11/2026 a las 12:26:14 de Querétaro.
+const ASSET_TRACKING_STARTED_UTC = '2026-11-30 18:26:14.000000';
 const ASSET_CONTROL_STATES = ['PENDIENTE','VERIFICADO','NO_CUMPLE','NO_APLICA'];
 const WIPE_METHODS = ['BORRADO_CRIPTOGRAFICO','SOBRESCRITURA','DESTRUCCION_FISICA','NO_APLICA'];
 

@@ -49,7 +49,59 @@ $receiptFields = ['printed'=>true,'deliveredBy'=>'Quien entrega de prueba','rece
 
 $phone = null;
 $asset = null;
-scenario('MariaDB activos: equipos previos, clasificación y vínculos con auditoría', function () use ($api,$data,$profile,$event,&$phone,&$asset) {
+scenario('MariaDB seguimiento actual: excluye pendientes anteriores y muestra movimientos nuevos de equipos existentes', function () use ($api,$data,$migration) {
+    $phone = $data($api('GET','/assets',[],['q'=>'TEL-PRUEBA-01'],true))['items'][0];
+    $where = ['q'=>$phone['code'],'pending'=>'owner'];
+    $cutoff = Inventory\ASSET_TRACKING_STARTED_UTC;
+    $old = (new DateTimeImmutable($cutoff,new DateTimeZone('UTC')))->modify('-1 second')->format('Y-m-d H:i:s.u');
+    $setCreated = $migration->prepare('UPDATE equipos SET creado_en=?,actualizado_en=actualizado_en WHERE id=?');
+    try {
+        $setCreated->execute([$old,$phone['id']]);
+        check($data($api('GET','/assets',[],$where+['period'=>'actual']))['total']===0,
+            'El equipo anterior queda fuera de los pendientes actuales.');
+        check($data($api('GET','/assets',[],$where))['total']===1,'El equipo sigue en el registro anterior.');
+        $setCreated->execute([$cutoff,$phone['id']]);
+        check($data($api('GET','/assets',[],$where+['period'=>'actual']))['total']===1,
+            'Las altas nuevas empiezan a generar pendientes.');
+    } finally {
+        $setCreated->execute([$phone['registeredAt'],$phone['id']]);
+    }
+    $returnPending = ['q'=>$phone['code'],'pending'=>'return','period'=>'actual'];
+    $counts = $data($api('GET','/assets/pending',[],['period'=>'actual']));
+    $draft = $migration->prepare('INSERT INTO activos_devoluciones(asignacion_id,datos,preparado_por,actualizado_en)
+        SELECT ?,JSON_OBJECT(),id,? FROM usuarios WHERE nombre_usuario=?');
+    $draft->execute([$phone['assignmentId'],$old,'modules-admin']);
+    try {
+        check($data($api('GET','/assets',[],$returnPending))['total']===0,'Excluye una devolución anterior sin cerrar.');
+        $migration->prepare('UPDATE activos_devoluciones SET actualizado_en=? WHERE asignacion_id=?')
+            ->execute([$cutoff,$phone['assignmentId']]);
+        check($data($api('GET','/assets',[],$returnPending))['total']===1,'Una devolución nueva aparece aunque el equipo sea anterior.');
+        $updated = $data($api('GET','/assets/pending',[],['period'=>'actual']));
+        check($updated['return']===$counts['return']+1,'La tarjeta de devoluciones coincide con los registros activos.');
+    } finally {
+        $migration->prepare('DELETE FROM activos_devoluciones WHERE asignacion_id=?')->execute([$phone['assignmentId']]);
+    }
+    $insert = $migration->prepare('INSERT INTO auditoria_eventos(equipo_id,accion,entidad,motivo,ocurrido_en) VALUES (?,?,?,?,?)');
+    $ids = [];
+    try {
+        foreach ([
+            ['EQUIPO_ACTUALIZADO','equipos',$old],
+            ['EQUIPO_ACTUALIZADO','equipos',$cutoff],
+            ['LEGACY_IMPORTADO','bitacora_legacy',$cutoff],
+        ] as [$action,$entity,$at]) {
+            $insert->execute([$phone['id'],$action,$entity,'Fixture de corte 2026',$at]);
+            $ids[] = $migration->lastInsertId();
+        }
+        $search = ['equipmentId'=>$phone['id'],'q'=>'Fixture de corte 2026'];
+        $recent = $data($api('GET','/assets/trace',[],$search+['period'=>'actual']));
+        check(array_column($recent['items'],'id')===[$ids[1]],'Incluye el evento en el límite sin arrastrar el legado.');
+        check($data($api('GET','/assets/trace',[],$search+['period'=>'all']))['total']===3,'La consulta completa conserva los tres eventos.');
+    } finally {
+        $delete = $migration->prepare('DELETE FROM auditoria_eventos WHERE id=?');
+        foreach ($ids as $id) { $delete->execute([$id]); }
+    }
+});
+scenario('MariaDB activos: equipos previos, clasificación y vínculos con auditoría', function () use ($api,$data,$profile,$event,$migration,&$phone,&$asset) {
     $found = $data($api('GET','/assets',[],['q'=>'TEL-PRUEBA-01'],true));
     check($found['total'] === 1, 'Equipo anterior visible sin ficha de control.');
     $phone = $found['items'][0];
@@ -87,6 +139,10 @@ scenario('MariaDB activos: equipos previos, clasificación y vínculos con audit
     $data($api('POST','/assets/catalogo/'.$licenseRecord['id'].'/movements',$event),201);
     check($data($api('GET','/assets/movements',[],['q'=>'LIC-PRUEBA-01','period'=>'nuevo']))['total']===1,
         'Filtra movimientos por etapa de seguimiento.');
+    $migration->prepare("UPDATE auditoria_eventos SET ocurrido_en=? WHERE accion='ACTIVO_CREADO' AND entidad='activos_control' AND entidad_id=?")
+        ->execute([Inventory\ASSET_TRACKING_STARTED_UTC,$licenseRecord['id']]);
+    $trace = $data($api('GET','/assets/trace',[],['q'=>$licenseRecord['name'],'period'=>'actual','type'=>'ALTA']));
+    check($trace['total']===1 && $trace['items'][0]['kind']==='catalogo','El alta de la licencia aparece en el histórico nuevo.');
     $invalidLicense = array_replace($license,['code'=>'LIC-PRUEBA-02','licenseStart'=>$licenseEnd,
         'licenseEnd'=>(new DateTimeImmutable('today'))->format('Y-m-d')]);
     check($api('POST','/assets',$invalidLicense)['status']===400,'Rechaza vigencias invertidas.');

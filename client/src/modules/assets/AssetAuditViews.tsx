@@ -9,8 +9,8 @@ import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
 import { assetHref, calendarDate, outcomeLabel, movementTypes } from './assetModel';
 import type { AssetRef, MovementType } from './assetModel';
-import { followupPeriods, parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
-import type { FollowupPeriod, SignedCustody, TraceEntryRef } from './operationalModel';
+import { movementPeriods, parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
+import type { MovementPeriod, SignedCustody, TraceEntryRef } from './operationalModel';
 
 function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (q: string) => void; children?: ReactNode }) {
   return <form className="list-toolbar" onSubmit={(event) => {
@@ -92,11 +92,11 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
   </div>;
 }
 
-export function AssetTraceView({ onExpired, onOpen, onDetails, equipment, initialPeriod = 'all',
+export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
   missingEvidence = false, revision = 0 }: {
   onExpired: () => void; onOpen: (ref: AssetRef) => void;
   onDetails?: (entry: TraceEntryRef) => void;
-  equipment?: EntityId | null; initialPeriod?: FollowupPeriod; missingEvidence?: boolean; revision?: number;
+  equipment?: EntityId | null; missingEvidence?: boolean; revision?: number;
 }) {
   const emptyFilters = { q: '', user: '', serial: '', area: '' };
   const [draft, setDraft] = useState(emptyFilters);
@@ -105,7 +105,7 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment, initia
   const [order, setOrder] = useState('newest');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [period, setPeriod] = useState(initialPeriod);
+  const [period, setPeriod] = useState<MovementPeriod>('actual');
   const [evidence, setEvidence] = useState(missingEvidence ? 'missing' : 'all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<{ users: string[]; serials: string[]; areas: string[] }>({ users: [], serials: [], areas: [] });
@@ -174,10 +174,10 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment, initia
             <input className="form-input" type="date" value={to} min={from || undefined}
               onChange={(event) => { setTo(event.target.value); setPage(1); }} />
           </label>
-          <label className="field"><span>Etapa de seguimiento</span>
+          <label className="field"><span>Periodo de movimientos</span>
             <select className="form-input" value={period}
-              onChange={(event) => { setPeriod(event.target.value as FollowupPeriod); setPage(1); }}>
-              {Object.entries(followupPeriods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              onChange={(event) => { setPeriod(event.target.value as MovementPeriod); setPage(1); }}>
+              {Object.entries(movementPeriods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="field"><span>Evidencia</span>
@@ -196,7 +196,7 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment, initia
           <button className="primary-button" type="submit">Aplicar filtros</button>
           <button className="secondary-button" type="button" onClick={() => {
             setDraft(emptyFilters); setFilters(emptyFilters); setSelected({ users: [], serials: [], areas: [] }); setType('all'); setOrder('newest');
-            setFrom(''); setTo(''); setPeriod('all'); setEvidence('all'); setPage(1);
+            setFrom(''); setTo(''); setPeriod('actual'); setEvidence('all'); setPage(1);
           }}>Limpiar filtros</button>
           <button className="secondary-button" type="button" disabled={result.loading || invalidDates || !items.length} onClick={exportPage}>Exportar página CSV</button>
         </div>
@@ -204,7 +204,9 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment, initia
       </form>
       {invalidDates ? <div className="message error" role="alert">La fecha inicial debe ser anterior o igual a la final.</div> :
         result.error ? <div className="message error" role="alert">{result.error}<button className="text-button" onClick={reload}>Reintentar</button></div> :
-        result.loading || !items.length ? <EmptyState loading={result.loading} hint="Prueba otro tipo de movimiento o busca por nombre o modelo." /> :
+        result.loading || !items.length ? <EmptyState loading={result.loading}
+          title={period === 'actual' ? 'No se encontraron movimientos desde el reinicio' : 'No se encontraron movimientos'}
+          hint="Revisa los filtros o elige Todos los movimientos para consultar el historial anterior." /> :
         <ul className="registry-events">
           {items.map((item) => (
             <li key={item.source + '-' + item.id}>
