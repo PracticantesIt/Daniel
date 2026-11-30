@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Download, Plus, Search } from 'lucide-react';
+import { ArrowUpRight, Download, FileText, Plus, Search } from 'lucide-react';
 import { ApiError, downloadWorkbook } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
@@ -7,15 +7,16 @@ import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetHistory } from './AssetHistory';
+import { ReturnActDialog } from './AssetReturnDialog';
 import { assetTabForHash, currentTrackingLabel, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
 import type { AssetTab } from './operationalModel';
 import { AssetDetailDialog } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
-  assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetStatus, calendarDate, choices,
+  assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetRetired, assetStatus, calendarDate, choices,
   parseAssetPending, parseAssets,
 } from './assetModel';
-import type { AssetCategory, AssetPending, AssetPendingCounts, AssetRef } from './assetModel';
+import type { AssetCategory, AssetPending, AssetPendingCounts, AssetRecord, AssetRef } from './assetModel';
 
 const assetRegisterFilters = { ...assetPendingLabels, ...dashboardCategories };
 
@@ -66,6 +67,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [category, setCategory] = useState<'all' | AssetCategory>('all');
   const [pending, setPending] = useState<RegisterFilter>(hashPending);
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
+  const [returnAct, setReturnAct] = useState<AssetRecord | null>(null);
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
@@ -217,6 +219,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                 <th scope="col">Activo</th><th scope="col">Categoría</th><th scope="col">Custodio</th>
                 <th scope="col">Propietario</th><th scope="col">Clasificación</th>
                 <th scope="col">Verificación</th><th scope="col">Estado</th><th scope="col">Seguimiento</th>
+                {writer && <th scope="col">Acciones</th>}
               </tr></thead>
               <tbody>
                 {assets.data.items.map((asset) => (
@@ -229,6 +232,13 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
                     <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
                     <td>{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>
+                    {writer && <td>{asset.kind === 'equipo' && !assetRetired(asset)
+                      && !!(asset.responsibles?.length || (asset.assignmentId && asset.custodian)) && (
+                        <button type="button" className="text-button"
+                          title="Abrir el checklist de devolución" onClick={() => setReturnAct(asset)}>
+                          <FileText size={15} /> Generar acta
+                        </button>
+                      )}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -239,6 +249,10 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       </section>}
       {target && <AssetDetailDialog key={assetPath(target)} target={target} session={session} onExpired={onExpired}
         onChanged={reload} onClose={closeTarget} onOpen={setTarget} />}
+      {returnAct && <ReturnActDialog name={returnAct.name} people={returnAct.responsibles?.length
+        ? returnAct.responsibles
+        : returnAct.assignmentId && returnAct.custodian ? [{ assignmentId:returnAct.assignmentId,name:returnAct.custodian }] : []}
+        session={session} onExpired={onExpired} onClose={() => setReturnAct(null)} onSaved={reload} />}
       {creating && <AssetProfileForm asset={null} session={session} onExpired={onExpired} onClose={() => setCreating(false)}
         onSaved={(asset) => { setCreating(false); setTarget(asset); reload(); }} />}
     </section>

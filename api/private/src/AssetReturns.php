@@ -39,8 +39,7 @@ trait ManagesAssetReturns
         $identifiers = match ($row['tipo']) {
             'TELEFONO' => $this->query('SELECT imei FROM equipo_imeis WHERE equipo_id=? ORDER BY ranura',[$row['equipo_id']])
                 ->fetchAll(\PDO::FETCH_COLUMN),
-            'LAPTOP','PC' => $row['numero_serie'] !== null && trim($row['numero_serie']) !== '' ? [$row['numero_serie']] : [],
-            default => [],
+            default => $row['numero_serie'] !== null && trim($row['numero_serie']) !== '' ? [$row['numero_serie']] : [],
         };
         $label = $identifiers === [] ? 'Id del equipo' : ($row['tipo'] === 'TELEFONO' ? 'IMEI' : 'Número de serie');
         return [

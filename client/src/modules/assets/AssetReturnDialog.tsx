@@ -4,7 +4,7 @@ import { CircleAlert, CircleCheck, Clock, Printer, Upload } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
-import { displayPdf, openPdfWindow } from '../../shared/pdf';
+import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
 import { PersonChoiceField } from '../../shared/PersonChoiceField';
 import { parseEquipmentOptions } from '../../shared/records';
 import { responsiblePickerChoices } from '../../shared/responsibles';
@@ -14,7 +14,7 @@ import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
 import { handoverResults, parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
-import type { ReturnDetail } from './returnModel';
+import type { ReturnDetail, ReturnDraft } from './returnModel';
 import './checklists.css';
 
 export function AssetReturnDialog({ assignment, session, onExpired, onClose, onSaved }: {
@@ -42,10 +42,24 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     if (failure instanceof ApiError && failure.status === 401) onExpired();
     else setError(errorMessage(failure));
   }
+  function reservePdfTab() {
+    try { return openPdfWindow(); }
+    catch { return null; }
+  }
+  async function issueAct(draft: ReturnDraft, tab: Window | null) {
+    const { renderReturnPdf } = await import('./returnPdf');
+    const bytes = await renderReturnPdf(assignment,draft);
+    await save('/print',{ version:draft.version });
+    if (tab && !tab.closed) displayPdf(tab,bytes);
+    else downloadPdf(bytes,'acta-devolucion.pdf');
+  }
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!data || busy) return;
     const form = new FormData(event.currentTarget);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const generate = submitter instanceof HTMLButtonElement && submitter.value === 'generate';
+    let tab: Window | null = null;
     setBusy(true); setError('');
     try {
       const selected = form.get('responsibleSelection');
@@ -54,7 +68,8 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
       }
       const identity = verifyReturnIdentity(data, String(form.get('responsibleName')), String(form.get('identifier')));
       const amount = String(form.get('missingAmount') ?? '').trim();
-      await save('', {
+      if (generate) tab = reservePdfTab();
+      const saved = await save('', {
         version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
         ...identity,
         date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
@@ -70,19 +85,16 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
       setEditing(false);
       setSignedFile(null);
       onSaved();
-    } catch (failure: unknown) { failed(failure); }
+      if (generate && saved.draft) await issueAct(saved.draft,tab);
+    } catch (failure: unknown) { tab?.close(); failed(failure); }
     finally { setBusy(false); }
   }
   async function print() {
     if (!data?.draft || busy) return;
-    let tab: Window | null = null;
+    const tab = reservePdfTab();
     setBusy(true); setError('');
     try {
-      tab = openPdfWindow();
-      const { renderReturnPdf } = await import('./returnPdf');
-      const bytes = await renderReturnPdf(assignment, data.draft);
-      await save('/print', { version: data.draft.version });
-      displayPdf(tab, bytes);
+      await issueAct(data.draft,tab);
     } catch (failure: unknown) { tab?.close(); failed(failure); }
     finally { setBusy(false); }
   }
@@ -192,28 +204,53 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   );
 }
 
+export function ReturnActDialog({ name, people, onClose, ...props }: {
+  name: string;
+  people: readonly { assignmentId: EntityId; name: string }[];
+  session: Session;
+  onExpired: () => void;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [assignment, choose] = useState<EntityId | null>(people.length === 1 ? people[0]?.assignmentId ?? null : null);
+  if (assignment) return <AssetReturnDialog assignment={assignment} onClose={onClose} {...props} />;
+  return (
+    <RecordDialog title="Generar acta de devolución" subtitle={name} onClose={onClose}>
+      <div className="record-body">
+        <p>Selecciona a la persona que entrega el equipo.</p>
+        <div className="registry-actions">
+          {people.map((person) => (
+            <button key={person.assignmentId} type="button" className="secondary-button"
+              onClick={() => choose(person.assignmentId)}>{person.name}</button>
+          ))}
+        </div>
+      </div>
+    </RecordDialog>
+  );
+}
+
 function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
   data: ReturnDetail; people: readonly Choice[]; busy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel?: () => void;
 }) {
   const saved = data.draft?.checklist;
   const modelOnly = data.identifierLabel === 'Id del equipo';
-  const [identifier, setIdentifier] = useState(modelOnly && saved ? data.model : saved?.identifier ?? '');
+  const [identifier, setIdentifier] = useState(saved?.identifierLabel === data.identifierLabel ? saved.identifier : '');
   const [completeness, setCompleteness] = useState<string>(saved?.completeness ?? '');
   return (
     <form className="return-form" onSubmit={onSubmit}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="checkbox-field form-span">
-          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y el identificador del equipo físico.
+          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y {modelOnly ? 'el modelo' : 'el identificador'} del equipo físico.
         </label>
         <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
           choices={people} initial={{ name: data.responsible, id: data.responsibleId }} />
         <div className="field">
-          <label><span>{modelOnly ? 'Modelo' : data.identifierLabel} del equipo recibido</span>
-            <input className="form-input" name="identifier" value={identifier} onChange={(event) => setIdentifier(event.target.value)}
-              maxLength={modelOnly ? 180 : 100} required />
+          <label><span>{modelOnly ? 'Modelo registrado' : data.identifierLabel + ' del equipo recibido'}</span>
+            <input className="form-input" name="identifier" value={modelOnly ? data.model : identifier}
+              onChange={(event) => setIdentifier(event.target.value)} readOnly={modelOnly} maxLength={100} required={!modelOnly} />
           </label>
-          {modelOnly ? <small>Sin serie o IMEI registrado. Verifica el modelo y la asignación física.</small> :
+          {modelOnly ? <small>Sin serie o IMEI registrado. Confirma que el modelo coincide con el equipo que recibiste.</small> :
             <div className="return-identifiers"><small>Registrado</small>{data.identifiers.map((value) => (
               <button key={value} type="button" className="text-button" onClick={() => setIdentifier(value)}
                 aria-label={'Usar identificador registrado ' + value}>{value}</button>
@@ -274,7 +311,10 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
       </fieldset>
       <div className="dialog-actions">
         {onCancel && <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button>}
-        <button className="primary-button" disabled={busy}>Guardar checklist</button>
+        <button className="secondary-button" type="submit" disabled={busy}>Guardar checklist</button>
+        <button className="primary-button" type="submit" value="generate" disabled={busy}>
+          <Printer size={16} /> Guardar y generar acta
+        </button>
       </div>
     </form>
   );

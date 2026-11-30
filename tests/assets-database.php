@@ -276,6 +276,29 @@ scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas l
     check($api('GET','/assets/trace',[],['equipmentId'=>'invalido'])['status']===400,'Valida el enlace desde la ficha.');
 });
 
+scenario('MariaDB devolución de accesorios: usa serie si existe y el modelo si falta', function () use ($api,$data,$repo,$returnInputs) {
+    $catalogs = $repo->catalogs();
+    $model = array_values(array_filter($catalogs->models, static fn($item) => $item->type->value === 'OTRO' && $item->active))[0];
+    $state = array_values(array_filter($repo->equipmentOptions()['states'], static fn(array $item): bool => $item['code'] === 'OPERATIVO'))[0];
+    $body = ['type'=>'OTRO','code'=>null,'serial'=>null,'modelId'=>$model->id,'stateId'=>$state['id'],
+        'hostname'=>null,'description'=>'Descripción del accesorio','notes'=>null,'imeis'=>[],'line'=>null,
+        'destination'=>['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+            'responsibleId'=>null,'responsibleName'=>'Custodia de accesorio de prueba'],'parentId'=>null,'version'=>null];
+    foreach (['000SERIE-ACCESORIO',null] as $serial) {
+        $created = $data($api('POST','/equipment',array_replace($body,['serial'=>$serial])),201)['item'];
+        $equipment = $created->jsonSerialize();
+        $assignment = $equipment['responsibles'][0]['assignmentId'];
+        [$path,$prepare] = $returnInputs($assignment);
+        $info = $data($api('GET',$path));
+        check($info['identifierLabel']===($serial===null ? 'Id del equipo' : 'Número de serie'),'Etiqueta coherente con la serie del accesorio.');
+        $expected = $serial ?? $equipment['id'];
+        check($info['identifiers']===[$expected],'El checklist expone la serie guardada o usa el Id interno.');
+        check($api('POST',$path,array_replace($prepare,['identifier'=>'SERIE-DISTINTA']))['status']===409,'Un identificador incorrecto no se acepta.');
+        $draft = $data($api('POST',$path,array_replace($prepare,['identifier'=>strtolower($expected)])))['draft'];
+        check($draft['checklist']['identifier']===$expected,'Guarda el identificador canónico en el acta.');
+    }
+});
+
 scenario('MariaDB responsables compartidos: devolución y baja de una persona conservan a las demás', function () use ($repo,$data) {
     $session=callApi($repo,'/auth/login',['username'=>'compartidos-admin','password'=>TEST_PASSWORD],null,['ip'=>'127.0.0.116']);
     check($session['status']===200,'sesión aislada');

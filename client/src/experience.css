@@ -132,7 +132,7 @@
 .workspace .edit-button { font-size: 12px; min-height: 31px; padding: 6px 10px; border-color: #d7e5f0; border-radius: 7px; white-space: nowrap; }
 .workspace .inventory-grid-scroll { max-height: min(67vh, 740px); border-top: 1px solid var(--ui-border); scrollbar-gutter: auto; }
 .workspace .data-table.inventory-grid {
-  --inventory-actions-width: 268px;
+  --inventory-actions-width: 300px;
   font-family: inherit;
 }
 .workspace .inventory-actions-column { width: var(--inventory-actions-width); }
@@ -285,7 +285,7 @@
 @keyframes ui-section-in { from { opacity: .85; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 1440px), (pointer: coarse) {
-  .workspace .data-table.inventory-grid { --inventory-actions-width: 194px; }
+  .workspace .data-table.inventory-grid { --inventory-actions-width: 228px; }
   .workspace .inventory-grid .row-actions .edit-button {
     flex: 0 0 30px;
     justify-content: center;
@@ -294,7 +294,7 @@
   .workspace .inventory-grid .inventory-action-label { display: none; }
 }
 @media (pointer: coarse) {
-  .workspace .data-table.inventory-grid { --inventory-actions-width: 222px; }
+  .workspace .data-table.inventory-grid { --inventory-actions-width: 263px; }
   .workspace .inventory-grid .row-actions .edit-button { flex-basis: 36px; min-height: 36px; }
 }
 @media (max-width: 650px) {

@@ -41,7 +41,7 @@ export function displayPdf(tab: Window, bytes: Uint8Array): void {
   tab.location.replace(pdfUrl(bytes));
 }
 
-function save(bytes: Uint8Array, filename: string): void {
+export function downloadPdf(bytes: Uint8Array, filename: string): void {
   const anchor = document.createElement('a');
   anchor.href = pdfUrl(bytes);
   anchor.download = filename;
@@ -63,7 +63,7 @@ export async function downloadCustodyPdf(
     const snapshot = existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
     const bytes = await render.renderSharedCustodyPdf(snapshot, resources, logo);
     if (preview) displayPdf(preview, bytes);
-    else save(bytes, 'resguardo-' + snapshot.id + '.pdf');
+    else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
     return;
   }
   const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
@@ -82,5 +82,5 @@ export async function downloadCustodyPdf(
       )
     : await render.renderCustodyPdf(template, snapshot, resources);
   if (preview) displayPdf(preview, bytes);
-  else save(bytes, 'resguardo-' + snapshot.id + '.pdf');
+  else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
 }

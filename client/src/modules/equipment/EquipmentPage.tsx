@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Download, Eye, History, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
+import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
+import { ReturnActDialog } from '../assets/AssetReturnDialog';
 import { PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
@@ -23,7 +24,7 @@ import { LabelSettingsDialog } from './LabelSettingsDialog';
 import { readZebraSettings } from '../../shared/zebraPrint';
 import type { ZebraSettings } from '../../shared/zebraPrint';
 import { entityId } from '../../shared/types';
-import { assetHref } from '../assets/assetModel';
+import { assetHref, assetRetired } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
 
 const searchPrompts: Record<DeviceType, string> = {
@@ -77,6 +78,7 @@ export function EquipmentPage({
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
+  const [returnAct, setReturnAct] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
   const [labelSettings, setLabelSettings] = useState(false);
@@ -328,6 +330,13 @@ export function EquipmentPage({
                     <FileDown size={15} />
                     <span className="inventory-action-label">Resguardo</span>
                   </button>
+                  {!!record.responsibles?.length && !assetRetired({ status:record.stateCode,type:record.type }) && (
+                    <button type="button" className="icon-button"
+                      aria-label={'Generar acta de devolución de ' + equipmentAccessibleName(record)}
+                      title="Generar acta de devolución" onClick={() => setReturnAct(record)}>
+                      <FileText size={15} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="icon-button"
@@ -464,6 +473,11 @@ export function EquipmentPage({
         />
       )}
       {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
+      {returnAct && <ReturnActDialog name={returnAct.model} people={returnAct.responsibles ?? []}
+        session={session} onExpired={onExpired} onClose={() => setReturnAct(null)} onSaved={() => {
+          list.reload();
+          options.reload();
+        }} />}
       {labelPrint && (
         <LabelPrintDialog
           record={labelPrint.record}
