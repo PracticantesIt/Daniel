@@ -230,7 +230,7 @@ export function parseAssetDetail(value: unknown): AssetDetail {
     }),
   };
 }
-function parseMovement(value: unknown): AssetMovement {
+export function parseMovement(value: unknown): AssetMovement {
   const row = object(value);
   const raw = row.controls === null ? null : object(row.controls);
   if (typeof row.returnChecklist !== 'boolean') return invalid();

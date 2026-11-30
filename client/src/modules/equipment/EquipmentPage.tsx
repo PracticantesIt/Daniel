@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, Eye, History, FileDown, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
+import { equipmentHistoryHref } from '../assets/operationalModel';
 import { PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
@@ -422,7 +423,7 @@ export function EquipmentPage({
                 <Layers size={16} />
                 Ciclo del activo
               </a>
-              <a className="secondary-button" href={'#historico?equipo=' + view.id}>
+              <a className="secondary-button" href={equipmentHistoryHref(view.id)}>
                 <History size={16} />
                 Ver histórico
               </a>

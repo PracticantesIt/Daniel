@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Eye, RefreshCw, Search, X } from 'lucide-react';
+import { Download, Eye, RefreshCw, Search } from 'lucide-react';
 import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   downloadCsv,
@@ -103,7 +103,7 @@ function AuditValue({ value, hideEquipmentCode }: { value: JsonValue; hideEquipm
     </dl>
   );
 }
-function EventViewer({
+export function EventViewer({
   id,
   onClose,
   onExpired,
@@ -155,16 +155,15 @@ function EventViewer({
     </RecordDialog>
   );
 }
-export function HistoryPage({ session, onExpired }: { session: Session; onExpired: () => void }) {
+export function HistoryAudit({ equipment, session, onExpired }: {
+  equipment: EntityId | null; session: Session; onExpired: () => void;
+}) {
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState('');
   const [entity, setEntity] = useState('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
-  const [equipment, setEquipment] = useState(
-    () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('equipo') ?? '',
-  );
   const [selected, setSelected] = useState<EntityId | null>(null);
   const list = useResource(
     '/history?' +
@@ -194,29 +193,8 @@ export function HistoryPage({ session, onExpired }: { session: Session; onExpire
       'historico-pagina-' + page + '.csv',
     );
   }
-  function clearEquipment() {
-    setEquipment('');
-    setPage(1);
-    window.history.replaceState(null, '', '#historico');
-  }
   return (
-    <section className="module-page">
-      <header className="module-heading">
-        <div>
-          <p className="eyebrow">TRAZABILIDAD</p>
-          <h1>Histórico de cambios</h1>
-          <p>Consulta quién realizó cada cambio y compara la información anterior y posterior.</p>
-        </div>
-        <span className="availability-label">Auditoría</span>
-      </header>
-      {equipment && (
-        <div className="filter-chip">
-          Histórico del equipo seleccionado
-          <button className="text-button" aria-label="Quitar filtro de equipo" onClick={clearEquipment}>
-            <X size={15} />
-          </button>
-        </div>
-      )}
+    <section aria-label="Auditoría del sistema">
       <div className="data-panel">
         <div className="list-toolbar">
           <form

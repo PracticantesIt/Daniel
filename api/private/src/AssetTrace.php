@@ -8,6 +8,7 @@ const TRACE_TYPES = [
     'DEVOLUCION'=>'Devolución', 'REPARACION'=>'Reparación', 'BAJA'=>'Baja', 'DISPOSICION'=>'Disposición final',
     'RECEPCION'=>'Recepción firmada', 'INCIDENTE'=>'Incidente', 'VERIFICACION'=>'Verificación física',
     'SEGURIDAD'=>'Revisión de seguridad', 'CAMBIO'=>'Cambio técnico', 'CUSTODIA_CERRADA'=>'Custodia cerrada',
+    'LEGADO'=>'Movimiento del programa anterior',
 ];
 
 interface AssetTraceRepository
@@ -26,8 +27,11 @@ trait ReadsAssetTrace
         $newLocation = "JSON_VALUE(a.despues,'$.locationId')";
         $oldArea = "JSON_VALUE(a.antes,'$.areaId')";
         $newArea = "JSON_VALUE(a.despues,'$.areaId')";
+        $legacyDate = "CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') END";
+        $recorded = "COALESCE(STR_TO_DATE($legacyDate,'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en)";
         return "SELECT 'auditoria' AS fuente,a.id,'equipo' AS origen,a.equipo_id AS activo_id,v.modelo AS nombre,
                     CASE
+                        WHEN a.entidad='bitacora_legacy' THEN 'LEGADO'
                         WHEN a.accion='EQUIPO_CREADO' THEN 'ALTA'
                         WHEN a.accion='EQUIPO_BAJA' THEN 'BAJA'
                         WHEN a.accion IN ('EQUIPO_ACTUALIZADO','LINEA_CAMBIADA','LINEA_RETIRADA') THEN 'CAMBIO'
@@ -38,19 +42,23 @@ trait ReadsAssetTrace
                         WHEN NOT ($oldLocation <=> $newLocation) THEN 'UBICACION'
                         ELSE 'CAMBIO'
                     END AS tipo,
-                    DATE(a.ocurrido_en) AS fecha,a.ocurrido_en AS registrado,actor.nombre_usuario AS actor,
+                    DATE($recorded) AS fecha,$recorded AS registrado,
+                    COALESCE(actor.nombre_usuario,CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.cuentaOriginal') END) AS actor,
                     NULL AS resultado,r0.nombre AS anterior,r1.nombre AS actual,l0.nombre AS ubicacion_anterior,
                     l1.nombre AS ubicacion_actual,a.motivo AS detalle,NULL AS evidencia,
                     v.numero_serie AS serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
                     COALESCE(JSON_VALUE(a.antes,'$.areaName'),ar0.nombre) AS area_anterior,
-                    COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual
+                    COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual,
+                    e.etapa_seguimiento AS periodo
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
+                JOIN equipos e ON e.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
                 LEFT JOIN responsables r0 ON r0.id=$previous LEFT JOIN responsables r1 ON r1.id=$next
                 LEFT JOIN ubicaciones l0 ON l0.id=$oldLocation LEFT JOIN ubicaciones l1 ON l1.id=$newLocation
                 LEFT JOIN areas ar0 ON ar0.id=$oldArea LEFT JOIN areas ar1 ON ar1.id=$newArea
-                WHERE a.accion IN ('EQUIPO_CREADO','EQUIPO_ACTUALIZADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA','LINEA_CAMBIADA','LINEA_RETIRADA')
+                WHERE (a.entidad='bitacora_legacy' OR a.accion IN
+                    ('EQUIPO_CREADO','EQUIPO_ACTUALIZADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA','LINEA_CAMBIADA','LINEA_RETIRADA'))
                     AND NOT (a.accion='ASIGNACION_CERRADA' AND EXISTS (
                         SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=a.entidad_id AND m.tipo='DEVOLUCION' AND m.resultado='RECIBIDO'
                     ))
@@ -61,8 +69,9 @@ trait ReadsAssetTrace
                     CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia,
                     v.numero_serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id),
-                    ma.nombre,NULL,COALESCE(v.area,c.departamento)
+                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento)
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
+                LEFT JOIN equipos e ON e.id=c.equipo_id
                 LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id
                 LEFT JOIN asignaciones asignacion ON asignacion.id=m.asignacion_id
                 LEFT JOIN areas ma ON ma.id=asignacion.area_id JOIN usuarios actor ON actor.id=m.actor_id";
@@ -84,7 +93,8 @@ trait ReadsAssetTrace
     public function assetTracePage(array $query): array
     {
         $this->requireAssetSchema();
-        queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page']);
+        queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page',
+            'equipmentId','from','to','period','evidence']);
         $search = queryText($query,'q',100);
         $type = assetChoice(queryText($query,'type',24,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
         $user = queryText($query,'user',100);
@@ -93,10 +103,25 @@ trait ReadsAssetTrace
         $order = assetChoice(queryText($query,'order',8,'newest'),['newest','oldest'],'Orden de trazabilidad inválido.');
         $sql = 'SELECT * FROM (' . $this->assetTraceSelect() . ') trazabilidad WHERE 1=1';
         $args = [];
+        $period = assetChoice(queryText($query,'period',10,'all'),['all','nuevo','anterior'],'Etapa de seguimiento inválida.');
+        $sql .= ' AND (' . $this->assetPeriodCondition($period,'periodo') . ')';
+        $evidence = assetChoice(queryText($query,'evidence',8,'all'),['all','missing'],'Filtro de evidencia inválido.');
+        if ($evidence === 'missing') { $sql .= " AND fuente='movimiento' AND NULLIF(TRIM(evidencia),'') IS NULL"; }
+        $equipmentId = queryText($query,'equipmentId',20);
+        if ($equipmentId !== '') {
+            $sql .= " AND origen='equipo' AND activo_id=?";
+            $args[] = EntityId::parse($equipmentId)->value;
+        }
+        $from = queryText($query,'from',10);
+        $to = queryText($query,'to',10);
+        if ($from !== '' && $to !== '' && $from > $to) { throw new HttpFailure(400,'La fecha inicial debe ser anterior o igual a la final.'); }
+        if ($from !== '') { $sql .= ' AND fecha>=?'; $args[] = assetDate($from); }
+        if ($to !== '') { $sql .= ' AND fecha<=?'; $args[] = assetDate($to); }
         if ($type !== 'all') { $sql .= ' AND tipo=?'; $args[]=$type; }
         if ($search !== '') {
-            $sql .= " AND (CAST(activo_id AS CHAR)=? OR nombre LIKE ? ESCAPE '=' OR anterior LIKE ? ESCAPE '=' OR actual LIKE ? ESCAPE '=')";
-            array_push($args,$search,...array_fill(0,3,searchLike($search)));
+            $sql .= " AND (CAST(activo_id AS CHAR)=? OR nombre LIKE ? ESCAPE '=' OR anterior LIKE ? ESCAPE '='
+                OR actual LIKE ? ESCAPE '=' OR detalle LIKE ? ESCAPE '=' OR evidencia LIKE ? ESCAPE '=')";
+            array_push($args,$search,...array_fill(0,5,searchLike($search)));
         }
         if ($user !== '') {
             $sql .= " AND (CONVERT(actor USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='

@@ -13,6 +13,25 @@ export const followupPeriods = {
   all: 'Todos los registros',
 } as const;
 export type FollowupPeriod = keyof typeof followupPeriods;
+export type AssetTab = 'register' | 'history' | 'pending' | 'signed';
+export type TraceEntryRef = { id: EntityId; source: 'auditoria' | 'movimiento' };
+
+export function assetTabForHash(hash: string, writer: boolean): AssetTab {
+  const [section, query] = hash.split('?');
+  const tab = new URLSearchParams(query).get('tab');
+  if (section === '#historico' || tab === 'history' || tab === 'trace' || tab === 'movements') return 'history';
+  if (tab === 'pending') return 'pending';
+  return tab === 'signed' && writer ? 'signed' : 'register';
+}
+
+export function equipmentHistoryHref(equipment: EntityId): string {
+  return '#activos?' + new URLSearchParams({ tab: 'history', equipo: equipment });
+}
+
+export function historyEquipmentForHash(hash: string): EntityId | null {
+  try { return entityId(new URLSearchParams(hash.split('?')[1]).get('equipo')); }
+  catch { return null; }
+}
 export type DashboardCategory = keyof typeof dashboardCategories;
 export type AssetDashboardCounts = Record<DashboardCategory | 'total', number>;
 
@@ -67,6 +86,7 @@ export const traceTypes = {
   DEVOLUCION: 'Devolución', REPARACION: 'Reparación', BAJA: 'Baja', DISPOSICION: 'Disposición final',
   RECEPCION: 'Recepción firmada', INCIDENTE: 'Incidente', VERIFICACION: 'Verificación física',
   SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',
+  LEGADO: 'Movimiento del programa anterior',
 } as const;
 export function parseTraceOptions(value: unknown) {
   const row = object(value);
@@ -83,7 +103,7 @@ export function parseTrace(value: unknown) {
     if ((row.kind !== 'equipo' && row.kind !== 'catalogo') ||
         (row.source !== 'auditoria' && row.source !== 'movimiento')) return invalid();
     return {
-      id: entityId(row.id), source: row.source, kind: row.kind as AssetKind, assetId: entityId(row.assetId),
+      id: entityId(row.id), source: row.source as TraceEntryRef['source'], kind: row.kind as AssetKind, assetId: entityId(row.assetId),
       name: text(row.name), type: text(row.type), label: text(row.typeLabel), date: text(row.date), actor: nullableText(row.actor),
       outcome: nullableText(row.outcome), from: nullableText(row.from), to: nullableText(row.to),
       oldLocation: nullableText(row.oldLocation), newLocation: nullableText(row.newLocation),

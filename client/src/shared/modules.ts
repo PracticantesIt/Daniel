@@ -4,7 +4,6 @@ import {
   Monitor,
   Smartphone,
   Boxes,
-  History,
   Settings,
   BookOpen,
   ShieldCheck,
@@ -23,7 +22,6 @@ export type ModuleKey =
   | 'otros'
   | 'activos'
   | 'reasignaciones'
-  | 'historico'
   | 'configuraciones'
   | 'conocimiento';
 export interface ModuleDefinition {
@@ -39,9 +37,8 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'pcs', label: 'PCs', icon: Monitor, group: 'Equipos', ready: true },
   { key: 'telefonos', label: 'Teléfonos', icon: Smartphone, group: 'Equipos', ready: true },
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: true },
-  { key: 'activos', label: 'Ciclo de activos', icon: Layers, group: 'Gestión', ready: true },
+  { key: 'activos', label: 'Activos e histórico', icon: Layers, group: 'Gestión', ready: true },
   { key: 'reasignaciones', label: 'Reasignaciones', icon: ArrowLeftRight, group: 'Gestión', ready: true },
-  { key: 'historico', label: 'Histórico', icon: History, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
   { key: 'conocimiento', label: 'Base de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },
   { key: 'admins', label: 'Admins', icon: ShieldCheck, group: 'Administración', ready: true },
@@ -52,6 +49,9 @@ export const equipmentTypes: Partial<Record<ModuleKey, DeviceType>> = {
   telefonos: 'TELEFONO',
   otros: 'OTRO',
 };
-export function currentModule(): ModuleKey {
-  return modules.find((module) => '#' + module.key === window.location.hash.split('?')[0])?.key ?? 'home';
+export function moduleForHash(hash: string): ModuleKey {
+  const section = hash.split('?')[0];
+  if (section === '#historico') return 'activos';
+  return modules.find((module) => '#' + module.key === section)?.key ?? 'home';
 }
+export function currentModule(): ModuleKey { return moduleForHash(window.location.hash); }

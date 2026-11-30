@@ -30,7 +30,8 @@ import {
   saveAssistantSettings,
 } from '../client/src/shared/assistantState';
 import { InventoryHome } from '../client/src/modules/InventoryHome';
-import { modules } from '../client/src/shared/modules';
+import { moduleForHash, modules } from '../client/src/shared/modules';
+import { assetTabForHash, equipmentHistoryHref, historyEquipmentForHash } from '../client/src/modules/assets/operationalModel';
 import { createPagePreloader, readTableDensity, saveTableDensity } from '../client/src/shared/experience';
 import type { DeviceType, Session } from '../client/src/shared/types';
 import type { EquipmentOptions } from '../client/src/shared/records';
@@ -205,12 +206,26 @@ test('Inventarios: almacén muestra quién entregó sin convertirlo en responsab
 
 test('Trazabilidad: ofrece filtros combinables de persona, identificador y área', () => {
   const html = renderToStaticMarkup(<AssetTraceView onExpired={() => {}} onOpen={() => {}} />);
-  for (const label of ['Usuario o responsable', 'Serial o IMEI', 'Área', 'Tipo de cambio', 'Orden por fecha'])
+  for (const label of ['Usuario o responsable', 'Serial o IMEI', 'Área', 'Tipo de cambio', 'Orden por fecha', 'Desde', 'Hasta', 'Evidencia'])
     assert(html.includes(label));
   assert(html.includes('Aplicar filtros') && html.includes('Limpiar filtros'));
   assert(html.includes('todas las páginas'));
-  assert(html.includes('trace-filter-heading') && html.includes('Modelo o nombre'));
+  assert(html.includes('trace-filter-heading') && html.includes('Modelo, nombre o referencia'));
   assert(!html.includes('Id o modelo'));
+});
+
+test('Histórico: los enlaces actuales y anteriores llegan al mismo módulo y conservan el equipo', () => {
+  const id = entityId('9007199254740998');
+  const current = equipmentHistoryHref(id);
+  const legacy = '#historico?equipo=' + id;
+  for (const hash of [current, legacy, '#activos?tab=trace', '#activos?tab=movements']) {
+    assert.equal(moduleForHash(hash), 'activos');
+    assert.equal(assetTabForHash(hash, false), 'history');
+  }
+  assert.equal(historyEquipmentForHash(current), id);
+  assert.equal(historyEquipmentForHash(legacy), id);
+  assert.equal(historyEquipmentForHash('#historico?equipo=invalido'), null);
+  assert.equal(modules.filter((module) => module.label.includes('histórico')).length, 1);
 });
 
 test('Devolución: verifica el nombre y el modelo sin solicitar identificadores internos', () => {

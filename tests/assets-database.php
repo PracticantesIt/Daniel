@@ -165,7 +165,7 @@ scenario('MariaDB reporte: distingue primeras entregas de transferencias', funct
     ])),201);
 });
 
-scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas las páginas', function () use ($api,$data,$repo,$transferEquipment) {
+scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas las páginas', function () use ($api,$data,$repo,$migration,$transferEquipment) {
     $areas = $repo->equipmentOptions()['catalogs']->areas;
     $groups = $data($api('GET','/tracking',[],['mode'=>'reassignments','q'=>'Custodio anterior de reporte']));
     $group = array_values(array_filter($groups['items'],fn(array $item): bool => $item['key']===$transferEquipment['id']));
@@ -207,6 +207,17 @@ scenario('MariaDB trazabilidad: filtra usuario, serial o IMEI y área en todas l
     check($api('GET','/assets/trace',[],['users'=>'[1]'])['status']===400, 'Rechaza valores de filtro no textuales.');
     check($api('GET','/assets/trace',[],['areas'=>json_encode(array_fill(0,11,'Área'))])['status']===400,
         'Limita el número de valores por filtro.');
+    $migration->prepare("INSERT INTO auditoria_eventos(equipo_id,accion,entidad,despues)
+        VALUES (?,'LEGACY_IMPORTADO','bitacora_legacy',?)")->execute([
+            $transferEquipment['id'],json_encode(['fechaOriginal'=>'2025-01-04 08:00:00.123','cuentaOriginal'=>'Cuenta anterior de prueba']),
+        ]);
+    $legacy = $data($api('GET','/assets/trace',[],[
+        'equipmentId'=>$transferEquipment['id'],'from'=>'2025-01-04','to'=>'2025-01-04','type'=>'LEGADO',
+    ],true));
+    check($legacy['total']===1 && $legacy['items'][0]['actor']==='Cuenta anterior de prueba'
+        && $legacy['items'][0]['date']==='2025-01-04','Incluye el historial vinculado con su fecha original.');
+    check($api('GET','/assets/trace',[],['from'=>'2025-02-30'])['status']===400,'Rechaza fechas inválidas.');
+    check($api('GET','/assets/trace',[],['equipmentId'=>'invalido'])['status']===400,'Valida el enlace desde la ficha.');
 });
 
 scenario('MariaDB responsables compartidos: devolución y baja de una persona conservan a las demás', function () use ($repo,$data) {
@@ -286,6 +297,11 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     $controls = array_fill_keys(Inventory\ASSET_CONTROLS,'VERIFICADO');
     $security = array_replace($event,['type'=>'SEGURIDAD','outcome'=>'REVISADO','controls'=>$controls]);
     $review = $data($api('POST',$url,$security),201);
+    $movement = $data($api('GET','/assets/movements/'.$review['id'],[],[],true));
+    check($movement['controls']===$controls && $movement['assetId']===$phone['id'],'El detalle conserva los datos del movimiento.');
+    $unified = $data($api('GET','/assets/trace',[],['equipmentId'=>$phone['id'],'evidence'=>'missing','type'=>'SEGURIDAD']));
+    check($unified['total']===1 && $unified['items'][0]['id']===$review['id']
+        && $unified['items'][0]['source']==='movimiento','El mismo historial encuentra movimientos sin referencia por equipo.');
     check($review['controls'] === $controls, 'Controles persistidos.');
     check(in_array('security',$data($api('GET',$path))['pending'],true), 'La revisión queda pendiente de evidencia.');
     $evidence = ['previousEvidence'=>null,'evidence'=>'Ticket de prueba SEC-01'];

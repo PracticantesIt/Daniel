@@ -19,6 +19,7 @@ interface AssetRepository extends AssetDepartureRepository, SignedCustodyReposit
     public function assetDetail(string $kind, EntityId $id): array;
     public function saveAsset(UserId $actor, string $kind, ?EntityId $id, array $input, string $requestId): array;
     public function assetMovements(array $query, ?string $kind = null, ?EntityId $id = null): array;
+    public function assetMovement(EntityId $id): array;
     public function addAssetMovement(UserId $actor, string $kind, EntityId $id, array $input, string $requestId): array;
     public function addAssetLink(UserId $actor, string $kind, EntityId $id, string $targetKind, EntityId $target, string $requestId): array;
     public function removeAssetLink(UserId $actor, string $kind, EntityId $id, EntityId $link, string $requestId): void;
@@ -417,6 +418,15 @@ trait ManagesAssets
             fn(array $row): array => $this->assetMovementRecord($row));
     }
 
+    public function assetMovement(EntityId $id): array
+    {
+        $this->requireAssetSchema();
+        $this->requireOperationalSchema();
+        $row = $this->query($this->movementSelect() . ' WHERE m.id=?',[$id->value])->fetch();
+        if (!$row) { throw new HttpFailure(404,'Movimiento no encontrado.'); }
+        return $this->assetMovementRecord($row);
+    }
+
     public function addAssetMovement(UserId $actor, string $kind, EntityId $id, array $input, string $requestId): array
     {
         $this->requireAssetSchema();
@@ -627,6 +637,9 @@ function handleAssets(string $method, string $path, array $query, array $body, A
         exactFields($body, ['previousEvidence','evidence']);
         $previous = $body['previousEvidence'] === null ? null : dataText($body['previousEvidence'], 500, true);
         return [200,$repo->saveMovementEvidence($actor,new EntityId($parts[1]),$previous,dataText($body['evidence'],500),$requestId)];
+    } elseif ($method === 'GET' && preg_match('#^/assets/movements/([1-9][0-9]{0,19})$#D',$path,$parts)) {
+        queryFields($query,[]);
+        return [200,$repo->assetMovement(new EntityId($parts[1]))];
     } elseif ($method === 'GET' && $path === '/assets/movements') {
         return [200,$repo->assetMovements($query)];
     } elseif ($method === 'GET' && $path === '/assets/report') {

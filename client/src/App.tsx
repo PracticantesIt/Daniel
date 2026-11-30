@@ -24,9 +24,6 @@ import './modules.css';
 const loadEquipment = createPagePreloader(() =>
   import('./modules/equipment/EquipmentPage').then((module) => ({ default: module.EquipmentPage })),
 );
-const loadHistory = createPagePreloader(() =>
-  import('./modules/history/HistoryPage').then((module) => ({ default: module.HistoryPage })),
-);
 const loadKnowledge = createPagePreloader(() =>
   import('./modules/knowledge/KnowledgePage').then((module) => ({ default: module.KnowledgePage })),
 );
@@ -39,7 +36,6 @@ const loadTracking = createPagePreloader(() =>
 const CatalogsPage = lazy(loadCatalogs);
 const AdminsPage = lazy(loadAdmins);
 const EquipmentPage = lazy(loadEquipment);
-const HistoryPage = lazy(loadHistory);
 const KnowledgePage = lazy(loadKnowledge);
 const AssetsPage = lazy(loadAssets);
 const TrackingPage = lazy(loadTracking);
@@ -50,15 +46,13 @@ function preloadSection(key: ModuleKey) {
       ? loadCatalogs
       : key === 'admins'
         ? loadAdmins
-        : key === 'historico'
-          ? loadHistory
-          : key === 'conocimiento'
-            ? loadKnowledge
-            : key === 'activos'
-              ? loadAssets
-              : key === 'reasignaciones'
-                ? loadTracking
-                : null;
+        : key === 'conocimiento'
+          ? loadKnowledge
+          : key === 'activos'
+            ? loadAssets
+            : key === 'reasignaciones'
+              ? loadTracking
+              : null;
   if (load) void load().catch(() => {});
 }
 
@@ -288,8 +282,6 @@ export function App() {
               <CatalogsPage session={session} onExpired={expired} />
             ) : equipmentType ? (
               <EquipmentPage key={equipmentType} type={equipmentType} session={session} onExpired={expired} />
-            ) : moduleKey === 'historico' ? (
-              <HistoryPage session={session} onExpired={expired} />
             ) : moduleKey === 'conocimiento' ? (
               <KnowledgePage session={session} onExpired={expired} />
             ) : moduleKey === 'activos' ? (

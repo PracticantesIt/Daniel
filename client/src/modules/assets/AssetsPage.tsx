@@ -5,20 +5,20 @@ import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
 import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
-import { AssetTraceView, SignedCustodySection } from './AssetAuditViews';
-import { dashboardCategories, defaultDashboardFilters, followupPeriods } from './operationalModel';
-import { AssetEvidenceForm } from './AssetEvidence';
-import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
+import { SignedCustodySection } from './AssetAuditViews';
+import { AssetHistory } from './AssetHistory';
+import { assetTabForHash, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
+import type { AssetTab, FollowupPeriod } from './operationalModel';
+import { AssetDetailDialog } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
   assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetStatus, calendarDate, choices,
-  movementTypes, parseAssetPending, parseAssets, parseMovements,
+  parseAssetPending, parseAssets,
 } from './assetModel';
-import type { AssetCategory, AssetMovement, AssetPending, AssetPendingCounts, AssetRef, MovementType } from './assetModel';
+import type { AssetCategory, AssetPending, AssetPendingCounts, AssetRef } from './assetModel';
 
 const assetRegisterFilters = { ...assetPendingLabels, ...dashboardCategories };
 
-type AssetTab = 'register' | 'movements' | 'pending' | 'trace' | 'signed';
 type RegisterFilter = keyof typeof assetRegisterFilters | 'all';
 
 function hashFilters() {
@@ -52,8 +52,11 @@ function linkedAsset(): AssetRef | null {
 }
 
 export function AssetsPage({ session, onExpired }: { session: Session; onExpired: () => void }) {
-  const [tab, setTab] = useState<AssetTab>(() => new URLSearchParams(window.location.hash.split('?')[1]).get('tab') === 'signed'
-    && canEdit(session.user.roles) ? 'signed' : 'register');
+  const writer = canEdit(session.user.roles);
+  const [tab, setTab] = useState<AssetTab>(() => assetTabForHash(window.location.hash, writer));
+  const [historyEquipment, setHistoryEquipment] = useState(() => historyEquipmentForHash(window.location.hash));
+  const [historyPreset, setHistoryPreset] = useState<{ period: FollowupPeriod; missing: boolean }>({ period: 'all', missing: false });
+  const [historyRevision, setHistoryRevision] = useState(0);
   const [filters, setFilters] = useState(hashFilters);
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
@@ -61,30 +64,23 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [category, setCategory] = useState<'all' | AssetCategory>('all');
   const [pending, setPending] = useState<RegisterFilter>(hashPending);
   const [pendingPeriod, setPendingPeriod] = useState<'nuevo' | 'anterior' | 'all'>('all');
-  const [evidenceFilter, setEvidenceFilter] = useState('all');
-  const [evidence, setEvidence] = useState<AssetMovement | null>(null);
-  const [movement, setMovement] = useState<'all' | MovementType>('all');
-  const [movementPeriod, setMovementPeriod] = useState<'nuevo' | 'anterior' | 'all'>('all');
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
-  const writer = canEdit(session.user.roles);
   const assets = useResource(tab === 'register'
     ? '/assets?' + new URLSearchParams({ ...filters, q: search, category, pending, page: String(page) })
     : null, parseAssets, onExpired);
-  const movements = useResource(tab === 'movements'
-    ? '/assets/movements?' + new URLSearchParams({ q: search, type: movement, evidence: evidenceFilter, period: movementPeriod, page: String(page) })
-    : null, parseMovements, onExpired);
   const counts = useResource(tab === 'pending' ? '/assets/pending?period=' + pendingPeriod : null, parseAssetPending, onExpired);
-  const result = tab === 'register' ? assets : movements;
   useEffect(() => {
     function changed() {
       const target = linkedAsset();
       setTarget(target);
       if (!target) {
         setFilters(hashFilters()); setPending(hashPending()); setCategory('all'); setPage(1);
-        setTab(new URLSearchParams(window.location.hash.split('?')[1]).get('tab') === 'signed' && writer ? 'signed' : 'register');
+        setHistoryEquipment(historyEquipmentForHash(window.location.hash));
+        setHistoryPreset({ period: 'all', missing: false });
+        setTab(assetTabForHash(window.location.hash, writer));
       }
     }
     window.addEventListener('hashchange', changed);
@@ -94,21 +90,31 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     if (linkedAsset()) window.history.replaceState(window.history.state, '', '#activos');
     setTarget(null);
   }
-  function reload() { assets.reload(); movements.reload(); counts.reload(); }
+  function reload() { assets.reload(); counts.reload(); setHistoryRevision((value) => value + 1); }
+  function openTab(next: AssetTab) {
+    if (tab === next) return;
+    setTab(next);
+    setPage(1);
+    setHistoryEquipment(null);
+    setHistoryPreset({ period: 'all', missing: false });
+    window.history.replaceState(window.history.state, '', next === 'register' ? '#activos' : '#activos?tab=' + next);
+  }
+  function clearHistoryEquipment() {
+    setHistoryEquipment(null);
+    window.history.replaceState(window.history.state, '', '#activos?tab=history');
+  }
   function showPending(filter: AssetPending | 'informationAssets' | 'evidence') {
     setQuery('');
     setSearch('');
     setFilters({ ...defaultDashboardFilters, period: pendingPeriod, scope: 'all' });
     setPage(1);
     if (filter === 'evidence') {
-      setMovement('all');
-      setMovementPeriod(pendingPeriod);
-      setEvidenceFilter('missing');
-      setTab('movements');
+      openTab('history');
+      setHistoryPreset({ period: pendingPeriod, missing: true });
     } else {
       setCategory(filter === 'informationAssets' ? 'INFORMACION' : 'all');
       setPending(filter === 'informationAssets' ? 'all' : filter);
-      setTab('register');
+      openTab('register');
     }
   }
   async function exportReport() {
@@ -124,30 +130,31 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     <section className="module-page registry-page">
       <header className="module-heading">
         <div>
-          <p className="eyebrow">INVENTARIO Y EVIDENCIAS</p>
-          <h1>Ciclo de activos</h1>
-          <p>Consulta el registro, clasifica la información y documenta los movimientos de cada activo.</p>
+          <h1>Activos e histórico</h1>
+          <p>Consulta el registro, sigue los movimientos de cada equipo y encuentra sus evidencias.</p>
         </div>
         {writer && (
           <div className="registry-actions">
-            <button className="secondary-button" onClick={exportReport} disabled={exporting || !!result.error}>
+            <button className="secondary-button" onClick={exportReport} disabled={exporting}>
               <Download size={17} /> {exporting ? 'Generando…' : 'Exportar Excel'}
             </button>
-            <button className="primary-button" onClick={() => setCreating(true)} disabled={!!result.error}>
+            <button className="primary-button" onClick={() => setCreating(true)}>
               <Plus size={18} /> Agregar activo
             </button>
           </div>
         )}
       </header>
       {error && <div className="message error" role="alert">{error}</div>}
-      <div className="registry-tabs" aria-label="Ciclo de activos">
-        <button aria-pressed={tab === 'register'} onClick={() => { setTab('register'); setPage(1); }}>Registro</button>
-        <button aria-pressed={tab === 'movements'} onClick={() => { setTab('movements'); setPage(1); }}>Movimientos</button>
-        <button aria-pressed={tab === 'trace'} onClick={() => setTab('trace')}>Trazabilidad</button>
-        {writer && <button aria-pressed={tab === 'signed'} onClick={() => setTab('signed')}>Resguardos firmados</button>}
-        <button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>Pendientes</button>
+      <div className="registry-tabs" aria-label="Activos e histórico">
+        <button aria-pressed={tab === 'register'} onClick={() => openTab('register')}>Registro</button>
+        <button aria-pressed={tab === 'history'} onClick={() => openTab('history')}>Histórico</button>
+        {writer && <button aria-pressed={tab === 'signed'} onClick={() => openTab('signed')}>Resguardos firmados</button>}
+        <button aria-pressed={tab === 'pending'} onClick={() => openTab('pending')}>Pendientes</button>
       </div>
-      {tab === 'trace' && <AssetTraceView onExpired={onExpired} onOpen={setTarget} />}
+      {tab === 'history' && <AssetHistory key={(historyEquipment ?? 'all') + (historyPreset.missing ? '-' + historyPreset.period : '')}
+        equipment={historyEquipment} period={historyPreset.period} missingEvidence={historyPreset.missing}
+        revision={historyRevision} session={session} onExpired={onExpired} onOpen={setTarget}
+        onClearEquipment={clearHistoryEquipment} onChanged={reload} />}
       {writer && tab === 'signed' && <SignedCustodySection session={session} onExpired={onExpired} />}
       {tab === 'pending' && (
         <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
@@ -167,8 +174,8 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           {!counts.loading && counts.data && <PendingAssets counts={counts.data} onSelect={showPending} />}
         </section>
       )}
-      {(tab === 'register' || tab === 'movements') && <section className="data-panel" aria-busy={result.loading}>
-        {tab === 'register' && filters.scope === 'equipment' && (
+      {tab === 'register' && <section className="data-panel" aria-busy={assets.loading}>
+        {filters.scope === 'equipment' && (
           <div className="registry-active-filters">
             <span>Filtros del dashboard aplicados</span>
             <button className="text-button" onClick={() => {
@@ -187,61 +194,32 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
-          {tab === 'register' ? (
-            <>
-              <select className="form-input" aria-label="Etapa de seguimiento" value={filters.period}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === 'nuevo' || value === 'anterior' || value === 'all') {
-                    setFilters({ ...filters, period: value }); setPage(1);
-                  }
-                }}>
-                {Object.entries(followupPeriods).map(([value,label]) =>
-                  <option key={value} value={value}>{label}</option>)}
-              </select>
-              <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
-                setCategory(event.target.value as typeof category); setPage(1);
-              }}>
-                <option value="all">Todas las categorías</option>
-                {choices(assetCategories).map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
-              </select>
-              <select className="form-input" aria-label="Pendiente" value={pending} onChange={(event) => {
-                setPending(event.target.value as typeof pending); setPage(1);
-              }}>
-                <option value="all">Todos los activos</option>
-                {choices(assetRegisterFilters).map((key) => <option key={key} value={key}>{assetRegisterFilters[key]}</option>)}
-              </select>
-            </>
-          ) : (
-            <>
-              <select className="form-input" aria-label="Etapa de seguimiento" value={movementPeriod}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === 'nuevo' || value === 'anterior' || value === 'all') {
-                    setMovementPeriod(value); setPage(1);
-                  }
-                }}>
-                {Object.entries(followupPeriods).map(([value,label]) =>
-                  <option key={value} value={value}>{label}</option>)}
-              </select>
-              <select className="form-input" aria-label="Tipo de movimiento" value={movement} onChange={(event) => {
-                setMovement(event.target.value as typeof movement); setPage(1);
-              }}>
-                <option value="all">Todos los movimientos</option>
-                {choices(movementTypes).map((key) => <option key={key} value={key}>{movementTypes[key]}</option>)}
-              </select>
-              <select className="form-input" aria-label="Evidencia" value={evidenceFilter} onChange={(event) => {
-                setEvidenceFilter(event.target.value); setPage(1);
-              }}>
-                <option value="all">Con o sin evidencia</option>
-                <option value="missing">Sin referencia</option>
-              </select>
-            </>
-          )}
+          <select className="form-input" aria-label="Etapa de seguimiento" value={filters.period}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'nuevo' || value === 'anterior' || value === 'all') {
+                setFilters({ ...filters, period: value }); setPage(1);
+              }
+            }}>
+            {Object.entries(followupPeriods).map(([value,label]) =>
+              <option key={value} value={value}>{label}</option>)}
+          </select>
+          <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
+            setCategory(event.target.value as typeof category); setPage(1);
+          }}>
+            <option value="all">Todas las categorías</option>
+            {choices(assetCategories).map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
+          </select>
+          <select className="form-input" aria-label="Pendiente" value={pending} onChange={(event) => {
+            setPending(event.target.value as typeof pending); setPage(1);
+          }}>
+            <option value="all">Todos los activos</option>
+            {choices(assetRegisterFilters).map((key) => <option key={key} value={key}>{assetRegisterFilters[key]}</option>)}
+          </select>
         </form>
-        {result.error && <div className="message error" role="alert">{result.error}<button className="text-button" onClick={result.reload}>Reintentar</button></div>}
-        {!result.error && (!result.data?.items.length || result.loading) && <EmptyState loading={result.loading} hint="Prueba otro filtro o busca por nombre o modelo del activo." />}
-        {tab === 'register' && !assets.loading && !!assets.data?.items.length && (
+        {assets.error && <div className="message error" role="alert">{assets.error}<button className="text-button" onClick={assets.reload}>Reintentar</button></div>}
+        {!assets.error && (!assets.data?.items.length || assets.loading) && <EmptyState loading={assets.loading} hint="Prueba otro filtro o busca por nombre o modelo del activo." />}
+        {!assets.loading && !!assets.data?.items.length && (
           <div className="table-scroll">
             <table className="records-table registry-table">
               <thead><tr>
@@ -266,13 +244,8 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
             </table>
           </div>
         )}
-        {tab === 'movements' && !movements.loading && !!movements.data?.items.length && (
-          <MovementList items={movements.data.items} onOpen={setTarget} onEvidence={writer ? setEvidence : undefined} />
-        )}
-        {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
+        {assets.data && <PageFooter {...assets.data} loading={assets.loading} onPage={setPage} />}
       </section>}
-      {evidence && <AssetEvidenceForm item={evidence} session={session} onExpired={onExpired} onClose={() => setEvidence(null)}
-        onSaved={() => { setEvidence(null); setPage(1); reload(); }} />}
       {target && <AssetDetailDialog key={assetPath(target)} target={target} session={session} onExpired={onExpired}
         onChanged={reload} onClose={closeTarget} onOpen={setTarget} />}
       {creating && <AssetProfileForm asset={null} session={session} onExpired={onExpired} onClose={() => setCreating(false)}

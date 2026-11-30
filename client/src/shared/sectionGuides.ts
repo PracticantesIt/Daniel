@@ -110,31 +110,11 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
-  historico: {
-    title: 'Consulta qué cambió',
-    steps: [
-      {
-        title: 'Localiza el cambio',
-        description:
-          'Utiliza la búsqueda y los filtros de fecha Desde y Hasta para encontrar los movimientos que necesitas revisar.',
-      },
-      {
-        title: 'Abre el detalle',
-        description:
-          'Selecciona Ver cambio para consultar la información anterior y posterior, junto con la cuenta y la fecha del movimiento.',
-      },
-      {
-        title: 'Conserva una copia de la consulta',
-        description:
-          'Exportar página CSV descarga las filas de la página visible. El histórico es de consulta y sus eventos no se editan ni se eliminan.',
-      },
-    ],
-  },
   activos: {
     title: 'Documenta el ciclo de un activo',
     steps: [
       { title: 'Abre un activo', description: 'Busca equipos existentes o agrega información, software y otros activos en el registro.' },
-      { title: 'Completa su clasificación', description: 'Registra propietario, clasificación e impacto. Desde un activo de información puedes vincular sus activos de apoyo.' },
+      { title: 'Consulta el histórico', description: 'Filtra los movimientos y cambios por responsable, serial, área o fecha. Abre los detalles de un movimiento para revisar su evidencia.' },
       { title: 'Documenta las evidencias', description: 'Usa Pendientes para localizar fichas que requieren atención. Abre la ficha del equipo para devolverlo, imprimir el comprobante para RH o registrar una baja segura.' },
     ],
   },

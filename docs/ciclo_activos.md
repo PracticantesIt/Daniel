@@ -36,10 +36,10 @@ Para una devolución, valida la identidad del custodio y la serie, IMEI o modelo
 ## Evidencias y seguimiento
 
 - **Pendientes** muestra los activos con datos incompletos, recepciones, verificaciones, revisiones de seguridad y disposiciones por documentar. Abre el grupo y revisa la ficha antes de completar un registro. Los teléfonos con estatus por confirmar requieren verificación en sitio o consulta de su historial.
-- En **Movimientos**, agrega o corrige el folio o enlace de una evidencia. El histórico conserva quién hizo el cambio y ambas referencias. Guarda los resguardos firmados, órdenes, tickets y certificados en su repositorio autorizado con permisos acordes a la información.
+- En **Activos e histórico → Histórico**, abre **Ver movimiento** para consultar el detalle y anexar su evidencia. El registro guarda quién actualizó la referencia.
 - En **Reasignaciones** puedes revisar posibles duplicados, nombres repetidos e historial de líneas. Confirma el identificador físico y el Id de responsable antes de corregir la ficha correspondiente.
 - El **Dashboard** filtra equipos registrados por área, tipo y responsable. **Disponibles** reúne equipos operativos o en almacén sin custodio. **Por revisar** puede incluir equipos asignados o disponibles con una revisión pendiente. Los enlaces abren la lista filtrada.
-- **Trazabilidad** reúne altas, entregas, transferencias, devoluciones, reparaciones, bajas y cambios de ubicación a partir de los registros de inventario.
+- **Movimientos y cambios** reúne altas, entregas, transferencias, devoluciones, reparaciones, bajas, cambios de ubicación y registros del programa anterior que estén vinculados con un equipo. Filtra por persona, serial o IMEI, área y fecha. **Auditoría del sistema** permite consultar y comparar registros de otros módulos según tu rol.
 - **Exportar Excel** incluye Activos, Asignaciones, Transferencias, Devoluciones, Disposición, Verificación anual, Sin responsable, Movimientos e Histórico de asignaciones. Transferencias muestra los cambios entre custodios con los datos de ambas asignaciones, incluso si hubo un periodo en almacén. Histórico de asignaciones conserva todos los periodos, incluidas las primeras entregas. Las fechas de apertura y cierre de asignación se exportan en UTC.
 
 ## Puesta en operación
