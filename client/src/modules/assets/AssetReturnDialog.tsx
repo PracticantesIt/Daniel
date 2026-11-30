@@ -7,8 +7,8 @@ import { displayPdf, openPdfWindow } from '../../shared/pdf';
 import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
-import { EvidenceReference } from './AssetEvidence';
-import { parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
+import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
+import { handoverResults, parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
 import type { ReturnDetail } from './returnModel';
 
 export function AssetReturnDialog({ assignment, session, onExpired, onClose, onSaved }: {
@@ -42,6 +42,12 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         ...identity,
         date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
         damage: form.get('damage'), backup: form.get('backup') || null, completeness: form.get('completeness'),
+        handover: {
+          reset: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('reset'),
+          credentialChange: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('credentialChange'),
+          documents: form.get('documents'),
+          destination: data.otherResponsibles > 0 ? 'COMPARTIDO' : form.get('destination'),
+        },
       });
       setEditing(false);
       onSaved();
@@ -77,7 +83,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   }
   const draft = data?.draft;
   const closed = !!draft?.movementId;
-  const current = draft?.checklist.equipmentVersion === data?.equipmentVersion;
+  const current = !!draft?.checklist.handover && draft.checklist.equipmentVersion === data?.equipmentVersion;
   return (
     <RecordDialog title={closed ? 'Devolución registrada' : 'Devolver equipo'}
       subtitle={data ? data.model + ' · ' + data.responsible : undefined}
@@ -108,16 +114,18 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
               </button>
             </div>
             {draft.receipt ? (
-              <dl className="registry-facts">
+              <><dl className="registry-facts">
                 <div><dt>Entregó</dt><dd>{draft.receipt.deliveredBy}</dd></div>
                 <div><dt>Recibió</dt><dd>{draft.receipt.receivedBy}</dd></div>
                 <div><dt>Evidencia firmada</dt><dd><EvidenceReference value={draft.receipt.evidence} /></dd></div>
               </dl>
+              {draft.movementId && <MovementEvidencePdf movement={draft.movementId} session={session} onExpired={onExpired} />}
+              </>
             ) : draft.printed ? (
               <form className="return-form" onSubmit={complete}>
                 <fieldset className="form-grid" disabled={busy}>
                   <label className="checkbox-field form-span">
-                    <input type="checkbox" name="printed" required /> Confirmo que imprimí el comprobante y se recabaron ambas firmas.
+                    <input type="checkbox" name="printed" required /> Confirmo que se entregaron los documentos indicados y se recabaron las dos firmas en el comprobante impreso para RH.
                   </label>
                   <label className="field"><span>Nombre de quien entrega</span>
                     <input name="deliveredBy" className="form-input" defaultValue={data?.responsible} required maxLength={180} />
@@ -182,6 +190,31 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
         </label>
         <label className="field form-span"><span>Respaldo de información (opcional)</span>
           <input className="form-input" name="backup" defaultValue={saved?.backup ?? ''} maxLength={500} />
+        </label>
+        {data.otherResponsibles === 0 && <>
+          {([
+            ['reset', 'Restablecimiento del equipo'],
+            ['credentialChange', 'Cambio de contraseña del equipo'],
+          ] as const).map(([key, title]) => (
+            <label className="field" key={key}><span>{title}</span>
+              <select name={key} className="form-input" defaultValue={saved?.handover?.[key] ?? ''} required>
+                <option value="">Selecciona el resultado</option>
+                {Object.entries(handoverResults).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              </select>
+            </label>
+          ))}
+          <label className="field"><span>Destino después de firmar</span>
+            <select name="destination" className="form-input" defaultValue={saved?.handover?.destination ?? ''} required>
+              <option value="">Selecciona el destino</option>
+              <option value="ALMACEN">Almacén · disponible</option>
+              <option value="MANTENIMIENTO">Mantenimiento · por revisar</option>
+            </select>
+          </label>
+        </>}
+        <label className="field form-span"><span>Documentos entregados para el cierre</span>
+          <textarea className="form-input form-textarea" name="documents" maxLength={500} required
+            defaultValue={saved?.handover?.documents ?? ''}
+            placeholder="Anota qué documentos entregó la persona. Si no aplica, indícalo." />
         </label>
       </fieldset>
       <div className="dialog-actions">

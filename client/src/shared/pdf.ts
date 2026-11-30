@@ -57,6 +57,14 @@ export async function downloadCustodyPdf(
   preview?: Window,
 ): Promise<void> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
+  if (existing?.equipment?.signers?.length || (body && 'shared' in body && body.shared === true)) {
+    const [resources, logo, render] = await Promise.all([fonts(), file('grammer-logo.png'), import('./pdfSharedCustody')]);
+    const snapshot = existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
+    const bytes = await render.renderSharedCustodyPdf(snapshot, resources, logo);
+    if (preview) displayPdf(preview, bytes);
+    else save(bytes, 'resguardo-' + snapshot.id + '.pdf');
+    return;
+  }
   const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
   if ((existing ? existing.equipment?.type : type) === 'TELEFONO') templateQuery.set('recipient', '1');
   const [template, resources, render] = await Promise.all([

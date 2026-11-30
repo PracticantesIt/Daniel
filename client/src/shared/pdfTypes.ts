@@ -42,6 +42,8 @@ export interface CustodyPdfLayout {
   };
 }
 export interface CustodyEquipmentData {
+  signers?: { name: string; area: string }[];
+  imeis?: string[];
   type: DeviceType;
   recipient: string;
   jobTitle?: string;
@@ -116,6 +118,11 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
     const e = object(r.equipment);
     if (e.type !== 'LAPTOP' && e.type !== 'PC' && e.type !== 'OTRO' && e.type !== 'TELEFONO') return invalid();
     equipment = {
+      signers: Array.isArray(e.signers) ? e.signers.map((value) => {
+        const signer = object(value);
+        return { name: text(signer.name), area: text(signer.area) };
+      }) : [],
+      imeis: Array.isArray(e.imeis) ? e.imeis.map(text) : [],
       type: e.type,
       recipient: text(e.recipient),
       jobTitle: e.jobTitle === undefined ? undefined : text(e.jobTitle),

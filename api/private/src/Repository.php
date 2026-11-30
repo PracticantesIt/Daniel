@@ -37,6 +37,7 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     use ManagesKnowledge;
     use ManagesCustody;
     use StoresSignedCustody;
+    use StoresMovementEvidence;
     use ManagesAssetReturns;
     use ReadsAssetTrace;
     private ?\PDO $pdo = null;

@@ -6,7 +6,8 @@ import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { equipmentStatusCode, parseEquipment } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
-import { outcomes } from '../assets/assetModel';
+import { outcomes, parseMovements } from '../assets/assetModel';
+import { MovementEvidencePdf } from '../assets/AssetEvidence';
 import { wipeMethods } from '../assets/operationalModel';
 
 const disposalFields = [
@@ -21,7 +22,10 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
   const record = useResource('/equipment/' + id, parseEquipment, onExpired);
   const [method, setMethod] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
+  const disposal = useResource(saved ? '/assets/equipo/' + id + '/movements?type=DISPOSICION' : null, parseMovements, onExpired);
+  const disposed = disposal.data?.items.find((item) => item.disposal !== null);
   const retired = record.data ? equipmentStatusCode(record.data.type, record.data.stateCode) === 'BAJA' : false;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,17 +37,25 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
         method: 'POST', csrf: session.csrfToken,
         body: { ...Object.fromEntries(form), version: record.data.version },
       });
-      onSaved();
+      setSaved(true);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title="Baja segura" subtitle={record.data?.model} onClose={onClose} busy={busy} wide>
+    <RecordDialog title={saved ? 'Baja segura registrada' : 'Baja segura'} subtitle={record.data?.model}
+      onClose={saved ? onSaved : onClose} busy={busy} wide>
       {(error || record.error) && <p className="message error registry-dialog-message" role="alert">{error || record.error}</p>}
       {record.loading && <EmptyState loading />}
-      {record.data && (
+      {saved ? (
+        <div className="record-body">
+          {disposal.loading && <EmptyState loading />}
+          {disposal.error && <p className="message error" role="alert">{disposal.error}</p>}
+          {disposed && <MovementEvidencePdf movement={disposed.id} session={session} onExpired={onExpired} />}
+          <div className="dialog-actions"><button type="button" className="primary-button" onClick={onSaved}>Cerrar</button></div>
+        </div>
+      ) : record.data && (
         <form className="admin-form" onSubmit={submit}>
           <p className="inline-note">{retired
             ? 'Documenta la autorización y las acciones realizadas para esta baja.'
@@ -76,7 +88,7 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
             <label className="field"><span>Responsable de la disposición</span>
               <input className="form-input" name="disposedBy" maxLength={180} required />
             </label>
-            <label className="field form-span"><span>Acta, certificado o evidencia de disposición</span>
+            <label className="field form-span"><span>Folio o enlace al acta de disposición</span>
               <input className="form-input" name="evidence" maxLength={500} required />
             </label>
           </fieldset>

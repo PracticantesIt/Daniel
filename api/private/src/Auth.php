@@ -64,7 +64,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         $method = $request['method'];
         $path = $request['path'];
         $body = [];
-        $signedUpload = $method === 'POST' && signedUploadPath($path);
+        $movementUpload = $method === 'POST' && movementEvidencePath($path);
+        $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload);
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
             $contentType = strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0]));
@@ -154,7 +155,9 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                     $assignment = new EntityId(explode('/',$path)[3]);
                     $bytes = isset($request['readUpload']) ? $request['readUpload']() : $request['body'];
                     $status = 201;
-                    $payload = $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId);
+                    $payload = $movementUpload
+                        ? $repo->uploadMovementEvidence($actor,$assignment,$bytes,$requestId)
+                        : $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId);
                 } else {
                     [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
                 }

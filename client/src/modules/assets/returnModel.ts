@@ -3,6 +3,14 @@ import type { EntityId } from '../../shared/types';
 
 export const physicalConditions = { BUENO: 'Buen estado', DESGASTE: 'Desgaste de uso', DANADO: 'Dañado' } as const;
 export type PhysicalCondition = keyof typeof physicalConditions;
+export const handoverResults = { REALIZADO: 'Realizado', NO_APLICA: 'No aplica', PENDIENTE: 'Pendiente' } as const;
+export const handoverDestinations = { ALMACEN: 'Almacén · disponible', MANTENIMIENTO: 'Mantenimiento · por revisar', COMPARTIDO: 'Custodia compartida vigente' } as const;
+export interface ReturnHandover {
+  reset: keyof typeof handoverResults;
+  credentialChange: keyof typeof handoverResults;
+  documents: string;
+  destination: keyof typeof handoverDestinations;
+}
 export interface ReturnChecks {
   equipmentVersion: string;
   equipmentId: EntityId;
@@ -18,6 +26,7 @@ export interface ReturnChecks {
   damage: string;
   backup: string | null;
   completeness?: 'COMPLETO' | 'INCOMPLETO' | null;
+  handover?: ReturnHandover | null;
 }
 export interface ReturnReceipt { deliveredBy: string; receivedBy: string; evidence: string }
 export interface ReturnDraft {
@@ -84,7 +93,19 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
       accessories: text(fields.accessories), condition: condition as PhysicalCondition, damage: text(fields.damage),
       backup: nullableText(fields.backup),
       completeness,
+      handover: fields.handover == null ? null : parseHandover(fields.handover),
     },
     receipt: receipt ? { deliveredBy: text(receipt.deliveredBy), receivedBy: text(receipt.receivedBy), evidence: text(receipt.evidence) } : null,
+  };
+}
+
+function parseHandover(value: unknown): ReturnHandover {
+  const data = object(value);
+  const reset = text(data.reset), credentialChange = text(data.credentialChange), destination = text(data.destination);
+  if (!Object.hasOwn(handoverResults, reset) || !Object.hasOwn(handoverResults, credentialChange)
+    || !Object.hasOwn(handoverDestinations, destination)) return invalid();
+  return {
+    reset: reset as ReturnHandover['reset'], credentialChange: credentialChange as ReturnHandover['credentialChange'],
+    destination: destination as ReturnHandover['destination'], documents: text(data.documents),
   };
 }

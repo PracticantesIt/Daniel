@@ -76,6 +76,48 @@ final class CustodyTemplate
         return $match[0][1];
     }
 
+    private function sharedBody(CustodyFields $fields): string
+    {
+        $equipment = $fields->equipment;
+        $paragraph = static function (string $value, int $size = 20, bool $bold = false): string {
+            $text = htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="230" w:lineRule="auto"/></w:pPr><w:r><w:rPr>'
+                . ($bold ? '<w:b/>' : '') . '<w:sz w:val="'.$size.'"/></w:rPr><w:t xml:space="preserve">'.$text.'</w:t></w:r></w:p>';
+        };
+        $phone = $equipment->type === 'TELEFONO';
+        $identifier = $phone ? implode(', ',$equipment->imeis) : $equipment->serial;
+        $names = count($equipment->signers) <= 4 ? implode(', ',array_column($equipment->signers,'name')) : 'Las personas enlistadas';
+        $body = $paragraph('GRAMMER  |  IT QUERÉTARO',24,true)
+            . $paragraph($phone ? 'Resguardo compartido de teléfono celular' : 'Resguardo compartido de equipo',30,true)
+            . $paragraph('Fecha de entrega  '.$fields->date)
+            . $paragraph('Modelo  '.$fields->model,22,true)
+            . $paragraph(($phone ? 'IMEI  ' : 'Serie  ').($identifier !== '' ? $identifier : 'Sin registro'))
+            . $paragraph('Precio  '.$this->currency()->value.' $'.$fields->amount->documentText($this->currency()))
+            . $paragraph('Condición  '.$equipment->condition)
+            . $paragraph('Accesorios  '.($equipment->accessories ?: 'Sin registro'))
+            . $paragraph($names.' confirman que recibieron el equipo descrito para realizar sus actividades de trabajo.')
+            . $paragraph('Entregó por TI  ______________________________________',20,true)
+            . $paragraph('Recibieron el equipo',22,true);
+        $columns = count($equipment->signers) <= 2 ? 2 : (count($equipment->signers) <= 18 ? 3 : 5);
+        $width = (int)floor(10800 / $columns);
+        $body .= '<w:tbl><w:tblPr><w:tblW w:w="10800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'
+            . str_repeat('<w:gridCol w:w="'.$width.'"/>',$columns).'</w:tblGrid>';
+        foreach (array_chunk($equipment->signers,$columns) as $row) {
+            $body .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>';
+            foreach (array_pad($row,$columns,null) as $person) {
+                $body .= '<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="'.$width.'"/></w:tcPr>';
+                $body .= $person === null ? '<w:p/>' : $paragraph(' ')
+                    . $paragraph('_________________',16)
+                    . $paragraph($person['name'],$columns > 3 ? 14 : 18,true)
+                    . ($person['area'] ? $paragraph($person['area'],16) : '');
+                $body .= '</w:tc>';
+            }
+            $body .= '</w:tr>';
+        }
+        return '<w:body>'.$body.'</w:tbl><w:sectPr><w:pgSz w:w="12240" w:h="15840"/>'
+            . '<w:pgMar w:top="630" w:right="720" w:bottom="630" w:left="720"/></w:sectPr></w:body>';
+    }
+
     public function render(CustodyFields $fields): string
     {
         if (!class_exists(\ZipArchive::class)) { throw new \RuntimeException('ZIP_UNAVAILABLE'); }
@@ -130,9 +172,14 @@ final class CustodyTemplate
                     if ($replacement !== $text) { $edits[$offset] = [strlen($text),$replacement]; }
                 }
             }
-            if ($edits === []) { return $bytes; }
-            krsort($edits, SORT_NUMERIC);
-            foreach ($edits as $offset=>[$length,$replacement]) { $xml = substr_replace($xml,$replacement,$offset,$length); }
+            if ($fields->equipment?->signers) {
+                $xml = preg_replace_callback('~<w:body(?:\s[^>]*)?>.*?</w:body>~s',fn(): string => $this->sharedBody($fields),$xml,1,$replaced);
+                if ($replaced !== 1) { throw new \RuntimeException('CUSTODY_SHARED_BODY'); }
+            } else {
+                if ($edits === []) { return $bytes; }
+                krsort($edits, SORT_NUMERIC);
+                foreach ($edits as $offset=>[$length,$replacement]) { $xml = substr_replace($xml,$replacement,$offset,$length); }
+            }
             if (!$zip->addFromString($manifest['part'],$xml) || !$zip->close()) { throw new \RuntimeException('CUSTODY_SAVE'); }
             $opened = false;
             $result = file_get_contents($temporary);

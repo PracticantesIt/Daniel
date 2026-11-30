@@ -11,6 +11,16 @@ function signedUploadPath(string $path): bool
     return (bool)preg_match('#^/assets/assignments/[1-9][0-9]{0,19}/signed$#D', $path);
 }
 
+function validEvidencePdf(string $bytes): void
+{
+    if (strlen($bytes) > SIGNED_PDF_LIMIT) { throw new HttpFailure(413,'El PDF supera 8 MB.'); }
+    if (!preg_match('/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/D',$bytes)
+        || !preg_match('/%%EOF[\r\n\t ]*\z/',substr($bytes,-1024))
+        || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== SIGNED_PDF_MIME) {
+        throw new HttpFailure(415,'Selecciona un archivo PDF válido.');
+    }
+}
+
 interface SignedCustodyRepository
 {
     public function signedCustodyPage(array $query, ?EntityId $equipment = null): array;
@@ -100,12 +110,7 @@ trait StoresSignedCustody
     {
         $this->requireOperationalSchema();
         $size = strlen($bytes);
-        if ($size > SIGNED_PDF_LIMIT) { throw new HttpFailure(413,'El PDF supera 8 MB.'); }
-        if (!preg_match('/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/D',$bytes)
-            || !preg_match('/%%EOF[\r\n\t ]*\z/',substr($bytes,-1024))
-            || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== SIGNED_PDF_MIME) {
-            throw new HttpFailure(415,'Selecciona un archivo PDF válido.');
-        }
+        validEvidencePdf($bytes);
         $sha = hash('sha256',$bytes);
         $path = null;
         try {

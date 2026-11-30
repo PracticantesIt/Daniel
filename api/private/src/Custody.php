@@ -70,13 +70,18 @@ trait ManagesCustody
     public function generateCustody(UserId $actor, EntityId $equipment, array $body, CustodyTemplate $template, string $requestId): DocumentDownload
     {
         exactFields($body,['date','amount','model','priceId','savePrice','priceLabel','version',
-            ...(array_key_exists('assignmentId',$body)?['assignmentId']:[])]);
+            ...(array_key_exists('assignmentId',$body)?['assignmentId']:[]),
+            ...(array_key_exists('shared',$body)?['shared']:[])]);
         $fields=CustodyFields::parse($body);$version=dataVersion($body['version']);$priceId=EntityId::optional($body['priceId']);
         $assignment=EntityId::optional($body['assignmentId'] ?? null);
+        $shared=$body['shared'] ?? false;
+        if (!is_bool($shared) || ($shared && $assignment !== null)) {
+            throw new HttpFailure(400,'Selecciona un resguardo compartido o individual.');
+        }
         if (!is_bool($body['savePrice']) || $priceId!==null && $body['savePrice']) { throw new HttpFailure(400,'Selección de precio inválida.'); }
         $label=$body['savePrice']?dataText($body['priceLabel'],100):null;
         if (!$body['savePrice'] && $body['priceLabel']!==null) { throw new HttpFailure(400,'Etiqueta de precio inválida.'); }
-        return $this->transaction(function()use($actor,$equipment,$body,$fields,$version,$priceId,$label,$template,$requestId,$assignment):DocumentDownload{
+        return $this->transaction(function()use($actor,$equipment,$body,$fields,$version,$priceId,$label,$template,$requestId,$assignment,$shared):DocumentDownload{
             $this->lockInventory();
             $this->lockEditor($actor);
             $unit=$this->query('SELECT e.modelo_id,e.actualizado_en,t.codigo AS tipo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE e.id=? FOR UPDATE',[$equipment->value])->fetch();
@@ -84,7 +89,15 @@ trait ManagesCustody
             if ($unit['actualizado_en']!==$version) { throw new HttpFailure(409,'El equipo cambió. Vuelve a abrirlo antes de generar el resguardo.'); }
             $template=$template->forEquipmentType($unit['tipo']);$currency=$template->currency();
             $record=$this->equipment($equipment)->jsonSerialize();
-            if ($assignment === null && count($record['responsibles'])>1) {
+            $signers = [];
+            if ($shared) {
+                $signers = array_map(static fn (array $person): array => [
+                    'assignmentId'=>$person['assignmentId'],'name'=>$person['name'],'area'=>$person['area'],
+                ], $record['responsibles']);
+                if (count($signers) < 2) {
+                    throw new HttpFailure(409,'El equipo requiere al menos dos responsables vigentes para el resguardo compartido.');
+                }
+            } elseif ($assignment === null && count($record['responsibles'])>1) {
                 throw new HttpFailure(400,'Selecciona a la persona para generar su resguardo.');
             }
             if ($assignment !== null) {
@@ -96,7 +109,7 @@ trait ManagesCustody
                 $record['responsible']=$person['nombre'];
                 $record['area']=$person['area'];
             }
-            $equipmentData=CustodyEquipment::fromRecord(new EquipmentRecord($record));
+            $equipmentData=CustodyEquipment::fromRecord(new EquipmentRecord($record),$signers);
             $fields=new CustodyFields($fields->date,$fields->amount,$fields->model,$equipmentData);
             // A single locked snapshot supplies both Word and PDF; no live data is read on re-download.
             $bytes=$template->render($fields);
@@ -114,7 +127,7 @@ trait ManagesCustody
             $this->query('INSERT INTO resguardos(equipo_id,modelo_id,modelo_texto,fecha,precio_id,precio_mxn,precio_monto,moneda,datos_equipo,plantilla_sha256,archivo_sha256,archivo,generado_por)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$currency===Currency::MXN?$fields->amount->value:null,$fields->amount->value,$currency->value,json_encode($equipmentData,JSON_THROW_ON_ERROR),$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
             $id=(string)$this->connection()->lastInsertId();
-            $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>$currency->value,'priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'assignmentId'=>$assignment?->value,'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
+            $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>$currency->value,'priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'assignmentId'=>$assignment?->value,'assignmentIds'=>array_column($signers,'assignmentId'),'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
             return new DocumentDownload($bytes,'resguardo-'.$id.'.docx',$id);
         });
     }

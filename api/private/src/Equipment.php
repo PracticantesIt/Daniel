@@ -121,8 +121,9 @@ trait ManagesEquipment
     {
         return "SELECT e.*, t.codigo AS tipo, m.nombre AS modelo, b.nombre AS marca, s.codigo AS estado_codigo, s.nombre AS estado_nombre,
             a.responsable_id, r.nombre AS responsable, a.area_id, ar.nombre AS area, a.ubicacion_id, u.nombre AS ubicacion,
-            (SELECT JSON_ARRAYAGG(JSON_OBJECT('assignmentId',CAST(ax.id AS CHAR),'id',CAST(rx.id AS CHAR),'name',rx.nombre) ORDER BY ax.id)
-                FROM asignaciones ax JOIN responsables rx ON rx.id=ax.responsable_id WHERE ax.equipo_id=e.id AND ax.vigente=1) AS responsables,
+            (SELECT JSON_ARRAYAGG(JSON_OBJECT('assignmentId',CAST(ax.id AS CHAR),'id',CAST(rx.id AS CHAR),'name',rx.nombre,'area',ax_area.nombre) ORDER BY ax.id)
+                FROM asignaciones ax JOIN responsables rx ON rx.id=ax.responsable_id JOIN areas ax_area ON ax_area.id=ax.area_id
+                WHERE ax.equipo_id=e.id AND ax.vigente=1) AS responsables,
             (SELECT JSON_ARRAYAGG(JSON_OBJECT('value', i.imei, 'slot', i.ranura) ORDER BY i.ranura) FROM equipo_imeis i WHERE i.equipo_id=e.id) AS imeis,
             (SELECT l.numero_e164 FROM equipo_lineas el JOIN lineas_telefonicas l ON l.id=el.linea_id WHERE el.equipo_id=e.id AND el.vigente=1 AND el.ranura=1 LIMIT 1) AS linea,
             (SELECT ev.despues FROM auditoria_eventos ev WHERE ev.equipo_id=e.id AND ev.accion='ENTREGA_ALMACEN_REGISTRADA' ORDER BY ev.id DESC LIMIT 1) AS entrega_almacen,
@@ -239,14 +240,16 @@ trait ManagesEquipment
 
     private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId): bool
     {
-        $current=$this->query('SELECT * FROM asignaciones WHERE equipo_id=? AND vigente=1 ORDER BY responsable_id IS NULL,id FOR UPDATE',[$id])->fetchAll();
+        $current=$this->query('SELECT a.*,ar.nombre AS area_nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
+            WHERE a.equipo_id=? AND a.vigente=1 ORDER BY a.responsable_id IS NULL,a.id FOR UPDATE',[$id])->fetchAll();
         if ($destination===null && $current===[]) { return false; }
         $targets=[];
         if ($destination!==null) {
             foreach (['areas'=>$destination->areaId,'ubicaciones'=>$destination->locationId] as $table=>$lookup) {
-                $option=$this->query('SELECT activo FROM '.$table.' WHERE id=?',[$lookup->value])->fetch();
+                $option=$this->query('SELECT activo,nombre FROM '.$table.' WHERE id=?',[$lookup->value])->fetch();
                 $same=$current!==[] && (string)$current[0][$table==='areas'?'area_id':'ubicacion_id']===$lookup->value;
                 if (!$option || !$option['activo'] && !$same) { throw new HttpFailure(400,'Selecciona un área y una ubicación activas.'); }
+                if ($table === 'areas') { $areaName = $option['nombre']; }
             }
             $people=$destination->responsibles ?? [['id'=>$destination->responsibleId,'name'=>$destination->responsibleName]];
             foreach ($people as $person) {
@@ -295,13 +298,21 @@ trait ManagesEquipment
         foreach ($targets as $responsible) {
             $this->query('INSERT INTO asignaciones (equipo_id,responsable_id,area_id,ubicacion_id,iniciada_en,entregado_por) VALUES (?,?,?,?,?,?)',[$id,$responsible,$destination->areaId->value,$destination->locationId->value,$when,$actor->value]);
             $opened[]=['id'=>(string)$this->connection()->lastInsertId(),'data'=>[
-                'responsibleId'=>$responsible,'areaId'=>$destination->areaId->value,'locationId'=>$destination->locationId->value]];
+                'responsibleId'=>$responsible,'areaId'=>$destination->areaId->value,'areaName'=>$areaName,'locationId'=>$destination->locationId->value]];
         }
         $snapshot=static fn(array $row):array=>['responsibleId'=>$row['responsable_id']===null?null:(string)$row['responsable_id'],
-            'areaId'=>(string)$row['area_id'],'locationId'=>(string)$row['ubicacion_id']];
+            'areaId'=>(string)$row['area_id'],'areaName'=>$row['area_nombre'],'locationId'=>(string)$row['ubicacion_id']];
         if (count($close)===1 && count($opened)===1) {
             $this->changeAudit('ASIGNACION_CAMBIADA','asignaciones',$opened[0]['id'],$actor,$snapshot($close[0]),$opened[0]['data'],$requestId,$id);
         } else {
+            $closedByPerson = [];
+            foreach ($close as $index => $row) { $closedByPerson[$row['responsable_id'] ?? 0] = $index; }
+            foreach ($opened as $index => $row) {
+                $oldIndex = $closedByPerson[$row['data']['responsibleId'] ?? 0] ?? null;
+                if ($oldIndex === null) { continue; }
+                $this->changeAudit('ASIGNACION_CAMBIADA','asignaciones',$row['id'],$actor,$snapshot($close[$oldIndex]),$row['data'],$requestId,$id);
+                unset($close[$oldIndex],$opened[$index]);
+            }
             foreach ($close as $row) {
                 $this->changeAudit('ASIGNACION_CERRADA','asignaciones',(string)$row['id'],$actor,$snapshot($row),null,$requestId,$id);
             }
@@ -313,13 +324,14 @@ trait ManagesEquipment
     }
     private function closeDestinationAssignment(string $equipment, string $assignment, UserId $actor, string $requestId): void
     {
-        $row=$this->query('SELECT * FROM asignaciones WHERE id=? AND equipo_id=? AND vigente=1 FOR UPDATE',[$assignment,$equipment])->fetch();
+        $row=$this->query('SELECT a.*,ar.nombre AS area_nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
+            WHERE a.id=? AND a.equipo_id=? AND a.vigente=1 FOR UPDATE',[$assignment,$equipment])->fetch();
         if (!$row) { throw new HttpFailure(409,'La asignación de esta persona ya cambió.'); }
         $this->query('UPDATE asignaciones SET finalizada_en=GREATEST(UTC_TIMESTAMP(6),iniciada_en),cerrado_por=? WHERE id=?',
             [$actor->value,$assignment]);
         $this->changeAudit('ASIGNACION_CERRADA','asignaciones',$assignment,$actor,
             ['responsibleId'=>$row['responsable_id']===null?null:(string)$row['responsable_id'],
-                'areaId'=>(string)$row['area_id'],'locationId'=>(string)$row['ubicacion_id']],null,$requestId,$equipment);
+                'areaId'=>(string)$row['area_id'],'areaName'=>$row['area_nombre'],'locationId'=>(string)$row['ubicacion_id']],null,$requestId,$equipment);
     }
     private function updateLine(string $id, ?string $number, UserId $actor, string $requestId): void
     {

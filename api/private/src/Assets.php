@@ -7,9 +7,10 @@ require_once __DIR__ . '/AssetWorkbook.php';
 require_once __DIR__ . '/AssetDepartures.php';
 require_once __DIR__ . '/SignedCustody.php';
 require_once __DIR__ . '/AssetReturns.php';
+require_once __DIR__ . '/MovementEvidence.php';
 require_once __DIR__ . '/AssetTrace.php';
 
-interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository
+interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository, MovementEvidenceRepository
 {
     public function assetPage(array $query): array;
     public function assetPending(array $query): array;
@@ -586,6 +587,12 @@ trait ManagesAssets
 
 function handleAssets(string $method, string $path, array $query, array $body, AssetRepository $repo, UserId $actor, bool $editor, string $requestId): array
 {
+    if ($method === 'GET' && movementEvidencePath($path)) {
+        if (!$editor) { throw new HttpFailure(403,'Los archivos de evidencia requieren permiso de edición.'); }
+        queryFields($query,['download']);
+        $download = assetChoice(queryText($query,'download',1,'0'),['0','1'],'Formato de evidencia inválido.');
+        return [200,$repo->movementEvidence(new EntityId(explode('/',$path)[3]),$download === '1')];
+    }
     if (preg_match('#^/assets/assignments/([1-9][0-9]{0,19})/return(?:/(print|complete))?$#D',$path,$return)) {
         if (!$editor) { throw new HttpFailure(403,'Las devoluciones requieren permiso de edición.'); }
         queryFields($query,[]);

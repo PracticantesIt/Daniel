@@ -385,7 +385,7 @@ test('Equipos: el panel de edición muestra modelo y serie sin mostrar el identi
     'Usuario de prueba, Segunda persona');
   const custody = renderToStaticMarkup(<CustodyDialog record={sharedRecord} models={[]} session={session}
     onClose={() => {}} onExpired={() => {}} />);
-  assert(custody.includes('Persona que recibe el resguardo') && custody.includes('Segunda persona'));
+  assert(custody.includes('un solo resguardo') && custody.includes('Segunda persona'));
   const label = renderToStaticMarkup(<LabelPrintDialog record={sharedRecord}
     settings={{ dpi: 203, printer: { uid: 'fixture', name: 'Zebra de prueba', connection: 'network', deviceType: 'printer' } }}
     onPrinted={() => {}} onClose={() => {}} />);

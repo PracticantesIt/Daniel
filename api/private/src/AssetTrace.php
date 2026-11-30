@@ -4,7 +4,7 @@ namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 
 const TRACE_TYPES = [
-    'ALTA'=>'Alta', 'ENTREGA'=>'Entrega', 'TRANSFERENCIA'=>'Transferencia', 'UBICACION'=>'Cambio de ubicación',
+    'ALTA'=>'Alta', 'ENTREGA'=>'Entrega', 'TRANSFERENCIA'=>'Transferencia', 'AREA'=>'Cambio de área', 'UBICACION'=>'Cambio de ubicación',
     'DEVOLUCION'=>'Devolución', 'REPARACION'=>'Reparación', 'BAJA'=>'Baja', 'DISPOSICION'=>'Disposición final',
     'RECEPCION'=>'Recepción firmada', 'INCIDENTE'=>'Incidente', 'VERIFICACION'=>'Verificación física',
     'SEGURIDAD'=>'Revisión de seguridad', 'CAMBIO'=>'Cambio técnico', 'CUSTODIA_CERRADA'=>'Custodia cerrada',
@@ -30,9 +30,11 @@ trait ReadsAssetTrace
                     CASE
                         WHEN a.accion='EQUIPO_CREADO' THEN 'ALTA'
                         WHEN a.accion='EQUIPO_BAJA' THEN 'BAJA'
+                        WHEN a.accion IN ('EQUIPO_ACTUALIZADO','LINEA_CAMBIADA','LINEA_RETIRADA') THEN 'CAMBIO'
                         WHEN a.accion='ASIGNACION_CERRADA' THEN 'CUSTODIA_CERRADA'
                         WHEN $previous IS NULL AND $next IS NOT NULL THEN 'ENTREGA'
                         WHEN NOT ($previous <=> $next) THEN 'TRANSFERENCIA'
+                        WHEN NOT ($oldArea <=> $newArea) THEN 'AREA'
                         WHEN NOT ($oldLocation <=> $newLocation) THEN 'UBICACION'
                         ELSE 'CAMBIO'
                     END AS tipo,
@@ -41,13 +43,14 @@ trait ReadsAssetTrace
                     l1.nombre AS ubicacion_actual,a.motivo AS detalle,NULL AS evidencia,
                     v.numero_serie AS serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
-                    ar0.nombre AS area_anterior,ar1.nombre AS area_nueva,v.area AS area_actual
+                    COALESCE(JSON_VALUE(a.antes,'$.areaName'),ar0.nombre) AS area_anterior,
+                    COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
                 LEFT JOIN responsables r0 ON r0.id=$previous LEFT JOIN responsables r1 ON r1.id=$next
                 LEFT JOIN ubicaciones l0 ON l0.id=$oldLocation LEFT JOIN ubicaciones l1 ON l1.id=$newLocation
                 LEFT JOIN areas ar0 ON ar0.id=$oldArea LEFT JOIN areas ar1 ON ar1.id=$newArea
-                WHERE a.accion IN ('EQUIPO_CREADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA')
+                WHERE a.accion IN ('EQUIPO_CREADO','EQUIPO_ACTUALIZADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA','LINEA_CAMBIADA','LINEA_RETIRADA')
                     AND NOT (a.accion='ASIGNACION_CERRADA' AND EXISTS (
                         SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=a.entidad_id AND m.tipo='DEVOLUCION' AND m.resultado='RECIBIDO'
                     ))

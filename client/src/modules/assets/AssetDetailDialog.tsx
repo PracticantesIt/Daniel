@@ -41,7 +41,7 @@ export function MovementList({ items, onOpen, onEvidence, onReturn }: {
           {item.detail && <p className="registry-note">{item.detail}</p>}
           {item.evidence && <p><strong>Evidencia</strong> <EvidenceReference value={item.evidence} /></p>}
           {onEvidence && <button className="text-button" onClick={() => onEvidence(item)}>
-            {item.evidence ? 'Editar referencia' : 'Agregar evidencia'}
+            Ver o anexar evidencia
           </button>}
           {item.disposal && (
             <dl className="registry-facts">

@@ -4,7 +4,7 @@ import type { PDFFont } from 'pdf-lib';
 import { base } from '../../shared/api';
 import type { EntityId } from '../../shared/types';
 import { calendarDate } from './assetModel';
-import { physicalConditions } from './returnModel';
+import { handoverDestinations, handoverResults, physicalConditions } from './returnModel';
 import type { ReturnDraft } from './returnModel';
 
 async function resource(path: string): Promise<ArrayBuffer> {
@@ -59,7 +59,7 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   function header() {
     page.drawImage(logo, { x: left, y: 709, width: 72, height: 72 * logo.height / logo.width });
     page.drawText('Comprobante de devolución', { x: 147, y: 732, font: heading, size: 23, color: blue });
-    page.drawText('IT Querétaro  /  Devolución de equipo', { x: 147, y: 711, font, size: 11, color: ink });
+    page.drawText('IT Querétaro  /  Copia para Recursos Humanos', { x: 147, y: 711, font, size: 11, color: ink });
     page.drawLine({ start: { x: left, y: 693 }, end: { x: right, y: 693 }, thickness: 1, color: line });
     y = 670;
   }
@@ -90,6 +90,15 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
     data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes');
   field('Daños o faltantes', data.damage);
   if (data.backup) field('Respaldo de información', data.backup);
+  if (data.handover) {
+    field('Documentos entregados', data.handover.documents);
+    if (data.handover.destination !== 'COMPARTIDO') {
+      field('Preparación del equipo', 'Restablecimiento: ' + handoverResults[data.handover.reset]
+        + '  /  Cambio de contraseña: ' + handoverResults[data.handover.credentialChange]);
+    }
+    field('Destino después de la recepción', handoverDestinations[data.handover.destination]);
+    field('Confirmación', 'Las firmas hacen constar la entrega del equipo y de los documentos anotados en este comprobante.');
+  }
   if (draft.receipt) field('Recepción registrada', draft.receipt.evidence);
 
   reserve(88);

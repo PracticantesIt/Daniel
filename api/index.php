@@ -13,7 +13,8 @@ try {
     $urlPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $prefix = $config['base_path'] . 'api';
     $route = is_string($urlPath) && str_starts_with($urlPath, $prefix . '/') ? substr($urlPath, strlen($prefix)) : '';
-    $upload = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && Inventory\signedUploadPath($route);
+    $upload = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
+        && (Inventory\signedUploadPath($route) || Inventory\movementEvidencePath($route));
     $input = $upload ? false : fopen('php://input', 'rb');
     $request = ['method' => $_SERVER['REQUEST_METHOD'] ?? 'GET', 'path' => $route, 'host' => $_SERVER['HTTP_HOST'] ?? '',
         'ip' => $_SERVER['REMOTE_ADDR'] ?? 'unknown', 'cookies' => $_COOKIE, 'query' => $_GET,

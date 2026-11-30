@@ -25,6 +25,7 @@ trait ManagesAssetReturns
     private function returnAssignment(EntityId $assignment, bool $lock = false): array
     {
         $row = $this->query('SELECT a.equipo_id,a.responsable_id,a.vigente,r.nombre AS responsable,ar.nombre AS area,
+            a.area_id,a.ubicacion_id,
             l.nombre AS ubicacion,v.modelo,v.tipo,v.numero_serie,v.actualizado_en
             FROM asignaciones a JOIN responsables r ON r.id=a.responsable_id JOIN areas ar ON ar.id=a.area_id
             JOIN ubicaciones l ON l.id=a.ubicacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id WHERE a.id=?'
@@ -41,6 +42,7 @@ trait ManagesAssetReturns
             'assignmentId'=>$assignment->value, 'equipmentId'=>(string)$row['equipo_id'],
             'responsibleId'=>(string)$row['responsable_id'], 'responsible'=>$row['responsable'],
             'area'=>$row['area'], 'location'=>$row['ubicacion'], 'model'=>$row['modelo'],
+            'areaId'=>(string)$row['area_id'], 'locationId'=>(string)$row['ubicacion_id'],
             'active'=>$row['vigente'] !== null, 'equipmentVersion'=>$row['actualizado_en'],
             'otherResponsibles'=>(int)$this->query('SELECT COUNT(*) FROM asignaciones WHERE equipo_id=? AND vigente=1
                 AND responsable_id IS NOT NULL AND id<>?',[$row['equipo_id'],$assignment->value])->fetchColumn(),
@@ -67,13 +69,24 @@ trait ManagesAssetReturns
             !in_array(strtoupper($input['identifier']),array_map('strtoupper',$context['identifiers']),true)) {
             throw new HttpFailure(409,'El responsable o los datos del equipo no coinciden con la asignación.');
         }
+        $handover = $input['handover'];
+        if ($handover !== null && ($handover['destination'] === 'COMPARTIDO') !== ($context['otherResponsibles'] > 0)) {
+            throw new HttpFailure(409,'Cambió la custodia compartida. Vuelve a abrir el checklist.');
+        }
         $data = [
             'equipmentVersion'=>$context['equipmentVersion'], 'equipmentId'=>$context['equipmentId'],
             'responsible'=>$context['responsible'], 'model'=>$context['model'], 'area'=>$context['area'], 'location'=>$context['location'],
             'identifierLabel'=>$context['identifierLabel'], 'identifier'=>$input['identifier'], 'date'=>$input['date'],
             'accessories'=>$input['accessories'],'condition'=>$input['condition'],'damage'=>$input['damage'],'backup'=>$input['backup'],
             'completeness'=>$input['completeness'],
+            'handover'=>$handover,
         ];
+        if ($context['otherResponsibles'] === 0 && $input['handover'] !== null
+            && $input['handover']['destination'] === 'ALMACEN'
+            && ($input['condition'] === 'DANADO' || $input['completeness'] !== 'COMPLETO'
+                || in_array('PENDIENTE',[$input['handover']['reset'],$input['handover']['credentialChange']],true))) {
+            throw new HttpFailure(400,'Envía el equipo a revisión si tiene daños, faltantes o tareas pendientes.');
+        }
         if ($draft && $draft['checklist'] === $data) { return $draft; }
         if ($input['version'] !== ($draft['version'] ?? null)) { throw new HttpFailure(409,'El checklist cambió. Vuelve a abrirlo.'); }
         $this->query('INSERT INTO activos_devoluciones(asignacion_id,datos,preparado_por) VALUES (?,?,?)
@@ -95,6 +108,10 @@ trait ManagesAssetReturns
             'detail'=>'Devolución con checklist y comprobante firmado.','evidence'=>$input['evidence'],
             'vendor'=>null,'approvedBy'=>null,'controls'=>null,'version'=>null,
         ],$requestId);
+        $handover = $checklist['handover'] ?? null;
+        if ($context['otherResponsibles'] === 0 && $handover !== null) {
+            $this->releaseReturnedEquipment($actor,$context,$handover['destination'],$input['deliveredBy'],$requestId);
+        }
         $this->query('UPDATE activos_devoluciones SET movimiento_id=?,recepcion=? WHERE asignacion_id=?',
             [$movement['id'],json_encode($receipt,JSON_THROW_ON_ERROR),$assignment->value]);
         $this->changeAudit('DEVOLUCION_FIRMADA_REGISTRADA','activos_devoluciones',$assignment->value,$actor,null,
@@ -110,6 +127,23 @@ trait ManagesAssetReturns
                 ['outcome'=>'PENDIENTE'],['outcome'=>'COMPLETADO','movementId'=>$movement['id'],'evidence'=>$input['evidence']],
                 $requestId,$context['equipmentId']);
         }
+    }
+
+    private function releaseReturnedEquipment(UserId $actor, array $context, string $destination, string $deliveredBy, string $requestId): void
+    {
+        $id = $context['equipmentId'];
+        $before = $this->equipment(new EntityId($id))->jsonSerialize();
+        $state = $this->query('SELECT id FROM estados_equipo WHERE codigo=?',[$destination])->fetchColumn();
+        if ($state === false) { throw new \RuntimeException('RETURN_STATE_MISSING'); }
+        $this->updateDestination($id,new Destination(new EntityId($context['areaId']),new EntityId($context['locationId']),null,null,[]),$actor,$requestId);
+        $this->query('UPDATE equipos SET estado_id=?,actualizado_en=GREATEST(UTC_TIMESTAMP(6),DATE_ADD(actualizado_en,INTERVAL 1 MICROSECOND)) WHERE id=?',[$state,$id]);
+        if ($destination === 'ALMACEN') {
+            $returnerId = strcasecmp($context['responsible'],$deliveredBy) === 0 ? $context['responsibleId'] : null;
+            $this->changeAudit('ENTREGA_ALMACEN_REGISTRADA','equipos',$id,$actor,
+                ['responsibleId'=>$before['warehouseReturnerId'],'name'=>$before['warehouseReturner']],
+                ['responsibleId'=>$returnerId,'name'=>$deliveredBy],$requestId,$id);
+        }
+        $this->changeAudit('EQUIPO_ACTUALIZADO','equipos',$id,$actor,$before,$this->equipment(new EntityId($id)),$requestId,$id,'Estatus después de la devolución.');
     }
 
     public function updateReturn(UserId $actor, EntityId $assignment, string $action, array $input, string $requestId): array
@@ -164,7 +198,8 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
     if ($method !== 'POST') { throw new HttpFailure(405,'Método no permitido.'); }
     if ($action === 'prepare') {
         exactFields($body,['version','identityConfirmed','responsibleId','identifier','date','accessories','condition','damage','backup',
-            ...(array_key_exists('completeness',$body)?['completeness']:[])]);
+            ...(array_key_exists('completeness',$body)?['completeness']:[]),
+            ...(array_key_exists('handover',$body)?['handover']:[])]);
         if ($body['identityConfirmed'] !== true) { throw new HttpFailure(400,'Confirma la identidad de quien devuelve el equipo.'); }
         $input = [
             'version'=>$body['version'] === null ? null : dataVersion($body['version']),
@@ -175,6 +210,7 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
             'damage'=>dataText($body['damage'],750,true),'backup'=>optionalText($body['backup'],500,true),
             'completeness'=>isset($body['completeness'])
                 ? assetChoice($body['completeness'],['COMPLETO','INCOMPLETO'],'Indica si el equipo se entregó completo.') : null,
+            'handover'=>array_key_exists('handover',$body) ? handoverInput($body['handover']) : null,
         ];
     } elseif ($action === 'complete') {
         exactFields($body,['version','printed','deliveredBy','receivedBy','evidence']);
@@ -186,4 +222,18 @@ function handleAssetReturns(string $method, array $parts, array $body, AssetRetu
         $input = ['version'=>dataVersion($body['version'])];
     }
     return [200,$repo->updateReturn($actor,$assignment,$action,$input,$requestId)];
+}
+
+function handoverInput(mixed $value): array
+{
+    if (!$value instanceof \stdClass) { throw new HttpFailure(400,'Completa la preparación del equipo.'); }
+    $data = get_object_vars($value);
+    exactFields($data,['reset','credentialChange','documents','destination']);
+    $options = ['REALIZADO','NO_APLICA','PENDIENTE'];
+    return [
+        'reset'=>assetChoice($data['reset'],$options,'Indica el resultado del restablecimiento.'),
+        'credentialChange'=>assetChoice($data['credentialChange'],$options,'Indica el resultado del cambio de contraseña del equipo.'),
+        'documents'=>dataText($data['documents'],500,true),
+        'destination'=>assetChoice($data['destination'],['ALMACEN','MANTENIMIENTO','COMPARTIDO'],'Selecciona el destino del equipo devuelto.'),
+    ];
 }

@@ -16,8 +16,9 @@ final class CustodyEquipment implements \JsonSerializable
 {
     public function __construct(public readonly string $type,public readonly string $recipient,public readonly string $serial,
         public readonly string $hostname,public readonly string $specifications,public readonly string $condition,
-        public readonly string $accessories,public readonly string $accessoryCount,public readonly string $jobTitle='') {}
-    public static function fromRecord(EquipmentRecord $record): self
+        public readonly string $accessories,public readonly string $accessoryCount,public readonly string $jobTitle='',
+        public readonly array $signers=[],public readonly array $imeis=[]) {}
+    public static function fromRecord(EquipmentRecord $record,array $signers=[]): self
     {
         $r=$record->jsonSerialize();$groups=[];
         foreach ($r['components'] as $component) { $name=$component['model'];$groups[$name]=($groups[$name]??0)+1; }
@@ -26,9 +27,9 @@ final class CustodyEquipment implements \JsonSerializable
         if ($accessories==='') { $accessories=$r['reportedAccessories']??''; }
         $area=$r['area']??'';
         $jobTitle=empty($r['responsible'])||$area==='Sin área registrada'?'':$area;
-        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle);
+        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle,$signers,$signers ? array_column($r['imeis'],'value') : []);
     }
-    public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'jobTitle'=>$this->jobTitle,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount]; }
+    public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'jobTitle'=>$this->jobTitle,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount,'signers'=>$this->signers,'imeis'=>$this->imeis]; }
     public function devicePhrase(): string { return match($this->type){'LAPTOP'=>' cómputo portátil (Laptop) para','PC'=>' cómputo de escritorio (PC) para',default=>' cómputo o dispositivo para'}; }
     public function receiptPhrase(): string { return match($this->type){'LAPTOP'=>'Resguardo el siguiente equipo de computo portátil recibido:','PC'=>'Resguardo el siguiente equipo de cómputo de escritorio recibido:',default=>'Resguardo el siguiente dispositivo recibido:'}; }
     private static function textWidth(string $text,array $widths): float

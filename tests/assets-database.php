@@ -9,6 +9,10 @@ $config = [
     'user'=>getenv('TEST_DB_USER'), 'password'=>getenv('TEST_DB_PASS'), 'database'=>'inventario_test',
 ];
 $repo = new Inventory\DatabaseRepository($config);
+$migration = new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname=inventario_test', $config['user'],$config['password'], [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$migration->exec(file_get_contents(dirname(__DIR__).'/database/migrations/014_evidencias_movimientos.sql'));
+// Las pruebas de activos tienen su propia ventana de solicitudes con datos ficticios.
+$migration->exec('DELETE FROM auth_limites');
 $login = static fn(string $user): array => callApi(
     $repo, '/auth/login', ['username'=>$user,'password'=>TEST_PASSWORD], null, ['ip'=>'127.0.0.106']
 );
@@ -267,7 +271,7 @@ scenario('MariaDB activos: pérdida, robo y reparación se registran con sus dat
     check($received['outcome'] === 'RECIBIDO', 'Registra la recepción del proveedor.');
 });
 
-scenario('MariaDB activos: evidencia, revisión de seguridad y devolución transaccional', function () use ($api,$data,$event,$returnInputs,$receiptFields,&$phone) {
+scenario('MariaDB activos: evidencia, revisión de seguridad y devolución transaccional', function () use ($api,$data,$event,$returnInputs,$receiptFields,$repo,$admin,&$phone) {
     $path = '/assets/equipo/' . $phone['id'];
     $url = $path . '/movements';
     $receipt = array_replace($event,['type'=>'RECEPCION','outcome'=>'FIRMADA','assignmentId'=>$phone['assignmentId']]);
@@ -298,9 +302,14 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     $ret = array_replace($event,['type'=>'DEVOLUCION','outcome'=>'RECIBIDO','assignmentId'=>$phone['assignmentId'],'evidence'=>'Devolución de prueba']);
     check($api('POST',$url,$ret)['status'] === 409, 'La recepción de equipos requiere el checklist.');
     [$return,$prepare] = $returnInputs($phone['assignmentId']);
+    $prepare += ['completeness'=>'COMPLETO','handover'=>[
+        'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Resguardo y acuse de prueba','destination'=>'ALMACEN',
+    ]];
     check($api('POST',$return,array_replace($prepare,['identityConfirmed'=>false]))['status']===400,'Identidad obligatoria.');
     check($api('POST',$return,array_replace($prepare,['identifier'=>'IMEI-INCORRECTO']))['status']===409,'Valida el IMEI.');
     check($api('POST',$return,array_replace($prepare,['damage'=>'']))['status']===400,'Inspección obligatoria.');
+    check($api('POST',$return,array_replace($prepare,['completeness'=>'INCOMPLETO']))['status']===400,'Una entrega incompleta no queda disponible.');
+    check($api('POST',$return,array_replace_recursive($prepare,['handover'=>['reset'=>'PENDIENTE']]))['status']===400,'El reset pendiente impide ofrecerlo como disponible.');
     $draft = $data($api('POST',$return,$prepare))['draft'];
     $receipt = $receiptFields+['version'=>$draft['version']];
     check($api('POST',$return.'/complete',$receipt)['status']===409,'Exige abrir el comprobante para imprimir.');
@@ -312,7 +321,21 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     $data($api('POST',$return.'/print',['version'=>$updated['version']]));
     $finished = $data($api('POST',$return.'/complete',$receipt))['draft'];
     check($finished['movementId']!==null && $finished['checklist']['responsible']===$phone['custodian'], 'Custodio anterior conservado.');
-    check($data($api('GET',$path))['asset']['assignmentId']===null, 'Asociación cerrada.');
+    $returned = $data($api('GET',$path))['asset'];
+    check($returned['custodian']===null && $returned['status']==='ALMACEN', 'Cierra la custodia y envía a almacén.');
+    check($data($api('GET','/assets',[],['pending'=>'available','q'=>$phone['code']]))['total']===1,'El equipo aparece en Disponibles.');
+    $attachment = '/assets/movements/'.$finished['movementId'].'/attachment';
+    $bytes = "%PDF-1.4\n% Prueba de entrega firmada\n%%EOF\n";
+    $upload = static fn(string $pdf): array => callApi($repo,$attachment,[],$admin,[
+        'method'=>'POST','headers'=>['content-type'=>'application/pdf'],'body'=>$pdf,
+    ]);
+    check($api('GET',$attachment,[],[],true)['status']===403,'Solo editores consultan documentos.');
+    check($upload('archivo ilegible')['status']===415,'No acepta archivos que no sean PDF.');
+    check($upload($bytes)['status']===201 && $upload($bytes)['status']===201,'Carga PDF con reintento idempotente.');
+    check($data($api('GET',$attachment))['attached']===true,'La evidencia aparece en el movimiento.');
+    $download = $api('GET',$attachment,[],['download'=>'1']);
+    check($download['status']===200 && $download['body']->bytes===$bytes
+        && str_starts_with($download['headers']['Content-Disposition'],'attachment;'),'Descarga autorizada y bytes íntegros.');
     check($data($api('POST',$return.'/complete',$receipt))['draft']['movementId']===$finished['movementId'],'Reintento sin duplicar.');
     check($data($api('GET',$url))['total'] === 5, 'Movimientos completos.');
 });

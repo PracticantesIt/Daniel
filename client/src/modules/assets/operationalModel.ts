@@ -63,7 +63,7 @@ export function parseSignedCustodies(value: unknown) {
 }
 
 export const traceTypes = {
-  ALTA: 'Alta', ENTREGA: 'Entrega', TRANSFERENCIA: 'Transferencia', UBICACION: 'Cambio de ubicación',
+  ALTA: 'Alta', ENTREGA: 'Entrega', TRANSFERENCIA: 'Transferencia', AREA: 'Cambio de área', UBICACION: 'Cambio de ubicación',
   DEVOLUCION: 'Devolución', REPARACION: 'Reparación', BAJA: 'Baja', DISPOSICION: 'Disposición final',
   RECEPCION: 'Recepción firmada', INCIDENTE: 'Incidente', VERIFICACION: 'Verificación física',
   SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',

@@ -7,7 +7,6 @@ import { entityId, errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { AssetTraceView, SignedCustodySection } from './AssetAuditViews';
 import { dashboardCategories, defaultDashboardFilters, followupPeriods } from './operationalModel';
-import { AssetDepartures } from './AssetDepartures';
 import { AssetEvidenceForm } from './AssetEvidence';
 import { AssetDetailDialog, MovementList } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
@@ -19,7 +18,7 @@ import type { AssetCategory, AssetMovement, AssetPending, AssetPendingCounts, As
 
 const assetRegisterFilters = { ...assetPendingLabels, ...dashboardCategories };
 
-type AssetTab = 'register' | 'movements' | 'pending' | 'departures' | 'trace' | 'signed';
+type AssetTab = 'register' | 'movements' | 'pending' | 'trace' | 'signed';
 type RegisterFilter = keyof typeof assetRegisterFilters | 'all';
 
 function hashFilters() {
@@ -147,11 +146,9 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         <button aria-pressed={tab === 'trace'} onClick={() => setTab('trace')}>Trazabilidad</button>
         {writer && <button aria-pressed={tab === 'signed'} onClick={() => setTab('signed')}>Resguardos firmados</button>}
         <button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>Pendientes</button>
-        {writer && <button aria-pressed={tab === 'departures'} onClick={() => setTab('departures')}>Bajas de personal</button>}
       </div>
       {tab === 'trace' && <AssetTraceView onExpired={onExpired} onOpen={setTarget} />}
       {writer && tab === 'signed' && <SignedCustodySection session={session} onExpired={onExpired} />}
-      {writer && tab === 'departures' && <AssetDepartures session={session} onExpired={onExpired} onChanged={reload} />}
       {tab === 'pending' && (
         <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
           <label className="state-filter registry-period-filter">

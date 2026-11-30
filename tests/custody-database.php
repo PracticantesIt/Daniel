@@ -33,6 +33,20 @@ try{
                 $snapshot=$repo->custodySnapshot(new Inventory\EntityId($download->documentId));
                 check($snapshot['equipment']['recipient']===$person['name'],'el documento conserva a la persona elegida');
             }
+            $shared=$repo->generateCustody($actor,$equipment,$request+['shared'=>true],$fixture['template'],'fixture-grupo');
+            $saved=$repo->custodySnapshot(new Inventory\EntityId($shared->documentId));
+            check(array_column($saved['equipment']['signers'],'assignmentId')===array_column($record['responsibles'],'assignmentId'),
+                'Una sola instantánea contiene todas las asignaciones vigentes.');
+            $groupPath=$fixture['dir'].'/grupo.docx';
+            file_put_contents($groupPath,$shared->bytes);
+            $archive=new ZipArchive();
+            check($archive->open($groupPath)===true,'Word compartido válido.');
+            $xml=$archive->getFromName('word/document.xml');
+            $archive->close();
+            check(substr_count($xml,'<w:sectPr>')===1 && substr_count($xml,'<w:tbl>')===1,'Una sola sección y una tabla de firmas.');
+            foreach ($record['responsibles'] as $person) {
+                check(str_contains($xml,htmlspecialchars($person['name'],ENT_XML1|ENT_QUOTES,'UTF-8')),'Conserva el nombre de cada firmante.');
+            }
             try { $repo->generateCustody($actor,$equipment,array_replace($request,['assignmentId'=>'999999999']),
                     $fixture['template'],'fixture');
                 throw new RuntimeException('Se aceptó una asignación ajena.');
