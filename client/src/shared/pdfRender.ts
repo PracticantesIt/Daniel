@@ -95,7 +95,13 @@ export async function renderCustodyPdf(
   const recipientLayout = l.recipient;
   if ((equipment !== null) !== (recipientLayout !== undefined))
     throw new Error('La plantilla del teléfono no corresponde a este resguardo.');
-  const recipient = equipment?.recipient.replace(/\s+/gu, ' ').trim() || 'Sin asignar';
+  const signers = equipment?.signers ?? [];
+  const isShared = signers.length >= 2;
+  const recipient = isShared
+    ? signers.length <= 4
+      ? new Intl.ListFormat('es-MX').format(signers.map(({ name }) => name))
+      : 'las personas indicadas en Recibido por'
+    : equipment?.recipient.replace(/\s+/gu, ' ').trim() || 'Sin asignar';
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const normal = await doc.embedFont(fonts.regular, { subset: true }),
@@ -141,7 +147,7 @@ export async function renderCustodyPdf(
   const modelDelta = Math.max(0, model.length - 1) * l.model.lineHeight;
   const tableDelta = introDelta + priceDelta;
   const totalDelta = tableDelta + modelDelta;
-  if (totalDelta > 42)
+  if (!isShared && totalDelta > 42)
     throw new Error('Los datos exceden el espacio de una página. Descarga el resguardo en Word.');
   async function section(top: number, bottom: number, delta: number, left = 0, right = l.pageWidth) {
     const embedded = await doc.embedPage(source.getPage(0), {
@@ -158,20 +164,27 @@ export async function renderCustodyPdf(
     });
   }
   await section(0, l.priceSplit, 0);
-  await section(l.priceSplit, l.modelSplit, tableDelta);
-  await section(l.modelSplit, l.modelBottom, tableDelta, 0, 179.6);
-  await section(l.modelSplit, l.modelBottom, totalDelta, 179.6);
-  if (recipientLayout && equipment?.jobTitle !== undefined) {
-    const signature = recipientLayout.signature;
-    const top = signature.baseline + 4;
-    const bottom = signature.baseline + 18;
-    await section(l.modelBottom, top, totalDelta);
-    await section(top, bottom, totalDelta, 0, signature.center - signature.width / 2);
-    await section(bottom, l.footerSplit, totalDelta);
+  if (isShared && equipment) {
+    await section(l.priceSplit, l.tableTop - 1, tableDelta);
+    const { drawSharedPhoneTable, drawSharedPhoneSignatures } = await import('./pdfSharedPhone');
+    const tableEnd = drawSharedPhoneTable(page, l, tableDelta, snapshot, equipment, normal, bold);
+    await drawSharedPhoneSignatures(doc, page, source.getPage(0), l, tableEnd, signers, normal, bold);
   } else {
-    await section(l.modelBottom, l.footerSplit, totalDelta);
+    await section(l.priceSplit, l.modelSplit, tableDelta);
+    await section(l.modelSplit, l.modelBottom, tableDelta, 0, 179.6);
+    await section(l.modelSplit, l.modelBottom, totalDelta, 179.6);
+    if (recipientLayout && equipment?.jobTitle !== undefined) {
+      const signature = recipientLayout.signature;
+      const top = signature.baseline + 4;
+      const bottom = signature.baseline + 18;
+      await section(l.modelBottom, top, totalDelta);
+      await section(top, bottom, totalDelta, 0, signature.center - signature.width / 2);
+      await section(bottom, l.footerSplit, totalDelta);
+    } else {
+      await section(l.modelBottom, l.footerSplit, totalDelta);
+    }
+    await section(l.footerSplit, l.pageHeight, 0);
   }
-  await section(l.footerSplit, l.pageHeight, 0);
   const [year, month, day] = snapshot.date.split('-');
   const months = [
     'ENERO',
@@ -229,62 +242,64 @@ export async function renderCustodyPdf(
   }
   if (recipientLayout) drawParagraph(intro, recipientLayout.intro, 0);
   drawParagraph(paragraph, l.paragraph, introDelta);
-  model.forEach((line, index) =>
-    page.drawText(line.map((t) => t.text).join(''), {
-      x: l.model.x,
-      y: l.pageHeight - l.model.baseline - tableDelta - index * l.model.lineHeight,
-      font: bold,
-      size: l.model.size,
-    }),
-  );
-  for (const x of l.borders)
+  if (!isShared) {
+    model.forEach((line, index) =>
+      page.drawText(line.map((t) => t.text).join(''), {
+        x: l.model.x,
+        y: l.pageHeight - l.model.baseline - tableDelta - index * l.model.lineHeight,
+        font: bold,
+        size: l.model.size,
+      }),
+    );
+    for (const x of l.borders)
+      page.drawLine({
+        start: { x, y: l.pageHeight - l.tableTop - tableDelta },
+        end: { x, y: l.pageHeight - l.modelBottom - tableDelta - modelDelta },
+        thickness: 0.355,
+      });
     page.drawLine({
-      start: { x, y: l.pageHeight - l.tableTop - tableDelta },
-      end: { x, y: l.pageHeight - l.modelBottom - tableDelta - modelDelta },
+      start: {
+        x: Math.min(...l.borders),
+        y: l.pageHeight - l.tableTop - tableDelta,
+      },
+      end: {
+        x: Math.max(...l.borders),
+        y: l.pageHeight - l.tableTop - tableDelta,
+      },
       thickness: 0.355,
     });
-  page.drawLine({
-    start: {
-      x: Math.min(...l.borders),
-      y: l.pageHeight - l.tableTop - tableDelta,
-    },
-    end: {
-      x: Math.max(...l.borders),
-      y: l.pageHeight - l.tableTop - tableDelta,
-    },
-    thickness: 0.355,
-  });
-  page.drawText('$' + amount + (snapshot.amount.endsWith('.00') ? '.-' : ''), {
-    x: l.observation.x,
-    y: l.pageHeight - l.observation.baseline - tableDelta - modelDelta,
-    font: normal,
-    size: l.observation.size,
-  });
-  if (recipientLayout) {
-    const signature = recipientLayout.signature;
-    const measured = normal.widthOfTextAtSize(recipient, signature.size);
-    const size = signature.size * Math.min(1, signature.width / measured);
-    page.drawText(recipient, {
-      x: signature.center - normal.widthOfTextAtSize(recipient, size) / 2,
-      y: l.pageHeight - signature.baseline - totalDelta,
-      size,
+    page.drawText('$' + amount + (snapshot.amount.endsWith('.00') ? '.-' : ''), {
+      x: l.observation.x,
+      y: l.pageHeight - l.observation.baseline - tableDelta - modelDelta,
       font: normal,
+      size: l.observation.size,
     });
-    if (equipment?.jobTitle) {
-      const area = equipment.jobTitle.toLocaleUpperCase('es-MX');
-      const titleRun = [{ text: area, bold: true, underline: false }];
-      const textWidth = bold.widthOfTextAtSize(area, signature.size);
-      const titleSize = signature.size * Math.min(1, (2.5 * signature.width) / textWidth);
-      const titleLines = richLines(titleRun, normal, bold, titleSize, signature.width);
-      titleLines.forEach((tokens, index) => {
-        const title = tokens.map((token) => token.text).join('');
-        page.drawText(title, {
-          x: signature.center - bold.widthOfTextAtSize(title, titleSize) / 2,
-          y: l.pageHeight - signature.baseline - 13.83 - totalDelta - index * 10.5,
-          size: titleSize,
-          font: bold,
-        });
+    if (recipientLayout) {
+      const signature = recipientLayout.signature;
+      const measured = normal.widthOfTextAtSize(recipient, signature.size);
+      const size = signature.size * Math.min(1, signature.width / measured);
+      page.drawText(recipient, {
+        x: signature.center - normal.widthOfTextAtSize(recipient, size) / 2,
+        y: l.pageHeight - signature.baseline - totalDelta,
+        size,
+        font: normal,
       });
+      if (equipment?.jobTitle) {
+        const area = equipment.jobTitle.toLocaleUpperCase('es-MX');
+        const titleRun = [{ text: area, bold: true, underline: false }];
+        const textWidth = bold.widthOfTextAtSize(area, signature.size);
+        const titleSize = signature.size * Math.min(1, (2.5 * signature.width) / textWidth);
+        const titleLines = richLines(titleRun, normal, bold, titleSize, signature.width);
+        titleLines.forEach((tokens, index) => {
+          const title = tokens.map((token) => token.text).join('');
+          page.drawText(title, {
+            x: signature.center - bold.widthOfTextAtSize(title, titleSize) / 2,
+            y: l.pageHeight - signature.baseline - 13.83 - totalDelta - index * 10.5,
+            size: titleSize,
+            font: bold,
+          });
+        });
+      }
     }
   }
   doc.setTitle('Resguardo de teléfono celular');

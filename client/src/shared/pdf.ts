@@ -57,7 +57,8 @@ export async function downloadCustodyPdf(
   preview?: Window,
 ): Promise<void> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
-  if (existing?.equipment?.signers?.length || (body && 'shared' in body && body.shared === true)) {
+  const shared = existing?.equipment?.signers?.length || (body && 'shared' in body && body.shared === true);
+  if (shared && (existing?.equipment?.type ?? type) !== 'TELEFONO') {
     const [resources, logo, render] = await Promise.all([fonts(), file('grammer-logo.png'), import('./pdfSharedCustody')]);
     const snapshot = existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
     const bytes = await render.renderSharedCustodyPdf(snapshot, resources, logo);
@@ -75,7 +76,11 @@ export async function downloadCustodyPdf(
   // Load protected resources before saving the canonical Word/snapshot.
   const snapshot =
     existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
-  const bytes = await render.renderCustodyPdf(template, snapshot, resources);
+  const bytes = (snapshot.equipment?.signers?.length ?? 0) > 4
+    ? await import('./pdfSharedCustody').then(async ({ renderSharedCustodyPdf }) =>
+        renderSharedCustodyPdf(snapshot, resources, await file('grammer-logo.png')),
+      )
+    : await render.renderCustodyPdf(template, snapshot, resources);
   if (preview) displayPdf(preview, bytes);
   else save(bytes, 'resguardo-' + snapshot.id + '.pdf');
 }

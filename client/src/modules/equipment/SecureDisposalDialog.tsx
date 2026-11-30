@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from '../../shared/api';
+import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { mexicoToday } from '../../shared/custody';
 import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
-import { equipmentStatusCode, parseEquipment } from '../../shared/records';
+import { PersonChoiceField } from '../../shared/PersonChoiceField';
+import { equipmentStatusCode, parseEquipment, parseEquipmentOptions } from '../../shared/records';
+import { responsiblePickerChoices } from '../../shared/responsibles';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { outcomes, parseMovements } from '../assets/assetModel';
@@ -20,6 +23,8 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
   id: EntityId; session: Session; onExpired: () => void; onClose: () => void; onSaved: () => void;
 }) {
   const record = useResource('/equipment/' + id, parseEquipment, onExpired);
+  const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
+  const people = responsiblePickerChoices(options.data?.responsibles ?? []);
   const [method, setMethod] = useState('');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,7 +52,7 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
     <RecordDialog title={saved ? 'Baja segura registrada' : 'Baja segura'} subtitle={record.data?.model}
       onClose={saved ? onSaved : onClose} busy={busy} wide>
       {(error || record.error) && <p className="message error registry-dialog-message" role="alert">{error || record.error}</p>}
-      {record.loading && <EmptyState loading />}
+      {record.loading && !record.data && <div className="record-body"><ChecklistSkeleton /></div>}
       {saved ? (
         <div className="record-body">
           {disposal.loading && <EmptyState loading />}
@@ -61,7 +66,9 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
             ? 'Documenta la autorización y las acciones realizadas para esta baja.'
             : 'Al registrar la baja se cierra la custodia vigente y se conserva el historial del activo.'}</p>
           <fieldset className="form-grid" disabled={busy}>
-            {disposalFields.map(({ name, title, maximum }) => (
+            {disposalFields.map(({ name, title, maximum }) => name === 'authorizedBy' ? (
+              <PersonChoiceField key={name} name={name} label={title} choices={people} />
+            ) : (
               <label className="field" key={name}><span>{title}</span>
                 <input className="form-input" name={name} maxLength={maximum} required />
               </label>
@@ -85,9 +92,7 @@ export function SecureDisposalDialog({ id, session, onExpired, onClose, onSaved 
                 {Object.entries(outcomes.DISPOSICION).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
               </select>
             </label>
-            <label className="field"><span>Responsable de la disposición</span>
-              <input className="form-input" name="disposedBy" maxLength={180} required />
-            </label>
+            <PersonChoiceField name="disposedBy" label="Responsable de la disposición" choices={people} />
             <label className="field form-span"><span>Folio o enlace al acta de disposición</span>
               <input className="form-input" name="evidence" maxLength={500} required />
             </label>

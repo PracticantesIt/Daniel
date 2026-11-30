@@ -1,25 +1,36 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Printer } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Printer } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
+import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { displayPdf, openPdfWindow } from '../../shared/pdf';
-import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { PersonChoiceField } from '../../shared/PersonChoiceField';
+import { parseEquipmentOptions } from '../../shared/records';
+import { responsiblePickerChoices } from '../../shared/responsibles';
+import type { Choice } from '../../shared/catalogChoices';
+import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
 import { handoverResults, parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
 import type { ReturnDetail } from './returnModel';
+import './checklists.css';
 
 export function AssetReturnDialog({ assignment, session, onExpired, onClose, onSaved }: {
   assignment: EntityId; session: Session; onExpired: () => void; onClose: () => void; onSaved: () => void;
 }) {
   const path = '/assets/assignments/' + assignment + '/return';
   const result = useResource(path, parseReturnDetail, onExpired);
+  const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const data = result.data;
+  const people = responsiblePickerChoices(options.data?.responsibles ?? []);
+  if (data && !people.some(({ id }) => id === data.responsibleId)) {
+    people.unshift({ id: data.responsibleId, name: data.responsible });
+  }
 
   async function save(suffix: string, body: object) {
     const next = parseReturnDetail(await api(path + suffix, { method: 'POST', body, csrf: session.csrfToken }));
@@ -36,6 +47,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const form = new FormData(event.currentTarget);
     setBusy(true); setError('');
     try {
+      if (form.get('responsibleSelection') !== data.responsibleId) {
+        throw new Error('Selecciona en la lista a la persona asignada al equipo.');
+      }
       const identity = verifyReturnIdentity(data, String(form.get('responsibleName')), String(form.get('identifier')));
       await save('', {
         version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
@@ -84,21 +98,29 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const draft = data?.draft;
   const closed = !!draft?.movementId;
   const current = !!draft?.checklist.handover && draft.checklist.equipmentVersion === data?.equipmentVersion;
+  const issue = draft?.checklist.condition === 'DANADO' || draft?.checklist.completeness === 'INCOMPLETO';
   return (
     <RecordDialog title={closed ? 'Devolución registrada' : 'Devolver equipo'}
       subtitle={data ? data.model + ' · ' + data.responsible : undefined}
       onClose={onClose} busy={busy} wide>
       <div className="record-body">
         {(error || result.error) && <p className="message error" role="alert">{error || result.error}</p>}
-        {result.loading && <EmptyState loading />}
+        {result.loading && !data && <ChecklistSkeleton progress />}
         {data && !closed && !data.active && <p className="inline-note">La asignación se cerró. Consulta el historial del equipo.</p>}
         {data && data.otherResponsibles > 0 && (
           <p className="inline-note">Esta devolución cierra solo la asignación de {data.responsible}.
             El equipo continúa asignado a las demás personas responsables.</p>
         )}
+        {data && (data.active || closed) && (
+          <ol className="return-progress" aria-label="Progreso de la devolución">
+            <li><span>Checklist</span><CheckStatus status={closed || current ? (issue ? 'issue' : 'done') : 'pending'} /></li>
+            <li><span>Comprobante</span><CheckStatus status={draft?.printed && (current || closed) ? 'done' : 'pending'} /></li>
+            <li><span>Recepción y firmas</span><CheckStatus status={closed ? 'done' : 'pending'} /></li>
+          </ol>
+        )}
         {data?.active && !closed && (
           !draft || !current || editing
-            ? <ReturnChecklist key={draft?.version ?? 'new'} data={data} busy={busy} onSubmit={prepare}
+            ? <ReturnChecklist key={draft?.version ?? 'new'} data={data} people={people} busy={busy} onSubmit={prepare}
                 onCancel={current ? () => setEditing(false) : undefined} />
             : <div className="registry-section-heading">
                 <h3>Checklist guardado</h3>
@@ -127,12 +149,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
                   <label className="checkbox-field form-span">
                     <input type="checkbox" name="printed" required /> Confirmo que se entregaron los documentos indicados y se recabaron las dos firmas en el comprobante impreso para RH.
                   </label>
-                  <label className="field"><span>Nombre de quien entrega</span>
-                    <input name="deliveredBy" className="form-input" defaultValue={data?.responsible} required maxLength={180} />
-                  </label>
-                  <label className="field"><span>Nombre de quien recibe</span>
-                    <input name="receivedBy" className="form-input" required maxLength={180} />
-                  </label>
+                  <PersonChoiceField name="deliveredBy" label="Quién entrega" choices={people}
+                    initial={data ? { name: data.responsible, id: data.responsibleId } : undefined} />
+                  <PersonChoiceField name="receivedBy" label="Quién recibe" choices={people} />
                   <label className="field form-span"><span>Folio o enlace al comprobante firmado</span>
                     <input name="evidence" className="form-input" required maxLength={500} />
                   </label>
@@ -147,8 +166,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   );
 }
 
-function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
-  data: ReturnDetail; busy: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel?: () => void;
+function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
+  data: ReturnDetail; people: readonly Choice[]; busy: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel?: () => void;
 }) {
   const saved = data.draft?.checklist;
   return (
@@ -157,9 +177,8 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
         <label className="checkbox-field form-span">
           <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y la asignación del equipo.
         </label>
-        <label className="field"><span>Nombre del responsable verificado</span>
-          <input className="form-input" name="responsibleName" defaultValue={saved?.responsible} maxLength={180} required />
-        </label>
+        <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
+          choices={people} initial={saved ? { name: data.responsible, id: data.responsibleId } : undefined} />
         <label className="field"><span>{data.identifierLabel === 'Id del equipo' ? 'Modelo' : data.identifierLabel} del equipo recibido</span>
           <input className="form-input" name="identifier" defaultValue={data.identifierLabel === 'Id del equipo' ? (saved ? data.model : '') : saved?.identifier} maxLength={180} required />
           {data.identifierLabel === 'Id del equipo' && <small>Sin serie o IMEI registrado; verifica el modelo y la asignación física.</small>}
@@ -167,19 +186,11 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
         <label className="field"><span>Fecha de devolución</span>
           <input className="form-input" name="date" type="date" min="1900-01-01" max={mexicoToday()} defaultValue={saved?.date ?? mexicoToday()} required />
         </label>
-        <label className="field"><span>Estado físico</span>
-          <select className="form-input" name="condition" aria-label="Estado físico" defaultValue={saved?.condition ?? ''} required>
-            <option value="">Selecciona el resultado</option>
-            {Object.entries(physicalConditions).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-          </select>
-        </label>
-        <label className="field"><span>Entrega completa</span>
-          <select className="form-input" name="completeness" defaultValue={saved?.completeness ?? ''} required>
-            <option value="">Selecciona el resultado</option>
-            <option value="COMPLETO">Equipo y accesorios completos</option>
-            <option value="INCOMPLETO">Con faltantes</option>
-          </select>
-        </label>
+        <ReturnResultField title="Estado físico" name="condition" options={physicalConditions}
+          initial={saved?.condition} flagged="DANADO" />
+        <ReturnResultField title="Entrega completa" name="completeness"
+          options={{ COMPLETO: 'Equipo y accesorios completos', INCOMPLETO: 'Con faltantes' }}
+          initial={saved?.completeness ?? undefined} flagged="INCOMPLETO" />
         <label className="field"><span>Accesorios verificados</span>
           <textarea className="form-input form-textarea" name="accessories" defaultValue={saved?.accessories} maxLength={750} required
             placeholder="Enumera lo que recibiste o indica que el equipo no tenía accesorios." />
@@ -196,12 +207,8 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
             ['reset', 'Restablecimiento del equipo'],
             ['credentialChange', 'Cambio de contraseña del equipo'],
           ] as const).map(([key, title]) => (
-            <label className="field" key={key}><span>{title}</span>
-              <select name={key} className="form-input" defaultValue={saved?.handover?.[key] ?? ''} required>
-                <option value="">Selecciona el resultado</option>
-                {Object.entries(handoverResults).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-              </select>
-            </label>
+            <ReturnResultField key={key} title={title} name={key} options={handoverResults}
+              initial={saved?.handover?.[key]} />
           ))}
           <label className="field"><span>Destino después de firmar</span>
             <select name="destination" className="form-input" defaultValue={saved?.handover?.destination ?? ''} required>
@@ -222,5 +229,38 @@ function ReturnChecklist({ data, busy, onSubmit, onCancel }: {
         <button className="primary-button" disabled={busy}>Guardar checklist</button>
       </div>
     </form>
+  );
+}
+
+function CheckStatus({ status }: { status: 'done' | 'pending' | 'issue' | 'skipped' }) {
+  const figure = {
+    done: { Icon: CircleCheck, label: 'Realizado' },
+    pending: { Icon: Clock, label: 'Pendiente' },
+    issue: { Icon: CircleAlert, label: 'Con incidencia' },
+    skipped: { Icon: CircleCheck, label: 'No aplica' },
+  }[status];
+  return <span className="check-status" data-status={status}><figure.Icon size={14} aria-hidden="true" />{figure.label}</span>;
+}
+
+function ReturnResultField({ title, name, options, initial = '', flagged }: {
+  title: string;
+  name: string;
+  options: Readonly<Record<string, string>>;
+  initial?: string;
+  flagged?: string;
+}) {
+  const [value, setValue] = useState(initial);
+  const status = value && value === flagged ? 'issue'
+    : !value || value === 'PENDIENTE' ? 'pending'
+    : value === 'NO_APLICA' ? 'skipped' : 'done';
+  return (
+    <label className="field">
+      <span className="return-field-caption"><span>{title}</span><CheckStatus status={status} /></span>
+      <select className="form-input" name={name} aria-label={title} value={value} required
+        onChange={(event) => setValue(event.target.value)}>
+        <option value="">Selecciona el resultado</option>
+        {Object.entries(options).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+    </label>
   );
 }

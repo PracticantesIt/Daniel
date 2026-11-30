@@ -44,6 +44,7 @@ export interface CustodyPdfLayout {
 export interface CustodyEquipmentData {
   signers?: { name: string; area: string }[];
   imeis?: string[];
+  line?: string;
   type: DeviceType;
   recipient: string;
   jobTitle?: string;
@@ -123,6 +124,7 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
         return { name: text(signer.name), area: text(signer.area) };
       }) : [],
       imeis: Array.isArray(e.imeis) ? e.imeis.map(text) : [],
+      line: e.line === undefined ? undefined : text(e.line),
       type: e.type,
       recipient: text(e.recipient),
       jobTitle: e.jobTitle === undefined ? undefined : text(e.jobTitle),

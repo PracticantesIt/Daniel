@@ -151,6 +151,13 @@ final class CustodyTemplate
                 'amountSuffix'=>[str_ends_with($fields->amount->value,'.00') ? '.-' : ''], 'model'=>$models];
             $slots=$manifest['slots'];
             if($fields->equipment!==null&&isset($manifest['dataSlots'])){$slots=array_merge($slots,$manifest['dataSlots']);$values=array_merge($values,$fields->equipment->values($manifest));}
+            $people = $fields->equipment?->signers ?? [];
+            $sharedPhone = $fields->equipment?->type === 'TELEFONO' && count($people) >= 2 && count($people) <= 4;
+            if ($sharedPhone) {
+                $names = array_column($people,'name');
+                $last = array_pop($names);
+                $values['recipient'] = [implode(', ',$names).(preg_match('/^i(?![aeou])|^hi(?![aeou])/iu',$last) ? ' e ' : ' y ').$last];
+            }
             $edits = [];
             foreach ($slots as $key=>$entries) {
                 foreach ($entries as $position=>$slot) {
@@ -172,13 +179,17 @@ final class CustodyTemplate
                     if ($replacement !== $text) { $edits[$offset] = [strlen($text),$replacement]; }
                 }
             }
-            if ($fields->equipment?->signers) {
+            if ($people && !$sharedPhone) {
                 $xml = preg_replace_callback('~<w:body(?:\s[^>]*)?>.*?</w:body>~s',fn(): string => $this->sharedBody($fields),$xml,1,$replaced);
                 if ($replaced !== 1) { throw new \RuntimeException('CUSTODY_SHARED_BODY'); }
             } else {
                 if ($edits === []) { return $bytes; }
                 krsort($edits, SORT_NUMERIC);
                 foreach ($edits as $offset=>[$length,$replacement]) { $xml = substr_replace($xml,$replacement,$offset,$length); }
+                if ($sharedPhone) {
+                    require_once __DIR__.'/CustodySharedPhone.php';
+                    $xml = sharedPhoneWord($xml,$fields);
+                }
             }
             if (!$zip->addFromString($manifest['part'],$xml) || !$zip->close()) { throw new \RuntimeException('CUSTODY_SAVE'); }
             $opened = false;

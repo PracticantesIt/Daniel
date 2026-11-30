@@ -1,0 +1,67 @@
+.checklist-skeleton {
+  display: grid;
+  gap: 1rem;
+  padding-block: 0.2rem 1rem;
+}
+
+.checklist-skeleton-progress,
+.checklist-skeleton-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.7rem 1rem;
+}
+
+.checklist-skeleton-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.checklist-skeleton-fields > div {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.checklist-skeleton-wide {
+  grid-column: 1 / -1;
+}
+
+.checklist-skeleton span {
+  min-height: 2.65rem;
+  border-radius: 0.6rem;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  animation: checklist-loading 1.4s ease-in-out infinite alternate;
+}
+
+.checklist-skeleton-fields div > span:first-child {
+  width: min(8rem, 40%);
+  min-height: 0.65rem;
+  border-radius: 0.3rem;
+}
+
+.checklist-skeleton-wide > span:last-child {
+  min-height: 4.25rem;
+}
+
+.checklist-skeleton-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.checklist-skeleton-actions span {
+  width: min(8rem, 45%);
+}
+
+@keyframes checklist-loading {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checklist-skeleton span {
+    animation: none;
+  }
+}

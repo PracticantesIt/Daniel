@@ -1,0 +1,60 @@
+.return-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.6rem;
+  padding: 0;
+  margin: 0 0 1rem;
+  list-style: none;
+}
+
+.return-progress li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  padding: 0.6rem 0.75rem;
+  outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 0.7rem;
+  font-size: 0.85rem;
+}
+
+.return-field-caption {
+  min-height: 1.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.65rem;
+}
+
+.check-status {
+  --check-ink: #584100;
+  --check-fill: #fff0bb;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  background: var(--check-fill);
+  color: var(--check-ink);
+  font-size: 0.73rem;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.check-status[data-status="done"] {
+  --check-ink: #145331;
+  --check-fill: #cff0da;
+}
+
+.check-status[data-status="issue"] {
+  --check-ink: #811d32;
+  --check-fill: #ffe1e6;
+}
+
+.check-status[data-status="skipped"] {
+  --check-ink: #30445c;
+  --check-fill: #e4edf6;
+}
