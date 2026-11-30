@@ -46,7 +46,7 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   pdf.setAuthor('GRAMMER');
   pdf.setLanguage('es-MX');
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(regular, { subset: true });
+  const font = await pdf.embedFont(regular, { subset: draft.movementId !== null });
   const heading = await pdf.embedFont(bold, { subset: true });
   const logo = await pdf.embedPng(logoBytes);
   const supported = new Set(font.getCharacterSet());
