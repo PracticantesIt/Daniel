@@ -189,9 +189,11 @@
   padding: 15px 18px;
   margin-bottom: 15px;
 }
-.equipment-capture-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
+.equipment-capture-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
 .equipment-capture-heading h2 { font-size: 19px; scroll-margin-top: calc(var(--ui-header-height) + 16px); }
 .equipment-capture-heading p { color: var(--ui-secondary); margin-top: 3px; }
+.equipment-capture-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.equipment-available-results { max-height: min(50dvh, 400px); overflow-y: auto; overscroll-behavior: contain; }
 .equipment-capture fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .equipment-capture .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 14px; }
 .equipment-capture .field { margin-bottom: 3px; }

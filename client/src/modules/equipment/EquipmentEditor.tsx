@@ -10,6 +10,7 @@ import { ModelEditor } from '../catalogs/ModelEditor';
 import { responsibleDestination, responsiblePickerChoices } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
+import { RecordDialog } from '../../shared/RecordsUI';
 
 interface Props {
   record: EquipmentRecord | null;
@@ -24,6 +25,7 @@ interface Props {
   onOptionAdded?: (kind: 'areas' | 'locations', option: CatalogOption) => void;
   onRetire?: () => void;
   onCustody?: () => void;
+  onAssignAvailable?: () => void;
 }
 interface ResponsibleDraft {
   key: string;
@@ -44,7 +46,9 @@ export function EquipmentEditor({
   onOptionAdded,
   onRetire,
   onCustody,
+  onAssignAvailable,
 }: Props) {
+  const fieldPrefix = reassign ? 'assignment-' : 'equipment-';
   const [serial, setSerial] = useState(record?.serial ?? '');
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
@@ -267,284 +271,304 @@ export function EquipmentEditor({
       setBusy(false);
     }
   }
-  return (
-    <>
-      <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title" data-equipment-type={type}>
-        <div className="equipment-capture-heading">
-          <div>
-            <h2 id="equipment-capture-title" tabIndex={-1}>{reassign ? 'Asignar equipo disponible' : record ? 'Editar equipo' : 'Agregar equipo'}</h2>
-            <p>{record
-              ? record.model + (record.serial ? ' · Serie ' + record.serial : '')
-              : identifier
-                ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
-                : 'Captura los datos para registrar el equipo.'}</p>
-          </div>
-          <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
-            {record ? 'Nuevo equipo' : 'Limpiar'}
-          </button>
-        </div>
-        <form onSubmit={save}>
-          <fieldset disabled={locked}>
-            <div className="form-grid">
-              {!retired && (
-                <>
-                  {warehouse ? (
-                    <CatalogChoiceField id="equipment-responsible" label="Última persona que entregó"
-                      value={warehouseReturner} onChange={setWarehouseReturner}
-                      onSelect={(choice) => {
-                        setWarehouseReturner(choice.name);
-                        setWarehouseIdentity({ id: choice.id, name: choice.name });
-                      }}
-                      selectedChoiceId={warehouseIdentity.id} showDetails={false}
-                      choices={responsibleChoices} nameLimit={180}
-                      placeholder="Nombre de quien entregó" />
-                  ) : responsibleDrafts.map((person, index) => (
-                    <div key={person.key}>
-                      <CatalogChoiceField id={index === 0 ? 'equipment-responsible' : 'equipment-responsible-' + person.key}
-                        label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
-                        value={person.value}
-                        onChange={(value) => setResponsibleDrafts((items) =>
-                          items.map((item) => item.key === person.key ? { ...item, value } : item))}
-                        onSelect={(choice) => setResponsibleDrafts((items) =>
-                          items.map((item) => item.key === person.key
-                            ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name }
-                            : item))}
-                        selectedChoiceId={person.originalId} showDetails={false}
-                        choices={responsibleChoices} nameLimit={180}
-                        placeholder="Busca o escribe un nombre"
-                        onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
-                          nextResponsible.current += 1;
-                          setResponsibleDrafts((items) => [...items, {
-                            key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null,
-                          }]);
-                        } : undefined}
-                        createLabel="Agregar responsable" />
-                      {responsibleDrafts.length > 1 && (
-                        <button type="button" className="text-button" onClick={() =>
-                          setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>
-                          Quitar responsable {index + 1}
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <CatalogChoiceField
-                    id="equipment-area"
-                    label="Área"
-                    value={areaText}
-                    onChange={(value) => changeDestination('areas', value)}
-                    choices={areas}
-                    nameLimit={120}
-                    onCreate={() => void createOption('areas')}
-                    createLabel={creatingOption === 'areas' ? 'Guardando área…' : 'Agregar área'}
-                  />
-                  <CatalogChoiceField
-                    id="equipment-location"
-                    label="Lugar"
-                    value={locationText}
-                    onChange={(value) => changeDestination('locations', value)}
-                    choices={locations}
-                    nameLimit={160}
-                    onCreate={() => void createOption('locations')}
-                    createLabel={creatingOption === 'locations' ? 'Guardando ubicación…' : 'Agregar ubicación'}
-                  />
-                </>
-              )}
-              <div className="field">
-                <label htmlFor="equipment-status">Estatus</label>
-                <select
-                  className="form-input"
-                  id="equipment-status"
-                  value={displayStateId ?? ''}
-                  onChange={(event) => {
-                    const selected = statusOptions.find((option) => option.id === event.target.value);
-                    if (selected) {
-                      const [person, ...others] = responsibleDrafts.filter((item) => item.value.trim());
-                      if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' &&
-                        !warehouseReturner && person && others.length === 0) {
-                        setWarehouseReturner(person.value);
-                        setWarehouseIdentity({ id: person.originalId, name: person.originalName });
-                      }
-                      setStateId(selected.id);
-                    }
+  const storedImei = reassign && type === 'TELEFONO' ? record?.imeis[0]?.value : null;
+  const subtitle = record
+    ? record.model + (storedImei ? ' · IMEI ' + storedImei : record.serial ? ' · Serie ' + record.serial : '')
+    : identifier
+      ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
+      : 'Captura los datos para registrar el equipo.';
+  const form = (
+    <form onSubmit={save}>
+      <fieldset disabled={locked}>
+        <div className="form-grid">
+          {!retired && (
+            <>
+              {warehouse ? (
+                <CatalogChoiceField id={fieldPrefix + 'responsible'} label="Última persona que entregó"
+                  value={warehouseReturner} onChange={setWarehouseReturner}
+                  onSelect={(choice) => {
+                    setWarehouseReturner(choice.name);
+                    setWarehouseIdentity({ id: choice.id, name: choice.name });
                   }}
-                  disabled={retired}
-                  required
-                >
-                  {!statusOptions.some((option) => option.id === displayStateId) && (
-                    <option value={displayStateId ?? ''} disabled>
-                      {record ? equipmentStatusLabel(record) : 'Selecciona un estatus'}
-                    </option>
+                  selectedChoiceId={warehouseIdentity.id} showDetails={false}
+                  choices={responsibleChoices} nameLimit={180}
+                  placeholder="Nombre de quien entregó" />
+              ) : responsibleDrafts.map((person, index) => (
+                <div key={person.key}>
+                  <CatalogChoiceField id={fieldPrefix + 'responsible' + (index === 0 ? '' : '-' + person.key)}
+                    label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
+                    value={person.value}
+                    onChange={(value) => setResponsibleDrafts((items) =>
+                      items.map((item) => item.key === person.key ? { ...item, value } : item))}
+                    onSelect={(choice) => setResponsibleDrafts((items) =>
+                      items.map((item) => item.key === person.key
+                        ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name }
+                        : item))}
+                    selectedChoiceId={person.originalId} showDetails={false}
+                    choices={responsibleChoices} nameLimit={180}
+                    placeholder="Busca o escribe un nombre"
+                    onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
+                      nextResponsible.current += 1;
+                      setResponsibleDrafts((items) => [...items, {
+                        key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null,
+                      }]);
+                    } : undefined}
+                    createLabel="Agregar responsable" />
+                  {responsibleDrafts.length > 1 && (
+                    <button type="button" className="text-button" onClick={() =>
+                      setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>
+                      Quitar responsable {index + 1}
+                    </button>
                   )}
-                  {statusOptions.map((option) => (
-                    <option key={option.id} value={option.id}>{option.label}</option>
-                  ))}
-                </select>
-              </div>
-              {computer && (
-                <div className="field">
-                  <label htmlFor="equipment-serial">Número de serie</label>
-                  <input
-                    className="form-input"
-                    id="equipment-serial"
-                    value={serial}
-                    onChange={(e) => setSerial(e.target.value)}
-                    maxLength={100}
-                    autoComplete="off"
-                  />
                 </div>
-              )}
+              ))}
               <CatalogChoiceField
-                id="equipment-model"
-                label="Modelo"
-                value={modelText}
-                onChange={changeModel}
-                choices={modelChoices}
-                required
-                nameLimit={150}
-                onCreate={() => {
-                  setError('');
-                  setAddingModel(true);
-                }}
-                createLabel="Nuevo modelo"
+                id={fieldPrefix + 'area'}
+                label="Área"
+                value={areaText}
+                onChange={(value) => changeDestination('areas', value)}
+                choices={areas}
+                nameLimit={120}
+                onCreate={() => void createOption('areas')}
+                createLabel={creatingOption === 'areas' ? 'Guardando área…' : 'Agregar área'}
               />
-              {(computer || type === 'OTRO') && (
-                <div className="field">
-                  <label htmlFor="equipment-description">
-                    {computer ? 'Especificaciones' : 'Descripción'}
-                  </label>
-                  <input
-                    className="form-input"
-                    id="equipment-description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    maxLength={255}
-                  />
-                </div>
+              <CatalogChoiceField
+                id={fieldPrefix + 'location'}
+                label="Lugar"
+                value={locationText}
+                onChange={(value) => changeDestination('locations', value)}
+                choices={locations}
+                nameLimit={160}
+                onCreate={() => void createOption('locations')}
+                createLabel={creatingOption === 'locations' ? 'Guardando ubicación…' : 'Agregar ubicación'}
+              />
+            </>
+          )}
+          <div className="field">
+            <label htmlFor={fieldPrefix + 'status'}>Estatus</label>
+            <select
+              className="form-input"
+              id={fieldPrefix + 'status'}
+              value={displayStateId ?? ''}
+              onChange={(event) => {
+                const selected = statusOptions.find((option) => option.id === event.target.value);
+                if (selected) {
+                  const [person, ...others] = responsibleDrafts.filter((item) => item.value.trim());
+                  if (options.states.find((state) => state.id === selected.id)?.code === 'ALMACEN' &&
+                    !warehouseReturner && person && others.length === 0) {
+                    setWarehouseReturner(person.value);
+                    setWarehouseIdentity({ id: person.originalId, name: person.originalName });
+                  }
+                  setStateId(selected.id);
+                }
+              }}
+              disabled={retired}
+              required
+            >
+              {!statusOptions.some((option) => option.id === displayStateId) && (
+                <option value={displayStateId ?? ''} disabled>
+                  {record ? equipmentStatusLabel(record) : 'Selecciona un estatus'}
+                </option>
               )}
-              {type === 'TELEFONO' && (
-                <>
-                  <div className="field">
-                    <label htmlFor="equipment-imei1">IMEI</label>
-                    <input
-                      className="form-input"
-                      id="equipment-imei1"
-                      value={imei1}
-                      onChange={(e) => setImei1(e.target.value)}
-                      inputMode="numeric"
-                      minLength={15}
-                      maxLength={15}
-                      placeholder="15 dígitos"
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="equipment-imei2">
-                      IMEI 2 <span className="optional-label">(opcional)</span>
-                    </label>
-                    <input
-                      className="form-input"
-                      id="equipment-imei2"
-                      value={imei2}
-                      onChange={(e) => setImei2(e.target.value)}
-                      inputMode="numeric"
-                      minLength={15}
-                      maxLength={15}
-                    />
-                  </div>
-                  <div className="field">
-                    <label htmlFor="equipment-line">Número telefónico</label>
-                    <input
-                      className="form-input"
-                      id="equipment-line"
-                      value={line}
-                      onChange={(e) => setLine(e.target.value)}
-                      maxLength={16}
-                      placeholder="+524421234567"
-                    />
-                    <p className="field-hint">
-                      Incluye el prefijo internacional. La línea puede transferirse desde otro equipo.
-                    </p>
-                  </div>
-                </>
-              )}
-              {type === 'OTRO' && (
-                <div className="field">
-                  <label htmlFor="equipment-parent">
-                    Equipo principal <span className="optional-label">(opcional)</span>
-                  </label>
-                  <select
-                    className="form-input"
-                    id="equipment-parent"
-                    value={parentId}
-                    onChange={(e) => setParentId(e.target.value)}
-                  >
-                    <option value="">Sin vínculo</option>
-                    {options.parents.map((parent) => (
-                      <option key={parent.id} value={parent.id}>
-                        {parent.model}{parent.serial ? ' · Serie ' + parent.serial : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="field-hint">
-                    Vincula el accesorio a una laptop o PC. Su asignación se gestiona por separado.
-                  </p>
-                </div>
-              )}
-              <div className="field form-span equipment-observations">
-                <label htmlFor="equipment-notes">Observaciones</label>
-                <textarea
-                  className="form-input form-textarea"
-                  id="equipment-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  maxLength={10000}
-                  rows={2}
+              {statusOptions.map((option) => (
+                <option key={option.id} value={option.id}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          {computer && (
+            <div className="field">
+              <label htmlFor={fieldPrefix + 'serial'}>Número de serie</label>
+              <input
+                className="form-input"
+                id={fieldPrefix + 'serial'}
+                value={serial}
+                onChange={(e) => setSerial(e.target.value)}
+                maxLength={100}
+                autoComplete="off"
+              />
+            </div>
+          )}
+          <CatalogChoiceField
+            id={fieldPrefix + 'model'}
+            label="Modelo"
+            value={modelText}
+            onChange={changeModel}
+            choices={modelChoices}
+            required
+            nameLimit={150}
+            onCreate={() => {
+              setError('');
+              setAddingModel(true);
+            }}
+            createLabel="Nuevo modelo"
+          />
+          {(computer || type === 'OTRO') && (
+            <div className="field">
+              <label htmlFor={fieldPrefix + 'description'}>
+                {computer ? 'Especificaciones' : 'Descripción'}
+              </label>
+              <input
+                className="form-input"
+                id={fieldPrefix + 'description'}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                maxLength={255}
+              />
+            </div>
+          )}
+          {type === 'TELEFONO' && (
+            <>
+              <div className="field">
+                <label htmlFor={fieldPrefix + 'imei1'}>IMEI</label>
+                <input
+                  className="form-input"
+                  id={fieldPrefix + 'imei1'}
+                  value={imei1}
+                  onChange={(e) => setImei1(e.target.value)}
+                  inputMode="numeric"
+                  minLength={15}
+                  maxLength={15}
+                  placeholder="15 dígitos"
                 />
               </div>
-            </div>
-          </fieldset>
-          {warehouse && (
-            <p className="inline-note">Registra quién entregó el equipo a almacén, sin asignarlo como custodio actual. El nombre es opcional.</p>
+              <div className="field">
+                <label htmlFor={fieldPrefix + 'imei2'}>
+                  IMEI 2 <span className="optional-label">(opcional)</span>
+                </label>
+                <input
+                  className="form-input"
+                  id={fieldPrefix + 'imei2'}
+                  value={imei2}
+                  onChange={(e) => setImei2(e.target.value)}
+                  inputMode="numeric"
+                  minLength={15}
+                  maxLength={15}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor={fieldPrefix + 'line'}>Número telefónico</label>
+                <input
+                  className="form-input"
+                  id={fieldPrefix + 'line'}
+                  value={line}
+                  onChange={(e) => setLine(e.target.value)}
+                  maxLength={16}
+                  placeholder="+524421234567"
+                />
+                <p className="field-hint">
+                  Incluye el prefijo internacional. La línea puede transferirse desde otro equipo.
+                </p>
+              </div>
+            </>
           )}
-          {!warehouse && responsibleDrafts.length > 1 && (
-            <p className="inline-note">Todas las personas registradas comparten la misma responsabilidad por este equipo.</p>
-          )}
-          {retired && (
-            <p className="inline-note">
-              La baja cierra las asignaciones y los vínculos vigentes; el equipo y su histórico se conservan.
-            </p>
-          )}
-          {error && (
-            <div className="message error" role="alert">
-              {error}
-            </div>
-          )}
-          <div className="dialog-actions">
-            {record && record.stateCode !== 'BAJA' && onRetire && (
-              <button
-                type="button"
-                className="secondary-button equipment-remove-button"
-                disabled={locked}
-                onClick={onRetire}
+          {type === 'OTRO' && (
+            <div className="field">
+              <label htmlFor={fieldPrefix + 'parent'}>
+                Equipo principal <span className="optional-label">(opcional)</span>
+              </label>
+              <select
+                className="form-input"
+                id={fieldPrefix + 'parent'}
+                value={parentId}
+                onChange={(e) => setParentId(e.target.value)}
               >
-                <Archive size={16} />
-                Eliminar equipo
-              </button>
-            )}
-            {onCustody && (
-              <button type="button" className="secondary-button" disabled={locked} onClick={onCustody}>
-                <FileDown size={16} /> Hoja de resguardo
-              </button>
-            )}
-            <button className="primary-button" disabled={locked}>
-              {locked ? 'Guardando…' : record ? 'Actualizar equipo' : 'Guardar equipo'}
-            </button>
-            <button type="submit" name="action" value="pdf" className="secondary-button" disabled={locked}>
-              <FileDown size={16} />
-              {record ? 'Actualizar y PDF' : 'Guardar y PDF'}
-            </button>
+                <option value="">Sin vínculo</option>
+                {options.parents.map((parent) => (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.model}{parent.serial ? ' · Serie ' + parent.serial : ''}
+                  </option>
+                ))}
+              </select>
+              <p className="field-hint">
+                Vincula el accesorio a una laptop o PC. Su asignación se gestiona por separado.
+              </p>
+            </div>
+          )}
+          <div className="field form-span equipment-observations">
+            <label htmlFor={fieldPrefix + 'notes'}>Observaciones</label>
+            <textarea
+              className="form-input form-textarea"
+              id={fieldPrefix + 'notes'}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              maxLength={10000}
+              rows={2}
+            />
           </div>
-        </form>
-      </section>
+        </div>
+      </fieldset>
+      {warehouse && (
+        <p className="inline-note">Registra quién entregó el equipo a almacén, sin asignarlo como custodio actual. El nombre es opcional.</p>
+      )}
+      {!warehouse && responsibleDrafts.length > 1 && (
+        <p className="inline-note">Todas las personas registradas comparten la misma responsabilidad por este equipo.</p>
+      )}
+      {retired && (
+        <p className="inline-note">
+          La baja cierra las asignaciones y los vínculos vigentes; el equipo y su histórico se conservan.
+        </p>
+      )}
+      {error && (
+        <div className="message error" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="dialog-actions">
+        {reassign && (
+          <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>Cancelar</button>
+        )}
+        {record && record.stateCode !== 'BAJA' && onRetire && (
+          <button
+            type="button"
+            className="secondary-button equipment-remove-button"
+            disabled={locked}
+            onClick={onRetire}
+          >
+            <Archive size={16} />
+            Eliminar equipo
+          </button>
+        )}
+        {onCustody && (
+          <button type="button" className="secondary-button" disabled={locked} onClick={onCustody}>
+            <FileDown size={16} /> Hoja de resguardo
+          </button>
+        )}
+        <button className="primary-button" disabled={locked}>
+          {locked ? 'Guardando…' : reassign ? 'Guardar asignación' : record ? 'Actualizar equipo' : 'Guardar equipo'}
+        </button>
+        <button type="submit" name="action" value="pdf" className="secondary-button" disabled={locked}>
+          <FileDown size={16} />
+          {reassign ? 'Asignar y generar PDF' : record ? 'Actualizar y PDF' : 'Guardar y PDF'}
+        </button>
+      </div>
+    </form>
+  );
+  return (
+    <>
+      {reassign ? (
+        <RecordDialog title="Asignar equipo disponible" subtitle={subtitle} onClose={onClose} busy={locked} wide>
+          {form}
+        </RecordDialog>
+      ) : (
+        <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title" data-equipment-type={type}>
+          <div className="equipment-capture-heading">
+            <div>
+              <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
+              <p>{subtitle}</p>
+            </div>
+            <div className="equipment-capture-actions">
+              {onAssignAvailable && (
+                <button id="equipment-assign-available" type="button" className="secondary-button" aria-haspopup="dialog"
+                  disabled={locked} onClick={onAssignAvailable}>Asignar un equipo disponible</button>
+              )}
+              <button type="button" className="secondary-button" disabled={locked} onClick={onClose}>
+                {record ? 'Nuevo equipo' : 'Limpiar'}
+              </button>
+            </div>
+          </div>
+          {form}
+        </section>
+      )}
       {addingModel && (
         <ModelEditor
           brands={options.catalogs.brands}

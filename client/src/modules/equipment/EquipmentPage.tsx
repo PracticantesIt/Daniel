@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
 import { ReturnActDialog } from '../assets/ReturnGroupDialog';
@@ -13,7 +13,7 @@ import {
   parseEquipmentPage,
   typeLabels,
 } from '../../shared/records';
-import type { EquipmentRecord } from '../../shared/records';
+import type { EquipmentRecord, parseEquipmentSaved } from '../../shared/records';
 import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
 import { EquipmentEditor } from './EquipmentEditor';
 
@@ -51,32 +51,71 @@ function isComputer(type: DeviceType): boolean {
   return type === 'LAPTOP' || type === 'PC';
 }
 
-function AvailableEquipment({ type, onSelect, onExpired }: {
-  type: DeviceType; onSelect: (record: EquipmentRecord) => void; onExpired: () => void;
+function AvailableEquipmentDialog({ type, onSelect, onClose, onExpired }: {
+  type: DeviceType;
+  onSelect: (record: EquipmentRecord) => void;
+  onClose: () => void;
+  onExpired: () => void;
 }) {
-  const [query,setQuery] = useState('');
-  const [search,setSearch] = useState('');
-  const [page,setPage] = useState(1);
-  const result = useResource('/equipment?' + new URLSearchParams({type,available:'1',q:search,page:String(page)}),parseEquipmentPage,onExpired);
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const input = useRef<HTMLInputElement>(null);
+  const result = useResource(
+    '/equipment?' + new URLSearchParams({ type, available: '1', q: search, page: String(page) }),
+    parseEquipmentPage,
+    onExpired,
+  );
   useEffect(() => {
-    const timer = window.setTimeout(() => { setSearch(query.trim()); setPage(1); },250);
+    const frame = window.requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    const term = query.trim();
+    if (term === search) return;
+    const timer = window.setTimeout(() => {
+      setSearch(term);
+      setPage(1);
+    }, 250);
     return () => window.clearTimeout(timer);
-  },[query]);
+  }, [query, search]);
+  const loading = result.loading || query.trim() !== search;
+  const filterPlaceholder = type === 'TELEFONO' ? 'Modelo o IMEI' : 'Modelo o número de serie';
   return (
-    <div className="record-body">
-      <label className="field"><span>Buscar equipo disponible</span>
-        <input type="search" className="form-input" placeholder="Modelo, serie o IMEI" maxLength={100}
-          value={query} onChange={(event) => setQuery(event.target.value)} />
-      </label>
-      {result.error ? <p className="message error" role="alert">{result.error}</p>
-        : result.loading || !result.data?.items.length ? <EmptyState loading={result.loading} title="No hay equipos disponibles" hint="Prueba con otro modelo o serie." />
-        : <ul className="registry-events">{result.data.items.map((record) => (
-          <li key={record.id}><button type="button" className="text-button" onClick={() => onSelect(record)}>
-            {record.model}{(record.serial || record.imeis[0]?.value) && ' · ' + (record.serial ?? record.imeis[0]?.value)}
-          </button>{record.location && <small>{record.location}</small>}</li>
-        ))}</ul>}
-      {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
-    </div>
+    <RecordDialog title="Asignar un equipo disponible" subtitle={typeLabels[type]} onClose={onClose}>
+      <div className="record-body" aria-busy={loading}>
+        <label className="field">
+          <span>Buscar equipo disponible</span>
+          <input ref={input} type="search" className="form-input" placeholder={filterPlaceholder} maxLength={100}
+            value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        {result.error && !loading ? (
+          <div className="message error" role="alert">
+            {result.error}<button type="button" className="text-button" onClick={result.reload}>Reintentar</button>
+          </div>
+        ) : loading || !result.data?.items.length ? (
+          <EmptyState loading={loading} title="No hay equipos disponibles"
+            hint={search ? 'Prueba con otra búsqueda.' : 'Los equipos disponibles de esta sección aparecerán aquí.'} />
+        ) : (
+          <ul className="registry-events equipment-available-results">
+            {result.data.items.map((record) => {
+              const identifier = record.type === 'TELEFONO' ? record.imeis[0]?.value : record.serial;
+              return (
+                <li key={record.id}>
+                  <button type="button" className="text-button" onClick={() => onSelect(record)}>
+                    {record.model}{identifier && ' · ' + identifier}
+                  </button>
+                  {record.location && <p>{record.location}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {result.data && !loading && result.data.total > result.data.pageSize && (
+          <PageFooter {...result.data} loading={false} onPage={setPage} />
+        )}
+      </div>
+    </RecordDialog>
   );
 }
 
@@ -92,8 +131,9 @@ export function EquipmentPage({
   const [query, setQuery] = useState(equipmentQueryFromHash);
   const [draft, setDraft] = useState(equipmentQueryFromHash);
   const [page, setPage] = useState(1);
-  const [availableOnly,setAvailableOnly] = useState(false);
-  const [selectingAvailable,setSelectingAvailable] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [assignment, setAssignment] = useState<EquipmentRecord | 'choose' | null>(null);
+  const assignmentInvoker = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const search = draft.trim();
     if (search === query) return;
@@ -106,7 +146,6 @@ export function EquipmentPage({
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
     revision: number;
-    reassign?: boolean;
   }>({ record: null, revision: 0 });
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
@@ -127,18 +166,35 @@ export function EquipmentPage({
   );
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
-  function selectEquipment(record: EquipmentRecord | null, reveal = false, reassign = false) {
-    setEditor(({ revision }) => ({ record, revision: revision + 1,reassign }));
+  function selectEquipment(record: EquipmentRecord | null, reveal = false) {
+    setEditor(({ revision }) => ({ record, revision: revision + 1 }));
     if (reveal) window.requestAnimationFrame(() => document.getElementById('equipment-capture-title')?.focus());
   }
   function openRecord(record: EquipmentRecord) {
+    if (!writer) {
+      setView(record);
+      return;
+    }
+    if (availableOnly && equipmentAvailable(record) && options.data) {
+      startAssignment(record);
+      return;
+    }
     setNotice('');
-    if (writer) selectEquipment(record,true,availableOnly && equipmentAvailable(record));
-    else setView(record);
+    selectEquipment(record, true);
   }
-  function useAvailable(record: EquipmentRecord) {
-    selectEquipment(record,true,true);
-    setSelectingAvailable(false);
+  function startAssignment(record: EquipmentRecord | 'choose') {
+    const active = document.activeElement;
+    assignmentInvoker.current = active instanceof HTMLElement && active !== document.body ? active : null;
+    setAssignment(record);
+  }
+  function closeAssignment() {
+    setAssignment(null);
+    const invoker = assignmentInvoker.current;
+    assignmentInvoker.current = null;
+    window.requestAnimationFrame(() => {
+      if (invoker?.isConnected) invoker.focus({ preventScroll: true });
+      else document.getElementById('equipment-assign-available')?.focus({ preventScroll: true });
+    });
   }
   function openPdf(record: EquipmentRecord) {
     if (!writer) return;
@@ -174,6 +230,25 @@ export function EquipmentPage({
           }
         : current,
     );
+  }
+  function saveEquipment(result: ReturnType<typeof parseEquipmentSaved>, generatePdf?: boolean, fromAssignment = false) {
+    if (fromAssignment) closeAssignment();
+    else selectEquipment(result.item);
+    setNotice(
+      result.created
+        ? 'Equipo registrado correctamente.'
+        : (editor.record || fromAssignment ? 'Equipo actualizado.' : 'Se actualizó el equipo existente ' + result.item.model + '.') +
+          (result.reassigned
+            ? result.item.stateCode === 'ALMACEN'
+              ? ' Se actualizó el destino de almacén.'
+              : ' Se guardó el cambio de asignación.'
+            : ''),
+    );
+    setLastSaved(result.item);
+    if (result.created) setPage(1);
+    list.reload();
+    options.reload();
+    if (generatePdf) openPdf(result.item);
   }
   function printLabel(record: EquipmentRecord) {
     if (!writer) return;
@@ -236,18 +311,10 @@ export function EquipmentPage({
           </button>
         </div>
       )}
-      {writer && <section className="data-panel equipment-available" aria-label="Equipos disponibles para asignar">
-        <div className="list-toolbar">
-          <button type="button" className="secondary-button" aria-expanded={selectingAvailable}
-            onClick={() => setSelectingAvailable(!selectingAvailable)}>Asignar un equipo disponible</button>
-        </div>
-        {selectingAvailable && <AvailableEquipment type={type} onSelect={useAvailable} onExpired={onExpired} />}
-      </section>}
       {writer && options.data && (
         <EquipmentEditor
           key={editor.revision}
           record={editor.record}
-          reassign={editor.reassign}
           type={type}
           options={options.data}
           session={session}
@@ -257,24 +324,8 @@ export function EquipmentPage({
           onOptionAdded={optionAdded}
           onRetire={editor.record ? () => setRetiring(editor.record) : undefined}
           onCustody={editor.record ? () => { if (editor.record) openPdf(editor.record); } : undefined}
-          onSaved={(result, generatePdf) => {
-            selectEquipment(result.item);
-            setNotice(
-              result.created
-                ? 'Equipo registrado correctamente.'
-                : (editor.record ? 'Equipo actualizado.' : 'Se actualizó el equipo existente ' + result.item.model + '.') +
-                  (result.reassigned
-                    ? result.item.stateCode === 'ALMACEN'
-                      ? ' Se actualizó el destino de almacén.'
-                      : ' Se guardó el cambio de asignación.'
-                    : ''),
-            );
-            setLastSaved(result.item);
-            if (result.created) setPage(1);
-            list.reload();
-            options.reload();
-            if (generatePdf) void openPdf(result.item);
-          }}
+          onAssignAvailable={() => startAssignment('choose')}
+          onSaved={saveEquipment}
         />
       )}
       {writer && options.loading && !options.data && <p role="status">Cargando los campos del equipo…</p>}
@@ -427,6 +478,24 @@ export function EquipmentPage({
         />
       </div>
       <p className="module-note">{identificationNotes[type]}</p>
+      {assignment === 'choose' && (
+        <AvailableEquipmentDialog type={type} onSelect={setAssignment} onClose={closeAssignment} onExpired={onExpired} />
+      )}
+      {assignment && assignment !== 'choose' && options.data && (
+        <EquipmentEditor
+          key={'assignment-' + assignment.id}
+          record={assignment}
+          reassign
+          type={type}
+          options={options.data}
+          session={session}
+          onExpired={onExpired}
+          onClose={closeAssignment}
+          onModelAdded={modelAdded}
+          onOptionAdded={optionAdded}
+          onSaved={(result, generatePdf) => saveEquipment(result, generatePdf, true)}
+        />
+      )}
       {view && (
         <RecordDialog
           title={view.model}
