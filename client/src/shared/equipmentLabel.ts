@@ -4,6 +4,7 @@ import type { EquipmentRecord } from './records';
 import { equipmentStatusCode } from './records';
 import type { EntityId } from './types';
 import { labelQrUrl } from './labelQr';
+import { displayPhoneNumber } from './phoneNumber';
 
 export const labelDpis = [203, 300, 600] as const;
 export type LabelDpi = (typeof labelDpis)[number];
@@ -46,7 +47,7 @@ export const lineLabelFields = [
 export function equipmentLabel(record: EquipmentRecord): EquipmentLabel {
   const primaryImei = record.imeis.find((imei) => imei.slot === 1) ?? record.imeis[0];
   const identifier =
-    record.type === 'TELEFONO' ? record.line || primaryImei?.value : record.type === 'OTRO' ? null : record.serial;
+    record.type === 'TELEFONO' ? displayPhoneNumber(record.line ?? '') || primaryImei?.value : record.type === 'OTRO' ? null : record.serial;
   const person = equipmentStatusCode(record.type, record.stateCode) === 'ALMACEN'
     ? record.warehouseReturner || record.responsible
     : record.responsible;

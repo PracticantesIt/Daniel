@@ -11,6 +11,7 @@ import { responsibleDestination, responsiblePickerChoices } from '../../shared/r
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 import { RecordDialog } from '../../shared/RecordsUI';
+import { displayPhoneNumber } from '../../shared/phoneNumber';
 
 interface Props {
   record: EquipmentRecord | null;
@@ -60,7 +61,7 @@ export function EquipmentEditor({
   const [notes, setNotes] = useState(record?.notes ?? '');
   const [imei1, setImei1] = useState(record?.imeis.find((i) => i.slot === 1)?.value ?? '');
   const [imei2, setImei2] = useState(record?.imeis.find((i) => i.slot === 2)?.value ?? '');
-  const [line, setLine] = useState(record?.line ?? '');
+  const [line, setLine] = useState(() => displayPhoneNumber(record?.line ?? ''));
   const [areaId, setAreaId] = useState(record?.areaId ?? null);
   const [locationId, setLocationId] = useState(record?.locationId ?? null);
   const [areaText, setAreaText] = useState(record?.area ?? '');
@@ -450,14 +451,12 @@ export function EquipmentEditor({
                 <input
                   className="form-input"
                   id={fieldPrefix + 'line'}
+                  type="tel"
                   value={line}
-                  onChange={(e) => setLine(e.target.value)}
+                  onChange={(e) => setLine(displayPhoneNumber(e.target.value))}
                   maxLength={16}
-                  placeholder="+524421234567"
+                  placeholder="4421234567"
                 />
-                <p className="field-hint">
-                  Incluye el prefijo internacional. La línea puede transferirse desde otro equipo.
-                </p>
               </div>
             </>
           )}

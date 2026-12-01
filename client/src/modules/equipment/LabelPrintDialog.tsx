@@ -8,6 +8,7 @@ import type { EquipmentRecord } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import { sendZebraLabel } from '../../shared/zebraPrint';
 import type { ZebraSettings } from '../../shared/zebraPrint';
+import { displayPhoneNumber } from '../../shared/phoneNumber';
 
 export function LabelPrintDialog({
   record,
@@ -28,7 +29,7 @@ export function LabelPrintDialog({
     const label = equipmentLabel(record);
     return {
       kind: 'line', id: label.id, responsible: label.responsible, area: label.area, model: label.model,
-      line: record.line ?? '', serial: record.serial ?? '',
+      line: displayPhoneNumber(record.line ?? ''), serial: record.serial ?? '',
     };
   });
   const usernameInput = useRef<HTMLInputElement>(null);
@@ -148,7 +149,8 @@ export function LabelPrintDialog({
                     maxLength={maxLength}
                     value={fields[key]}
                     onChange={(event) => {
-                      setFields({ ...fields, [key]: event.target.value });
+                      const value = event.target.value;
+                      setFields({ ...fields, [key]: key === 'line' ? displayPhoneNumber(value) : value });
                       refreshPreview();
                     }}
                     autoCapitalize="none"

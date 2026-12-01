@@ -66,7 +66,13 @@ final class EquipmentInput
             $slots[$item['slot']] = true; $values[$item['value']] = true; $imeis[] = $item;
         }
         $line = optionalText($body['line'], 16);
-        if ($line !== null && !preg_match('/^\+[1-9][0-9]{1,14}$/D', $line)) { throw new HttpFailure(400, 'Usa el número con prefijo internacional, por ejemplo +524421234567.'); }
+        if ($line !== null) {
+            if (preg_match('/^[1-9][0-9]{9}$/D', $line)) {
+                $line = '+52' . $line;
+            } elseif (!preg_match('/^\+[1-9][0-9]{1,14}$/D', $line)) {
+                throw new HttpFailure(400, 'Escribe el número telefónico de 10 dígitos.');
+            }
+        }
         if (!$editing && $body['version'] !== null) { throw new HttpFailure(400, 'Versión inválida.'); }
         $parent = EntityId::optional($body['parentId']);
         if ($parent !== null && $type !== EquipmentType::Other) { throw new HttpFailure(400, 'Solo Otros dispositivos se vincula como accesorio de un equipo principal.'); }

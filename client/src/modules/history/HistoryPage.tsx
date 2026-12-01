@@ -10,6 +10,7 @@ import {
 } from '../../shared/records';
 import type { HistoryRecord, JsonValue } from '../../shared/records';
 import type { EntityId, Session } from '../../shared/types';
+import { displayPhoneNumber } from '../../shared/phoneNumber';
 
 const labels: Record<string, string> = {
   code: 'Código',
@@ -95,7 +96,8 @@ function AuditValue({ value, hideEquipmentCode }: { value: JsonValue; hideEquipm
             <div key={key}>
               <dt>{labels[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2')}</dt>
               <dd>
-                <AuditValue value={item} hideEquipmentCode={hideEquipmentCode} />
+                <AuditValue value={key === 'line' && typeof item === 'string' ? displayPhoneNumber(item) : item}
+                  hideEquipmentCode={hideEquipmentCode} />
               </dd>
             </div>
           ),

@@ -27,7 +27,9 @@ final class CustodyEquipment implements \JsonSerializable
         if ($accessories==='') { $accessories=$r['reportedAccessories']??''; }
         $area=$r['area']??'';
         $jobTitle=empty($r['responsible'])||$area==='Sin área registrada'?'':$area;
-        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle,$signers,$signers ? array_column($r['imeis'],'value') : [],$signers ? ($r['line']??'') : '');
+        $number=$r['line']??'';
+        $line=preg_match('/^\+52([1-9][0-9]{9})$/D',$number,$matches)===1?$matches[1]:$number;
+        return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle,$signers,$signers ? array_column($r['imeis'],'value') : [],$signers ? $line : '');
     }
     public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'jobTitle'=>$this->jobTitle,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount,'signers'=>$this->signers,'imeis'=>$this->imeis,'line'=>$this->line]; }
     public function devicePhrase(): string { return match($this->type){'LAPTOP'=>' cómputo portátil (Laptop) para','PC'=>' cómputo de escritorio (PC) para',default=>' cómputo o dispositivo para'}; }

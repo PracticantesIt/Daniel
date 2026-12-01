@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight, Search } from 'lucide-react';
 import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { formatDate } from '../../shared/records';
+import { displayPhoneNumber } from '../../shared/phoneNumber';
 import {
   assetHref, choices, parseAssignments, parseTrackingGroups, trackingModes,
 } from './assetModel';
@@ -9,7 +10,7 @@ import type { TrackingGroup, TrackingMode } from './assetModel';
 
 function groupTitle(mode: TrackingMode, group: TrackingGroup): string {
   if (mode === 'matches' && group.key.startsWith('C:')) return 'Coincidencia de código';
-  return group.title;
+  return mode === 'lines' ? displayPhoneNumber(group.title) : group.title;
 }
 
 export function TrackingPage({ onExpired }: { onExpired: () => void }) {

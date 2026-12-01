@@ -3,6 +3,7 @@ import type { DeviceType } from '../../shared/types';
 import type { EquipmentRecord } from '../../shared/records';
 import { EmptyState } from '../../shared/RecordsUI';
 import { equipmentAvailable, equipmentStatusCode } from '../../shared/records';
+import { displayPhoneNumber } from '../../shared/phoneNumber';
 
 interface Column {
   key: string;
@@ -31,7 +32,7 @@ export function equipmentColumns(type: DeviceType): Column[] {
   if (type === 'TELEFONO')
     return [
       ...identity,
-      { key: 'line', label: 'Número', width: 135, value: (r) => r.line },
+      { key: 'line', label: 'Número', width: 135, value: (r) => r.line ? displayPhoneNumber(r.line) : null },
       { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
       {
         key: 'imeis',

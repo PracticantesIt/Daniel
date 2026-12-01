@@ -115,7 +115,8 @@ test('Etiquetas: formato de inventario y datos de desbloqueo opcionales para el 
     assert(password?.includes('type="password"') && !/ (name|value|required)=/.test(password));
     assert(label.includes('Desbloqueo en el QR (opcional)'));
   }
-  assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null }).identifier, '+524421111111');
+  assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null }).identifier, '4421111111');
+  assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null, line: '+14155550123' }).identifier, '+14155550123');
   assert.equal(equipmentLabel({ ...sampleRecord, type: 'TELEFONO', serial: null, line: null }).identifier, '000000000000001');
   assert.equal(equipmentLabel(sampleRecord).identifier, sampleRecord.serial);
 });
@@ -177,7 +178,8 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     assert(!html.includes('GRAMMER-01') && !html.includes('Nombre del equipo'));
     assert(!html.includes('<script>') && html.includes('&lt;script&gt;'));
     assert.equal(html.includes('000000000000001'), type === 'TELEFONO');
-    assert.equal(html.includes('+524421111111'), type === 'TELEFONO');
+    assert.equal(html.includes('>4421111111<'), type === 'TELEFONO');
+    assert(!html.includes('+524421111111'));
     assert(html.includes('scope="col"'));
     assert(!columns.some((column) => column.key === 'id') && !html.includes('Id ' + sampleId));
     assert(!html.includes('LAP1'));
@@ -371,6 +373,8 @@ test('Equipos: el panel de edición muestra modelo y serie sin mostrar el identi
   assert(!html.includes('id="equipment-hostname"') && !html.includes('value="GRAMMER-01"'));
   assert(html.includes('Actualizar equipo') && html.includes('Eliminar equipo'));
   assert(html.includes('Actualizar y PDF'));
+  const phoneInput = render({ ...sampleRecord, type: 'TELEFONO' }).match(/<input[^>]*id="equipment-line"[^>]*>/)?.[0];
+  assert(phoneInput?.includes('type="tel"') && phoneInput.includes('value="4421111111"') && !phoneInput.includes('+52'));
   for (const field of ['equipment-model', 'equipment-area', 'equipment-location', 'equipment-responsible']) {
     assert(html.includes('aria-controls="' + field + '-choices"'));
   }

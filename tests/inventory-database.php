@@ -205,12 +205,18 @@ scenario('MariaDB equipos: identidades contradictorias y versiones obsoletas no 
     $stale=editEquipment($laptop,['notes'=>'Primera edición']);$saved=moduleData(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale));
     check(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale)['status']===409,'versión obsoleta');$laptop=$saved['item'];
     check((int)$pdo->query('SELECT COUNT(*) FROM equipos')->fetchColumn()===$before,'sin duplicados');
-    foreach([['modelId'=>1],['stateId'=>'999999999'],['imeis'=>[['value'=>'1234','slot'=>1]]],['imeis'=>[['value'=>'000000000000003','slot'=>1],['value'=>'000000000000004','slot'=>1]]],['line'=>'4421111111']]as$change){check(moduleApi('POST','/equipment',equipmentBody('TELEFONO',$change))['status']===400,'validación de entradas');}
+    foreach([['modelId'=>1],['stateId'=>'999999999'],['imeis'=>[['value'=>'1234','slot'=>1]]],['imeis'=>[['value'=>'000000000000003','slot'=>1],['value'=>'000000000000004','slot'=>1]]],['line'=>'442111111']]as$change){check(moduleApi('POST','/equipment',equipmentBody('TELEFONO',$change))['status']===400,'validación de entradas');}
 });
-scenario('MariaDB líneas: transferencia conserva historia y cambia la versión del equipo anterior',function()use(&$phone,&$phone2){
-    $before=$phone['version'];$body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-02','imeis'=>[['value'=>'000000000000003','slot'=>1]],'line'=>'+524421111111']);
+scenario('MariaDB líneas: el número nacional transfiere la línea existente y conserva su historia',function()use(&$phone,&$phone2,$pdo,$repo){
+    $before=$phone['version'];$body=equipmentBody('TELEFONO',['code'=>'TEL-PRUEBA-02','imeis'=>[['value'=>'000000000000003','slot'=>1]],'line'=>'4421111111']);
     $phone2=moduleData(moduleApi('POST','/equipment',$body),201)['item'];$phone=moduleData(moduleApi('GET','/equipment/'.$phone['id']));
     check($phone['line']===null&&$phone2['line']==='+524421111111'&&$phone['version']!==$before,'transferencia consistente');
+    check((int)$pdo->query("SELECT COUNT(*) FROM lineas_telefonicas WHERE numero_e164='+524421111111'")->fetchColumn()===1,'Ambas capturas representan una sola línea.');
+    $search=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['type'=>'TELEFONO','q'=>'4421111111']));
+    check($search['total']===1 && $search['items'][0]['id']===$phone2['id'],'La búsqueda acepta los 10 dígitos.');
+    $record=$repo->equipment(new Inventory\EntityId($phone2['id']));
+    $custody=Inventory\CustodyEquipment::fromRecord($record,[['name'=>'Firmante de prueba']]);
+    check($custody->line==='4421111111','El resguardo compartido muestra el número nacional.');
 });
 scenario('MariaDB responsables: depura nombres con respaldo de origen y conserva las identidades',function()use($pdo){
     $create=$pdo->prepare('INSERT INTO responsables(codigo,nombre,tipo) VALUES (?,?,?)');
