@@ -38,6 +38,12 @@ function lines(value: string, width: number, font: PDFFont, size: number, suppor
 }
 
 export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft): Promise<Uint8Array> {
+  return renderReturnAct([draft]);
+}
+
+export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<Uint8Array> {
+  const draft = drafts[0];
+  if (!draft) throw new Error('Selecciona al menos un equipo para el acta.');
   const [regular, bold, logoBytes] = await Promise.all([
     resource('fonts/LiberationSans-Regular.ttf'), resource('fonts/LiberationSans-Bold.ttf'), resource('grammer-logo.png'),
   ]);
@@ -84,15 +90,17 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
   }
   function field(label: string, value: string, editableName?: string) {
     const size = 10;
-    const step = 12;
-    const text = lines(value,right-split-12,font,size,supported);
-    const keys = lines(label,split-left-12,heading,size,supported);
     const editable = Boolean(form && editableName);
+    const text = lines(value,right-split-(editable ? 18 : 12),font,size,supported);
+    const longInput = editable && text.length > 2;
+    const padding = longInput ? 10 : drafts.length > 1 ? 6 : 8;
+    const step = longInput ? 14 : drafts.length > 1 ? 11 : 12;
+    const keys = lines(label,split-left-12,heading,size,supported);
     for (let offset = 0; offset < text.length;) {
       const minimumLines = Math.max(keys.length,editable ? 2 : 1);
-      reserve(8 + step * minimumLines);
-      const fragment = text.slice(offset,offset + Math.floor((y - 64 - 8) / step));
-      const height = 8 + step * Math.max(fragment.length,minimumLines);
+      reserve(padding + step * minimumLines);
+      const fragment = text.slice(offset,offset + Math.floor((y - 64 - padding) / step));
+      const height = padding + step * Math.max(fragment.length,minimumLines);
       page.drawRectangle({ x:left,y:y-height,width,height,borderWidth:0.5,borderColor:line });
       page.drawLine({ start:{x:split,y},end:{x:split,y:y-height},color:line,thickness:0.5 });
       keys.forEach((key,i)=>page.drawText(key,{ x:left+6,y:y-14-i*step,font:heading,size,color:ink }));
@@ -116,39 +124,58 @@ export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft)
 
   header();
   paragraph('Por medio de esta acta se hace constar la devolución a TI del equipo y los accesorios descritos abajo. Quien entrega y quien recibe confirman con su firma el resultado de la revisión.');
-  field('Responsable', data.responsible + '  /  ' + data.area + '  /  ' + data.location);
-  field('Modelo', data.model);
-  if (data.identifierLabel === 'Id del equipo') field('Identificación', 'Modelo verificado en la entrega.');
-  else field(data.identifierLabel, data.identifier);
-  field('Accesorios recibidos', data.accessories,'Accesorios recibidos');
-  field('Estado físico', physicalConditions[data.condition]);
-  if (data.completeness) field('Equipo y accesorios',
-    data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes');
-  field('Daños o faltantes', data.damage,'Daños o faltantes');
-  if (data.completeness === 'INCOMPLETO') {
-    const valuation = data.valuation;
-    field('Valor de los faltantes', valuation
-      ? new Intl.NumberFormat('es-MX',{ style:'currency',currency:valuation.currency,currencyDisplay:'code' }).format(Number(valuation.amount))
-      : 'Pendiente de valuación');
-  }
-  if (data.backup) field('Respaldo de información', data.backup);
-  if (data.handover) {
-    field('Otros documentos', data.handover.documents,'Otros documentos');
-    if (data.handover.destination !== 'COMPARTIDO') {
-      field('Preparación del equipo', 'Restablecimiento ' + handoverResults[data.handover.reset]
-        + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]);
+  field('Responsable',data.responsible + (drafts.length === 1 ? '  /  ' + data.area + '  /  ' + data.location : ''));
+  for (const [index,entry] of drafts.entries()) {
+    const data = entry.checklist;
+    const suffix = drafts.length > 1 ? ' · equipo ' + (index+1) : '';
+    const identifier = data.identifierLabel === 'Id del equipo'
+      ? 'Modelo verificado en la entrega.'
+      : data.identifierLabel + ' ' + data.identifier;
+    const completeness = data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes';
+    if (suffix) {
+      reserve(76);
+      y -= 9;
+      field('Equipo ' + (index+1) + ' de ' + drafts.length,
+        [data.model, identifier, data.area + '  /  ' + data.location].join('\n'));
+    } else {
+      field('Modelo', data.model);
+      if (data.identifierLabel === 'Id del equipo') field('Identificación', identifier);
+      else field(data.identifierLabel, data.identifier);
     }
-    field('Destino después de la recepción', handoverDestinations[data.handover.destination]);
+    field('Accesorios recibidos', data.accessories,'Accesorios recibidos'+suffix);
+    field('Estado físico', physicalConditions[data.condition] + (suffix && data.completeness ? '  /  ' + completeness : ''));
+    if (!suffix && data.completeness) field('Equipo y accesorios', completeness);
+    field('Daños o faltantes', data.damage,'Daños o faltantes'+suffix);
+    if (data.completeness === 'INCOMPLETO') {
+      const valuation = data.valuation;
+      field('Valor de los faltantes', valuation
+        ? new Intl.NumberFormat('es-MX',{ style:'currency',currency:valuation.currency,currencyDisplay:'code' }).format(Number(valuation.amount))
+        : 'Pendiente de valuación');
+    }
+    if (data.backup) field('Respaldo de información', data.backup);
+    if (data.handover) {
+      const destination = handoverDestinations[data.handover.destination];
+      const preparation = data.handover.destination !== 'COMPARTIDO'
+        ? 'Restablecimiento ' + handoverResults[data.handover.reset] + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]
+        : '';
+      field('Otros documentos', data.handover.documents,'Otros documentos'+suffix);
+      if (suffix) {
+        field('Destino y preparación', [destination, preparation].filter(Boolean).join('\n'));
+      } else {
+        if (preparation) field('Preparación del equipo', preparation);
+        field('Destino después de la recepción', destination);
+      }
+    }
   }
   if (draft.receipt) field('Recepción registrada', draft.receipt.evidence);
 
-  if (data.completeness === 'INCOMPLETO') {
+  if (drafts.some(({checklist}) => checklist.completeness === 'INCOMPLETO')) {
     y -= 12;
     paragraph('Recursos Humanos revisará los faltantes. Si procede un descuento, la valuación asentada servirá de referencia para el importe que se acuerde con la persona trabajadora, conforme a los límites legales aplicables.');
   }
   const signatureWidth = 201;
   const signatures = [
-    [left, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, data.area],
+    [left, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, [...new Set(drafts.map(({checklist})=>checklist.area))].length === 1 ? data.area : ''],
     [right - signatureWidth, 'Recibido por:', draft.receipt?.receivedBy ?? '', 'IT Querétaro'],
   ] as const;
   const nameLines = signatures.map(([, , name]) => lines(name,signatureWidth,font,10,supported));

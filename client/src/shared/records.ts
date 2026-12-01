@@ -108,6 +108,11 @@ export function equipmentStatusLabel(record: EquipmentRecord): string {
   return equipmentStatusChoices.find((choice) => choice.code === code)?.label ?? record.stateName;
 }
 
+export function equipmentAvailable(record: EquipmentRecord): boolean {
+  return !record.responsibleId && !record.responsibles?.length
+    && ['OPERATIVO','ALMACEN','LEGADO_1'].includes(record.stateCode);
+}
+
 function linked(value: unknown): LinkedEquipment {
   const r = object(value);
   return { id: entityId(r.id), code: text(r.code), model: text(r.model), serial: nullableText(r.serial ?? null) };

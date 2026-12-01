@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
-import { ReturnActDialog } from '../assets/AssetReturnDialog';
-import { PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { ReturnActDialog } from '../assets/ReturnGroupDialog';
+import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
   downloadCsv,
+  equipmentAvailable,
   equipmentStatusLabel,
   formatDate,
   parseEquipmentOptions,
@@ -50,6 +51,35 @@ function isComputer(type: DeviceType): boolean {
   return type === 'LAPTOP' || type === 'PC';
 }
 
+function AvailableEquipment({ type, onSelect, onExpired }: {
+  type: DeviceType; onSelect: (record: EquipmentRecord) => void; onExpired: () => void;
+}) {
+  const [query,setQuery] = useState('');
+  const [search,setSearch] = useState('');
+  const [page,setPage] = useState(1);
+  const result = useResource('/equipment?' + new URLSearchParams({type,available:'1',q:search,page:String(page)}),parseEquipmentPage,onExpired);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setSearch(query.trim()); setPage(1); },250);
+    return () => window.clearTimeout(timer);
+  },[query]);
+  return (
+    <div className="record-body">
+      <label className="field"><span>Buscar equipo disponible</span>
+        <input type="search" className="form-input" placeholder="Modelo, serie o IMEI" maxLength={100}
+          value={query} onChange={(event) => setQuery(event.target.value)} />
+      </label>
+      {result.error ? <p className="message error" role="alert">{result.error}</p>
+        : result.loading || !result.data?.items.length ? <EmptyState loading={result.loading} title="No hay equipos disponibles" hint="Prueba con otro modelo o serie." />
+        : <ul className="registry-events">{result.data.items.map((record) => (
+          <li key={record.id}><button type="button" className="text-button" onClick={() => onSelect(record)}>
+            {record.model}{(record.serial || record.imeis[0]?.value) && ' · ' + (record.serial ?? record.imeis[0]?.value)}
+          </button>{record.location && <small>{record.location}</small>}</li>
+        ))}</ul>}
+      {result.data && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
+    </div>
+  );
+}
+
 export function EquipmentPage({
   type,
   session,
@@ -62,6 +92,8 @@ export function EquipmentPage({
   const [query, setQuery] = useState(equipmentQueryFromHash);
   const [draft, setDraft] = useState(equipmentQueryFromHash);
   const [page, setPage] = useState(1);
+  const [availableOnly,setAvailableOnly] = useState(false);
+  const [selectingAvailable,setSelectingAvailable] = useState(false);
   useEffect(() => {
     const search = draft.trim();
     if (search === query) return;
@@ -74,6 +106,7 @@ export function EquipmentPage({
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
     revision: number;
+    reassign?: boolean;
   }>({ record: null, revision: 0 });
   const [view, setView] = useState<EquipmentRecord | null>(null);
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
@@ -88,20 +121,24 @@ export function EquipmentPage({
   } | null>(null);
   const [printNotice, setPrintNotice] = useState('');
   const list = useResource(
-    '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page) }),
+    '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page), ...(availableOnly ? {available:'1'} : {}) }),
     parseEquipmentPage,
     onExpired,
   );
   const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
-  function selectEquipment(record: EquipmentRecord | null, reveal = false) {
-    setEditor(({ revision }) => ({ record, revision: revision + 1 }));
+  function selectEquipment(record: EquipmentRecord | null, reveal = false, reassign = false) {
+    setEditor(({ revision }) => ({ record, revision: revision + 1,reassign }));
     if (reveal) window.requestAnimationFrame(() => document.getElementById('equipment-capture-title')?.focus());
   }
   function openRecord(record: EquipmentRecord) {
     setNotice('');
-    if (writer) selectEquipment(record, true);
+    if (writer) selectEquipment(record,true,availableOnly && equipmentAvailable(record));
     else setView(record);
+  }
+  function useAvailable(record: EquipmentRecord) {
+    selectEquipment(record,true,true);
+    setSelectingAvailable(false);
   }
   function openPdf(record: EquipmentRecord) {
     if (!writer) return;
@@ -199,10 +236,18 @@ export function EquipmentPage({
           </button>
         </div>
       )}
+      {writer && <section className="data-panel equipment-available" aria-label="Equipos disponibles para asignar">
+        <div className="list-toolbar">
+          <button type="button" className="secondary-button" aria-expanded={selectingAvailable}
+            onClick={() => setSelectingAvailable(!selectingAvailable)}>Asignar un equipo disponible</button>
+        </div>
+        {selectingAvailable && <AvailableEquipment type={type} onSelect={useAvailable} onExpired={onExpired} />}
+      </section>}
       {writer && options.data && (
         <EquipmentEditor
           key={editor.revision}
           record={editor.record}
+          reassign={editor.reassign}
           type={type}
           options={options.data}
           session={session}
@@ -235,6 +280,9 @@ export function EquipmentPage({
       {writer && options.loading && !options.data && <p role="status">Cargando los campos del equipo…</p>}
       <div className="data-panel">
         <div className="list-toolbar">
+          <label className="checkbox-field"><input type="checkbox" checked={availableOnly} onChange={(event) => {
+            setAvailableOnly(event.target.checked); setPage(1);
+          }} /> Solo disponibles</label>
           <form
             className="search-form"
             onSubmit={(e) => {

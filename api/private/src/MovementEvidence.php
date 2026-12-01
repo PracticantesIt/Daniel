@@ -16,6 +16,18 @@ interface MovementEvidenceRepository
 
 trait StoresMovementEvidence
 {
+    private function movementEvidenceOrigin(): string
+    {
+        return ' FROM activos_movimientos m LEFT JOIN activos_devoluciones cierre ON cierre.movimiento_id=m.id
+            LEFT JOIN activos_movimientos_evidencias e ON e.movimiento_id=COALESCE(
+                CAST(JSON_VALUE(cierre.recepcion,\'$.attachmentMovementId\') AS UNSIGNED),m.id)';
+    }
+
+    private function movementEvidenceHash(EntityId $movement): string|false
+    {
+        return $this->query('SELECT e.sha256'.$this->movementEvidenceOrigin().' WHERE m.id=?',[$movement->value])->fetchColumn() ?? false;
+    }
+
     private function requireMovementEvidenceSchema(): void
     {
         if (!$this->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
@@ -28,8 +40,7 @@ trait StoresMovementEvidence
     {
         $this->requireMovementEvidenceSchema();
         $columns = $download ? 'm.id,e.sha256,e.tamano,e.archivo' : 'm.id,e.tamano';
-        $row = $this->query("SELECT $columns FROM activos_movimientos m
-            LEFT JOIN activos_movimientos_evidencias e ON e.movimiento_id=m.id WHERE m.id=?",[$movement->value])->fetch();
+        $row = $this->query("SELECT $columns".$this->movementEvidenceOrigin().' WHERE m.id=?',[$movement->value])->fetch();
         if (!$row || ($download && $row['tamano'] === null)) { throw new HttpFailure(404,'Evidencia no encontrada.'); }
         if (!$download) { return ['attached'=>$row['tamano'] !== null]; }
         if (strlen($row['archivo']) !== (int)$row['tamano']
@@ -50,7 +61,7 @@ trait StoresMovementEvidence
             $row = $this->query('SELECT c.equipo_id FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
                 WHERE m.id=? FOR UPDATE',[$movement->value])->fetch();
             if (!$row) { throw new HttpFailure(404,'Movimiento no encontrado.'); }
-            $existing = $this->query('SELECT sha256 FROM activos_movimientos_evidencias WHERE movimiento_id=?',[$movement->value])->fetchColumn();
+            $existing = $this->movementEvidenceHash($movement);
             if ($existing !== false) {
                 if (hash_equals($existing,$hash)) { return ['attached'=>true]; }
                 throw new HttpFailure(409,'El movimiento ya tiene un PDF archivado.');

@@ -110,10 +110,18 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
+  licencias: {
+    title: 'Administra las licencias',
+    steps: [
+      { title:'Registra la licencia', description:'Agrega el nombre, el código y el responsable.' },
+      { title:'Documenta la compra', description:'Captura el proveedor, la referencia y las fechas de vigencia cuando estén disponibles.' },
+      { title:'Revisa renovaciones', description:'Filtra las licencias vencidas o próximas a vencer y abre una fila para actualizarla.' },
+    ],
+  },
   activos: {
     title: 'Documenta el ciclo de un activo',
     steps: [
-      { title: 'Abre un activo', description: 'Busca equipos existentes o agrega información, software y otros activos en el registro.' },
+      { title: 'Abre un activo', description: 'Busca por responsable o equipo en Registro. Usa Generar acta para seleccionar varias devoluciones de la misma persona.' },
       { title: 'Consulta el histórico', description: 'Filtra los movimientos y cambios por responsable, serial, área o fecha. Abre los detalles de un movimiento para revisar su evidencia.' },
       { title: 'Documenta las evidencias', description: 'Usa Pendientes para localizar fichas que requieren atención. Abre la ficha del equipo para devolverlo, imprimir el comprobante para RH o registrar una baja segura.' },
     ],

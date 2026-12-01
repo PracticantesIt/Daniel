@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { DeviceType } from '../../shared/types';
 import type { EquipmentRecord } from '../../shared/records';
 import { EmptyState } from '../../shared/RecordsUI';
-import { equipmentStatusCode } from '../../shared/records';
+import { equipmentAvailable, equipmentStatusCode } from '../../shared/records';
 
 interface Column {
   key: string;
@@ -146,6 +146,8 @@ export function EquipmentGrid({
                         >
                           {value}
                         </button>
+                      ) : c.key === 'responsible' && equipmentAvailable(record) ? (
+                        <span className="status-pill active">Disponible</span>
                       ) : (
                         <span className="grid-cell">{value || '—'}</span>
                       )}

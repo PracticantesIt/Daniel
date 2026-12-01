@@ -13,6 +13,7 @@ require_once __DIR__ . '/AssetTrace.php';
 interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository, MovementEvidenceRepository
 {
     public function assetPage(array $query): array;
+    public function assetPeople(array $query): array;
     public function assetPending(array $query): array;
     public function assetDashboard(array $query): array;
     public function saveMovementEvidence(UserId $actor, EntityId $id, ?string $previous, string $evidence, string $requestId): array;
@@ -104,6 +105,48 @@ trait ManagesAssets
             fn(array $row): array => $this->assetRecord($row));
     }
 
+    public function assetPeople(array $query): array
+    {
+        $this->requireAssetSchema();
+        $this->requireOperationalSchema();
+        queryFields($query,['q','period','page','type','areaId','responsibleId','pending']);
+        $search = queryText($query,'q');
+        $person = queryText($query,'responsibleId',20,'all');
+        [$assets,$values] = $this->assetListSelect(array_replace($query,['scope'=>'equipment','q'=>'','responsibleId'=>'all']));
+        $select = "SELECT r.id,r.nombre FROM responsables r WHERE EXISTS (
+            SELECT 1 FROM asignaciones a JOIN ($assets) activos ON activos.referencia=a.equipo_id
+            WHERE a.responsable_id=r.id AND a.vigente=1 AND NOT ".$this->retiredAssetCondition();
+        if ($search !== '') {
+            $select .= " AND (r.nombre LIKE ? ESCAPE '=' OR activos.nombre LIKE ? ESCAPE '='
+                OR CONVERT(activos.numero_serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
+                OR CONVERT(activos.imeis USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
+            array_push($values,...array_fill(0,4,searchLike($search)));
+        }
+        $select .= ')';
+        if ($person !== 'all') { $select .= ' AND r.id=?'; $values[] = EntityId::parse($person)->value; }
+        $page = $this->registryPage($select,$values,' ORDER BY nombre,id',queryPage($query),
+            static fn(array $row): array => ['id'=>(string)$row['id'],'name'=>$row['nombre'],'equipment'=>[]]);
+        if (!$page['items']) { return $page; }
+        $people = array_column($page['items'],null,'id');
+        $ids = array_column($page['items'],'id');
+        $placeholders = implode(',',array_fill(0,count($ids),'?'));
+        $rows = $this->query("SELECT a.responsable_id,a.id AS asignacion,v.id,v.modelo,v.tipo,v.numero_serie,v.estado_operativo,ar.nombre AS area,
+                (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis
+            FROM asignaciones a JOIN v_inventario_actual v ON v.id=a.equipo_id JOIN areas ar ON ar.id=a.area_id
+            WHERE a.vigente=1 AND a.responsable_id IN ($placeholders)
+                AND v.estado_operativo NOT IN ('BAJA','LEGADO_3') AND NOT (v.tipo='OTRO' AND v.estado_operativo='LEGADO_0')
+            ORDER BY v.modelo,v.id",$ids)->fetchAll();
+        foreach ($rows as $row) {
+            $people[$row['responsable_id']]['equipment'][] = [
+                'id'=>(string)$row['id'],'assignmentId'=>(string)$row['asignacion'],'model'=>$row['modelo'],
+                'type'=>$row['tipo'],'identifier'=>$row['tipo']==='TELEFONO' ? $row['imeis'] : $row['numero_serie'],
+                'area'=>$row['area'],
+            ];
+        }
+        $page['items'] = array_values($people);
+        return $page;
+    }
+
     private function assetListSelect(array $query): array
     {
         $select = 'SELECT * FROM (' . $this->assetSelect() . ') activos WHERE 1=1';
@@ -111,8 +154,15 @@ trait ManagesAssets
         $period = assetChoice(queryText($query,'period',10,'all'),['all','actual','nuevo','anterior'],'Etapa de seguimiento inválida.');
         $current = $period === 'actual';
         if (!$current) { $select .= ' AND (' . $this->assetPeriodCondition($period) . ')'; }
-        if (assetChoice(queryText($query,'scope',10,'all'),['all','equipment'],'Origen de activo inválido.') === 'equipment') {
+        $scope = assetChoice(queryText($query,'scope',10,'all'),['all','equipment','registry','catalog','licenses'],'Origen de activo inválido.');
+        if ($scope === 'equipment') {
             $select .= " AND origen='equipo'";
+        } elseif ($scope === 'registry') {
+            $select .= " AND (origen='equipo' OR categoria<>'SOFTWARE')";
+        } elseif ($scope === 'catalog') {
+            $select .= " AND origen='catalogo' AND categoria<>'SOFTWARE'";
+        } elseif ($scope === 'licenses') {
+            $select .= " AND origen='catalogo' AND categoria='SOFTWARE'";
         }
         $category = queryText($query,'category',24,'all');
         if ($category !== 'all') {
@@ -619,6 +669,12 @@ trait ManagesAssets
 
 function handleAssets(string $method, string $path, array $query, array $body, AssetRepository $repo, UserId $actor, bool $editor, string $requestId): array
 {
+    if ($method === 'GET' && $path === '/assets/responsibles') { return [200,$repo->assetPeople($query)]; }
+    if (preg_match('#^/assets/responsibles/([1-9][0-9]{0,19})/returns(?:/(print|complete|reset))?$#D',$path,$group)) {
+        if (!$editor) { throw new HttpFailure(403,'Las devoluciones requieren permiso de edición.'); }
+        queryFields($query,[]);
+        return handleReturnGroup($method,$group,$body,$repo,$actor,$requestId);
+    }
     if ($method === 'GET' && movementEvidencePath($path)) {
         if (!$editor) { throw new HttpFailure(403,'Los archivos de evidencia requieren permiso de edición.'); }
         queryFields($query,['download']);

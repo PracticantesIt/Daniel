@@ -38,8 +38,13 @@ const AdminsPage = lazy(loadAdmins);
 const EquipmentPage = lazy(loadEquipment);
 const KnowledgePage = lazy(loadKnowledge);
 const AssetsPage = lazy(loadAssets);
+const loadLicenses = createPagePreloader(() =>
+  import('./modules/assets/LicensesPage').then((module) => ({ default: module.LicensesPage })),
+);
+const LicensesPage = lazy(loadLicenses);
 const TrackingPage = lazy(loadTracking);
 function preloadSection(key: ModuleKey) {
+  if (key === 'licencias') { void loadLicenses().catch(() => {}); return; }
   const load = equipmentTypes[key]
     ? loadEquipment
     : key === 'configuraciones'
@@ -286,6 +291,8 @@ export function App() {
               <KnowledgePage session={session} onExpired={expired} />
             ) : moduleKey === 'activos' ? (
               <AssetsPage session={session} onExpired={expired} />
+            ) : moduleKey === 'licencias' ? (
+              <LicensesPage session={session} onExpired={expired} />
             ) : moduleKey === 'reasignaciones' ? (
               <TrackingPage onExpired={expired} />
             ) : (

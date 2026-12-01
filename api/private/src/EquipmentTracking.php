@@ -47,16 +47,21 @@ trait ReadsEquipmentTracking
 
     public function equipmentTracking(array $query): array
     {
-        queryFields($query, ['mode','q','page']);
+        queryFields($query, ['mode','q','page','includeAvailable']);
         $mode = $this->trackingMode($query);
         $search = queryText($query, 'q');
         $page = queryPage($query);
+        $availabilityFilter = assetChoice(queryText($query,'includeAvailable',1,'1'),['0','1'],'Filtro de disponibilidad inválido.') === '0'
+            ? " AND (i.estado_operativo NOT IN ('OPERATIVO','ALMACEN','LEGADO_1')
+                OR EXISTS (SELECT 1 FROM asignaciones actual WHERE actual.equipo_id=i.id
+                    AND actual.vigente=1 AND actual.responsable_id IS NOT NULL))"
+            : '';
         $select = match ($mode) {
             'reassignments' => "SELECT i.id AS clave,i.modelo AS titulo,
                     COALESCE(i.numero_serie,(SELECT MIN(imei) FROM equipo_imeis WHERE equipo_id=i.id),'') AS detalle,
                     COUNT(DISTINCT a.responsable_id) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo
                 FROM v_inventario_actual i JOIN asignaciones a ON a.equipo_id=i.id
-                WHERE a.responsable_id IS NOT NULL GROUP BY i.id,i.modelo,i.numero_serie
+                WHERE a.responsable_id IS NOT NULL" . $availabilityFilter . " GROUP BY i.id,i.modelo,i.numero_serie
                 HAVING COUNT(DISTINCT a.responsable_id)>1",
             'shared' => "SELECT r.id AS clave,r.nombre AS titulo,COALESCE(MAX(ar.nombre),'') AS detalle,
                     COUNT(*) AS cantidad,MIN(a.iniciada_en) AS desde,MAX(a.iniciada_en) AS ultimo

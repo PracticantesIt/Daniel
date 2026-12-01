@@ -10,6 +10,7 @@ import type { Session } from '../../shared/types';
 import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetReturnDialog } from './AssetReturnDialog';
+import { ReturnGroupDialog } from './ReturnGroupDialog';
 import { wipeMethods } from './operationalModel';
 import type { EntityId } from '../../shared/types';
 import { AssetEvidenceForm, EvidenceReference } from './AssetEvidence';
@@ -82,6 +83,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   const [section, setSection] = useState<'profile' | 'movements' | 'assignments' | 'signed'>('profile');
   const [editor, setEditor] = useState<'profile' | 'movement' | 'link' | 'disposal' | null>(null);
   const [returnId, setReturnId] = useState<EntityId | null>(null);
+  const [returnGroup, setReturnGroup] = useState<{ person: EntityId; initialAssignment: EntityId } | null>(null);
   const [evidence, setEvidence] = useState<AssetMovement | null>(null);
   const [remove, setRemove] = useState<AssetLink | null>(null);
   const [page, setPage] = useState(1);
@@ -124,8 +126,9 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                     {asset.kind === 'equipo' && !assetRetired(asset) &&
                       (asset.responsibles?.length
                         ? asset.responsibles.map((person) => (
-                            <button key={person.assignmentId} className="secondary-button" onClick={() => setReturnId(person.assignmentId)}>
-                              {asset.responsibles!.length > 1 ? 'Devolución · ' + person.name : 'Devolver equipo'}
+                            <button key={person.assignmentId} className="secondary-button"
+                              onClick={() => setReturnGroup({ person: person.id, initialAssignment: person.assignmentId })}>
+                              {asset.responsibles!.length > 1 ? 'Devolución · ' + person.name : 'Devolver equipos'}
                             </button>
                           ))
                         : asset.assignmentId && asset.custodian && (
@@ -199,6 +202,8 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
       )}
       {returnId && <AssetReturnDialog key={returnId} assignment={returnId} session={session} onExpired={onExpired}
         onClose={() => setReturnId(null)} onSaved={() => { detail.reload(); movements.reload(); onChanged(); }} />}
+      {returnGroup && <ReturnGroupDialog {...returnGroup} session={session} onExpired={onExpired}
+        onClose={() => setReturnGroup(null)} onSaved={() => { detail.reload(); movements.reload(); onChanged(); }} />}
       {asset && editor === 'profile' && (
         <AssetProfileForm asset={asset} session={session} onExpired={onExpired} onClose={() => setEditor(null)} onSaved={saved} />
       )}

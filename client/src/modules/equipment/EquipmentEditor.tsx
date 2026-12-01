@@ -13,6 +13,7 @@ import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 
 interface Props {
   record: EquipmentRecord | null;
+  reassign?: boolean;
   type: DeviceType;
   options: EquipmentOptions;
   session: Session;
@@ -32,6 +33,7 @@ interface ResponsibleDraft {
 }
 export function EquipmentEditor({
   record,
+  reassign,
   type,
   options,
   session,
@@ -47,7 +49,7 @@ export function EquipmentEditor({
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
   const [stateId, setStateId] = useState<EntityId | null>(
-    record?.stateId ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? null,
+    (reassign ? null : record?.stateId) ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? null,
   );
   const [hostname] = useState(record?.hostname ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
@@ -221,6 +223,9 @@ export function EquipmentEditor({
         .map((person) => responsibleDestination(person.value, options.responsibles, {
           id: person.originalId, name: person.originalName,
         }));
+      if (reassign && stateCode === 'OPERATIVO' && !responsibles.length) {
+        throw new Error('Selecciona a la persona que recibe el equipo disponible.');
+      }
       const body = {
         type,
         code: null,
@@ -267,7 +272,7 @@ export function EquipmentEditor({
       <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title" data-equipment-type={type}>
         <div className="equipment-capture-heading">
           <div>
-            <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
+            <h2 id="equipment-capture-title" tabIndex={-1}>{reassign ? 'Asignar equipo disponible' : record ? 'Editar equipo' : 'Agregar equipo'}</h2>
             <p>{record
               ? record.model + (record.serial ? ' · Serie ' + record.serial : '')
               : identifier

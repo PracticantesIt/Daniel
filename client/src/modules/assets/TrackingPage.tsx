@@ -17,8 +17,11 @@ export function TrackingPage({ onExpired }: { onExpired: () => void }) {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [includeAvailable, setIncludeAvailable] = useState(false);
   const [selected, setSelected] = useState<TrackingGroup | null>(null);
-  const result = useResource('/tracking?' + new URLSearchParams({ mode, q: search, page: String(page) }), parseTrackingGroups, onExpired);
+  const result = useResource('/tracking?' + new URLSearchParams({ mode, q: search, page: String(page),
+    ...(mode === 'reassignments' ? { includeAvailable: includeAvailable ? '1' : '0' } : {}),
+  }), parseTrackingGroups, onExpired);
   return (
     <section className="module-page registry-page">
       <header className="module-heading">
@@ -46,6 +49,11 @@ export function TrackingPage({ onExpired }: { onExpired: () => void }) {
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
+          {mode === 'reassignments' && <label className="checkbox-field">
+            <input type="checkbox" checked={includeAvailable} onChange={(event) => {
+              setIncludeAvailable(event.target.checked); setPage(1);
+            }} /> Incluir equipos disponibles en el historial
+          </label>}
         </form>
         {result.error && <div className="message error" role="alert">{result.error}</div>}
         {result.data?.items.length && !result.loading ? (

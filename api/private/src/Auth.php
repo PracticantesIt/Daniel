@@ -75,7 +75,12 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 throw new HttpFailure(415, $signedUpload ? 'Selecciona un PDF.' : 'Se requiere contenido JSON.');
             }
             if (!$signedUpload && !$returnForm) {
-                $maximumBody = $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/') ? 131072 : 16384;
+                $maximumBody = match (true) {
+                    str_starts_with($path, '/assets/responsibles/') => 1048576,
+                    $path === '/equipment', str_starts_with($path, '/equipment/'),
+                    $path === '/knowledge', str_starts_with($path, '/knowledge/') => 131072,
+                    default => 16384,
+                };
                 if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
                 try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
                 catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
@@ -165,8 +170,10 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                     $body = $request['returnFields'] ?? [];
                     $pdf = $request['readReturnPdf']();
                     $body['printed'] = ($body['printed'] ?? null) === '1';
-                    [$status,$payload] = handleAssetReturns($method,['',explode('/',$path)[3],'complete'],
-                        $body,$repo,$actor,$requestId,$pdf);
+                    $parts = ['',explode('/',$path)[3],'complete'];
+                    [$status,$payload] = str_starts_with($path,'/assets/responsibles/')
+                        ? handleReturnGroup($method,$parts,$body,$repo,$actor,$requestId,$pdf)
+                        : handleAssetReturns($method,$parts,$body,$repo,$actor,$requestId,$pdf);
                 } else {
                     [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
                 }

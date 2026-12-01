@@ -144,9 +144,14 @@ trait ManagesEquipment
     }
     public function equipmentPage(array $query): array
     {
-        queryFields($query, ['q','type','stateId','page']);
+        queryFields($query, ['q','type','stateId','available','page']);
         $search = queryText($query,'q'); $type = queryText($query,'type',20,'all'); $state = queryText($query,'stateId',20,'all'); $page = queryPage($query);
         $where = ' WHERE 1=1'; $values = [];
+        if (assetChoice(queryText($query,'available',1,'0'),['0','1'],'Filtro de disponibilidad inválido.') === '1') {
+            $where .= " AND s.codigo IN ('OPERATIVO','ALMACEN','LEGADO_1')
+                AND NOT EXISTS (SELECT 1 FROM asignaciones usada WHERE usada.equipo_id=e.id
+                    AND usada.vigente=1 AND usada.responsable_id IS NOT NULL)";
+        }
         if ($type !== 'all') { if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400, 'Tipo inválido.'); } $where .= ' AND t.codigo=?'; $values[]=$type; }
         if ($state !== 'all') { $where.=' AND e.estado_id=?'; $values[]=EntityId::parse($state)->value; }
         if ($search !== '') {

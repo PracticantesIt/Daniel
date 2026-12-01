@@ -135,6 +135,20 @@ export interface AssetLink {
   category: AssetCategory;
 }
 export interface AssetDetail { asset: AssetRecord; links: AssetLink[]; pending: AssetPending[] }
+export function parseAssetPeople(value: unknown) {
+  return parsePage(value,(value) => {
+    const person = object(value);
+    if (!Array.isArray(person.equipment)) return invalid();
+    return {
+      id:entityId(person.id),name:text(person.name),
+      equipment:person.equipment.map((value: unknown) => {
+        const item = object(value);
+        return { id:entityId(item.id),model:text(item.model),identifier:nullableText(item.identifier),
+          assignmentId:entityId(item.assignmentId),type:deviceType(item.type),area:text(item.area) };
+      }),
+    };
+  });
+}
 export interface AssetMovement {
   id: EntityId;
   asset: AssetRef;

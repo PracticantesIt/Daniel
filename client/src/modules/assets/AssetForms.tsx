@@ -50,13 +50,14 @@ const textFields = [
   { key: 'location', label: 'Ubicación', max: 120, required: false, physical: false },
 ] as const;
 
-export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }: FormProps & {
+export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved, license = false }: FormProps & {
   asset: AssetRecord | null;
   onSaved: (asset: AssetRecord) => void;
+  license?: boolean;
 }) {
   const physical = asset?.kind === 'equipo';
   const [draft, setDraft] = useState<Draft>(() => ({
-    code: asset?.code ?? '', name: asset?.name ?? '', category: asset?.category ?? 'INFORMACION',
+    code: asset?.code ?? '', name: asset?.name ?? '', category: license ? 'SOFTWARE' : asset?.category ?? 'INFORMACION',
     owner: asset?.owner ?? '', custodian: asset?.custodian ?? '', department: asset?.department ?? '',
     location: asset?.location ?? '', purchaseDate: asset?.purchaseDate ?? '', classification: asset?.classification ?? '',
     arrivalDate: asset?.arrivalDate ?? '', provider: asset?.provider ?? '', licenseStart: asset?.licenseStart ?? '',
@@ -97,23 +98,24 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved }
     } finally { setBusy(false); }
   }
   return (
-    <RecordDialog title={asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo'} subtitle={asset ? assetIdentifier(asset, asset.code) || asset.name : undefined}
+    <RecordDialog title={license ? (asset ? 'Editar licencia' : 'Agregar licencia') : (asset ? 'Editar ficha del activo' : 'Agregar activo al catálogo')} subtitle={asset ? assetIdentifier(asset, asset.code) || asset.name : undefined}
       busy={busy} wide onClose={onClose}>
-      {!asset && <p className="registry-caption">Para un equipo físico con modelo e identificadores, da de alta el equipo en la sección de inventario que le corresponda.</p>}
+      {!asset && !license && <p className="registry-caption">Para un equipo físico con modelo e identificadores, da de alta el equipo en la sección de inventario que le corresponda.</p>}
       <form className="admin-form registry-form" onSubmit={submit}>
         <fieldset disabled={busy} className="form-grid">
-          <div className="field">
+          {!license && <div className="field">
             <label htmlFor="asset-category">Categoría</label>
             <select id="asset-category" className="form-input" value={draft.category}
               onChange={(event) => change('category', event.target.value as AssetCategory)}>
-              {choices(assetCategories).filter((key) => !physical || key !== 'INFORMACION')
+              {choices(assetCategories).filter((key) => (key !== 'SOFTWARE' || asset?.category === 'SOFTWARE')
+                && (!physical || key !== 'INFORMACION'))
                 .map((key) => <option value={key} key={key}>{assetCategories[key]}</option>)}
             </select>
-          </div>
+          </div>}
           {textFields.filter((field) => !physical || field.physical).map((field) => (
             <div className="field" key={field.key}>
               <label htmlFor={'asset-' + field.key}>
-                {field.key === 'custodian' && draft.category === 'SOFTWARE' ? 'Responsable o custodio' : field.label}
+                {license && field.key === 'name' ? 'Nombre de la licencia' : field.key === 'custodian' && draft.category === 'SOFTWARE' ? 'Responsable o custodio' : field.label}
               </label>
               <input id={'asset-' + field.key} className="form-input" value={draft[field.key]}
                 maxLength={field.max} required={field.required}

@@ -134,6 +134,10 @@ scenario('MariaDB activos: equipos previos, clasificación y vínculos con audit
         'Registra datos opcionales de licencia.');
     check($data($api('GET','/assets',[],['period'=>'nuevo','category'=>'SOFTWARE']))['total']===1,
         'Filtra licencias nuevas por etapa.');
+    foreach (['licenses'=>1,'registry'=>0,'catalog'=>0] as $scope=>$total) {
+        check($data($api('GET','/assets',[],['scope'=>$scope,'q'=>'LIC-PRUEBA-01']))['total']===$total,
+            'La licencia se lista en su propia sección.');
+    }
     check($data($api('GET','/assets/pending',[],['period'=>'nuevo']))['licenseReview']>0,
         'Muestra licencias con vencimiento próximo.');
     $data($api('POST','/assets/catalogo/'.$licenseRecord['id'].'/movements',$event),201);
@@ -624,4 +628,69 @@ scenario('MariaDB PDF firmados: autorización, integridad y vinculación con el 
         foreach (glob($directory.'/*.pdf') as $filePath) { unlink($filePath); }
         rmdir($directory);
     }
+});
+
+scenario('MariaDB acta conjunta: agrupa equipos, cierra en una transacción y comparte un solo PDF', function () use ($api,$data,$repo,$admin,$returnInputs,$migration) {
+    $catalogs=$repo->catalogs();
+    $model=array_values(array_filter($catalogs->models,static fn($m)=>$m->type->value==='LAPTOP'&&$m->active))[0];
+    $state=array_values(array_filter($repo->equipmentOptions()['states'],static fn($s)=>$s['code']==='OPERATIVO'))[0];
+    $body=['type'=>'LAPTOP','code'=>null,'serial'=>null,'modelId'=>$model->id,'stateId'=>$state['id'],
+        'hostname'=>null,'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,'version'=>null,'parentId'=>null,
+        'destination'=>['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+            'responsibleId'=>null,'responsibleName'=>'Persona del acta conjunta']];
+    $firstSerial='ACTA-CONJUNTA-01';
+    $previous=$body;
+    $previous['serial']=$firstSerial;
+    $previous['destination']['responsibleName']='Custodio anterior del acta';
+    $data($api('POST','/equipment',$previous),201);
+    $created=[];
+    foreach ([$firstSerial,'ACTA-CONJUNTA-02','ACTA-CONJUNTA-03'] as $serial) {
+        $created[]=$data($api('POST','/equipment',array_replace($body,['serial'=>$serial])),$serial===$firstSerial ? 200 : 201)['item']->jsonSerialize();
+    }
+    $person=$created[0]['responsibleId'];
+    $route='/assets/responsibles/'.$person.'/returns';
+    $people=$data($api('GET','/assets/responsibles',[],['q'=>'ACTA-CONJUNTA-01']));
+    check($people['total']===1 && count($people['items'][0]['equipment'])===3,'Una coincidencia por serie muestra todo el equipo de la persona.');
+    $assigned=$data($api('GET',$route))['items'];
+    check(count($assigned)===3,'Consulta las tres asignaciones vigentes.');
+    $checks=[];
+    foreach (array_slice($created,0,2) as $unit) {
+        $id=$unit['responsibles'][0]['assignmentId'];
+        [, $check]=$returnInputs($id);
+        $checks[]=$check+['assignmentId'=>$id,'completeness'=>'COMPLETO','handover'=>[
+            'reset'=>'REALIZADO','credentialChange'=>'NO_APLICA','documents'=>'Acta de devolución','destination'=>'ALMACEN',
+        ]];
+    }
+    $invalid=$checks; $invalid[1]['identifier']='SERIE-INCORRECTA';
+    check($api('POST',$route,['items'=>$invalid])['status']===409,'Bloquea toda el acta si falla un checklist.');
+    check($data($api('GET',$route))['items'][0]['draft']===null,'Revierte el borrador del primer equipo.');
+    $drafts=$data($api('POST',$route,['items'=>$checks]));
+    check(count($drafts)===2,'Selecciona dos de tres equipos.');
+    $versions=array_map(static fn($item)=>['assignmentId'=>$item['assignmentId'],'version'=>$item['draft']['version']],$drafts);
+    check($api('POST',$route.'/print',['items'=>[$versions[0]]])['status']===409,'Conserva los integrantes del acta al reabrir.');
+    $data($api('POST',$route.'/print',['items'=>$versions]));
+    $pdf="%PDF-1.4\n% Acta conjunta de prueba\n%%EOF\n";
+    $close=static fn(string $bytes): array => callApi($repo,$route.'/complete',[],$admin,[
+        'method'=>'POST','headers'=>['content-type'=>'multipart/form-data; boundary=fixture'],
+        'returnFields'=>['items'=>json_encode($versions),'printed'=>'1','deliveredBy'=>'Persona del acta conjunta','receivedBy'=>'Recepción TI'],
+        'readReturnPdf'=>static fn(): string=>$bytes,
+    ]);
+    check($close('archivo inválido')['status']===415,'Sin PDF válido no se cierra el acta.');
+    $closed=$data($close($pdf));
+    $movements=array_column(array_column($closed,'draft'),'movementId');
+    check(count($movements)===2 && $movements[0]!==$movements[1],'Una devolución por equipo.');
+    foreach ($movements as $movement) {
+        $attachment=$api('GET','/assets/movements/'.$movement.'/attachment',[],['download'=>'1']);
+        check($attachment['status']===200 && $attachment['body']->bytes===$pdf,'Los dos movimientos abren la misma acta.');
+    }
+    check((int)$migration->query('SELECT COUNT(*) FROM activos_movimientos_evidencias WHERE movimiento_id IN ('
+        .implode(',',array_map('intval',$movements)).')')->fetchColumn()===1,'Solo se guarda una copia del PDF.');
+    check(array_column(array_column($data($close($pdf)),'draft'),'movementId')===$movements,'Un reintento conserva los movimientos.');
+    $available=$data($api('GET','/equipment',[],['available'=>'1','q'=>'ACTA-CONJUNTA']));
+    check($available['total']===2 && $data($api('GET',$route))['items'][0]['equipmentId']===$created[2]['id'],
+        'Los devueltos quedan disponibles y el excluido conserva su custodia.');
+    $tracking=['mode'=>'reassignments','q'=>$firstSerial];
+    check($data($api('GET','/tracking',[],$tracking+['includeAvailable'=>'0']))['total']===0
+        && $data($api('GET','/tracking',[],$tracking+['includeAvailable'=>'1']))['total']===1,
+        'Reasignaciones puede ocultar disponibles y conserva el histórico.');
 });

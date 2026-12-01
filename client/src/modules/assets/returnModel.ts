@@ -29,6 +29,7 @@ export interface ReturnChecks {
   backup: string | null;
   completeness?: 'COMPLETO' | 'INCOMPLETO' | null;
   valuation?: { amount: string; currency: Currency };
+  group?: EntityId[];
   handover?: ReturnHandover | null;
 }
 export interface ReturnReceipt { deliveredBy: string; receivedBy: string; evidence: string }
@@ -97,6 +98,8 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
   const receipt = row.receipt === null ? null : object(row.receipt);
   const completeness = fields.completeness ?? null;
   const valuation = fields.valuation == null ? null : object(fields.valuation);
+  const group = fields.group;
+  if (group !== undefined && !Array.isArray(group)) return invalid();
   const amount = valuation ? text(valuation.amount) : '';
   if (valuation && !/^(0|[1-9][0-9]{0,9})\.\d{2}$/.test(amount)) return invalid();
   if (completeness !== null && completeness !== 'COMPLETO' && completeness !== 'INCOMPLETO') return invalid();
@@ -111,9 +114,41 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
       backup: nullableText(fields.backup),
       completeness,
       ...(valuation ? { valuation: { amount, currency: parseCurrency(valuation.currency) } } : {}),
+      ...(Array.isArray(group) ? { group: group.map(entityId) } : {}),
       handover: fields.handover == null ? null : parseHandover(fields.handover),
     },
     receipt: receipt ? { deliveredBy: text(receipt.deliveredBy), receivedBy: text(receipt.receivedBy), evidence: text(receipt.evidence) } : null,
+  };
+}
+
+export function parseReturnGroupItems(value: unknown): ReturnDetail[] {
+  return Array.isArray(value) ? value.map(parseReturnDetail) : invalid();
+}
+
+export function parseReturnGroup(value: unknown) {
+  const row = object(value);
+  return { name:text(row.name),items:parseReturnGroupItems(row.items) };
+}
+
+export function checklistInput(data: ReturnDetail, form: FormData, prefix = '', groupDate?: string) {
+  const get = (field: string) => form.get(prefix + field);
+  const modelOnly = data.identifierLabel === 'Id del equipo';
+  const identity = verifyReturnIdentity(data,String(get('responsibleName') ?? data.responsible),
+    modelOnly ? data.model : String(get('identifier') ?? ''));
+  const amount = String(get('missingAmount') ?? '').trim();
+  return {
+    version: data.draft?.version ?? null,
+    identityConfirmed: form.has(groupDate === undefined ? 'identity' : 'groupIdentity'),
+    ...identity,
+    date: groupDate ?? get('date'), condition:get('condition'), completeness:get('completeness'),
+    accessories:get('accessories'), damage:get('damage'), backup:get('backup') || null,
+    ...(amount ? { valuation:{ amount,currency:get('missingCurrency') } } : {}),
+    handover:{
+      reset:data.otherResponsibles > 0 ? 'NO_APLICA' : get('reset'),
+      credentialChange:data.otherResponsibles > 0 ? 'NO_APLICA' : get('credentialChange'),
+      documents:String(get('documents') ?? '').trim() || 'Sin documentos adicionales',
+      destination:data.otherResponsibles > 0 ? 'COMPARTIDO' : get('destination'),
+    },
   };
 }
 

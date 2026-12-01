@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Layers,
   ArrowLeftRight,
+  KeyRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { DeviceType } from './types';
@@ -20,6 +21,7 @@ export type ModuleKey =
   | 'pcs'
   | 'telefonos'
   | 'otros'
+  | 'licencias'
   | 'activos'
   | 'reasignaciones'
   | 'configuraciones'
@@ -37,6 +39,7 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'pcs', label: 'PCs', icon: Monitor, group: 'Equipos', ready: true },
   { key: 'telefonos', label: 'Teléfonos', icon: Smartphone, group: 'Equipos', ready: true },
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: true },
+  { key: 'licencias', label: 'Licencias', icon: KeyRound, group: 'Equipos', ready: true },
   { key: 'activos', label: 'Activos e histórico', icon: Layers, group: 'Gestión', ready: true },
   { key: 'reasignaciones', label: 'Reasignaciones', icon: ArrowLeftRight, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },

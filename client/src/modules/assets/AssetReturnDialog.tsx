@@ -13,7 +13,7 @@ import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
-import { handoverResults, parseReturnDetail, physicalConditions, verifyReturnIdentity } from './returnModel';
+import { checklistInput, handoverResults, parseReturnDetail, physicalConditions } from './returnModel';
 import type { ReturnDetail, ReturnDraft } from './returnModel';
 import './checklists.css';
 
@@ -66,22 +66,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
       if (selected && selected !== data.responsibleId) {
         throw new Error('Selecciona en la lista a la persona asignada al equipo.');
       }
-      const identity = verifyReturnIdentity(data, String(form.get('responsibleName')), String(form.get('identifier')));
-      const amount = String(form.get('missingAmount') ?? '').trim();
+      const input = checklistInput(data,form);
       if (generate) tab = reservePdfTab();
-      const saved = await save('', {
-        version: data.draft?.version ?? null, identityConfirmed: form.has('identity'),
-        ...identity,
-        date: form.get('date'), condition: form.get('condition'), accessories: form.get('accessories'),
-        damage: form.get('damage'), backup: form.get('backup') || null, completeness: form.get('completeness'),
-        ...(amount ? { valuation: { amount, currency: form.get('missingCurrency') } } : {}),
-        handover: {
-          reset: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('reset'),
-          credentialChange: data.otherResponsibles > 0 ? 'NO_APLICA' : form.get('credentialChange'),
-          documents: String(form.get('documents') ?? '').trim() || 'Sin documentos adicionales',
-          destination: data.otherResponsibles > 0 ? 'COMPARTIDO' : form.get('destination'),
-        },
-      });
+      const saved = await save('',input);
       setEditing(false);
       setSignedFile(null);
       onSaved();
@@ -204,111 +191,13 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   );
 }
 
-export function ReturnActDialog({ name, people, onClose, ...props }: {
-  name: string;
-  people: readonly { assignmentId: EntityId; name: string }[];
-  session: Session;
-  onExpired: () => void;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [assignment, choose] = useState<EntityId | null>(people.length === 1 ? people[0]?.assignmentId ?? null : null);
-  if (assignment) return <AssetReturnDialog assignment={assignment} onClose={onClose} {...props} />;
-  return (
-    <RecordDialog title="Generar acta de devolución" subtitle={name} onClose={onClose}>
-      <div className="record-body">
-        <p>Selecciona a la persona que entrega el equipo.</p>
-        <div className="registry-actions">
-          {people.map((person) => (
-            <button key={person.assignmentId} type="button" className="secondary-button"
-              onClick={() => choose(person.assignmentId)}>{person.name}</button>
-          ))}
-        </div>
-      </div>
-    </RecordDialog>
-  );
-}
-
 function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
   data: ReturnDetail; people: readonly Choice[]; busy: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel?: () => void;
 }) {
-  const saved = data.draft?.checklist;
-  const modelOnly = data.identifierLabel === 'Id del equipo';
-  const [identifier, setIdentifier] = useState(saved?.identifierLabel === data.identifierLabel ? saved.identifier : '');
-  const [completeness, setCompleteness] = useState<string>(saved?.completeness ?? '');
   return (
     <form className="return-form" onSubmit={onSubmit}>
-      <fieldset className="form-grid" disabled={busy}>
-        <label className="checkbox-field form-span">
-          <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y {modelOnly ? 'el modelo' : 'el identificador'} del equipo físico.
-        </label>
-        <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
-          choices={people} initial={{ name: data.responsible, id: data.responsibleId }} />
-        <div className="field">
-          <label><span>{modelOnly ? 'Modelo registrado' : data.identifierLabel + ' del equipo recibido'}</span>
-            <input className="form-input" name="identifier" value={modelOnly ? data.model : identifier}
-              onChange={(event) => setIdentifier(event.target.value)} readOnly={modelOnly} maxLength={100} required={!modelOnly} />
-          </label>
-          {modelOnly ? <small>Sin serie o IMEI registrado. Confirma que el modelo coincide con el equipo que recibiste.</small> :
-            <div className="return-identifiers"><small>Registrado</small>{data.identifiers.map((value) => (
-              <button key={value} type="button" className="text-button" onClick={() => setIdentifier(value)}
-                aria-label={'Usar identificador registrado ' + value}>{value}</button>
-            ))}</div>}
-        </div>
-        <label className="field"><span>Fecha de devolución</span>
-          <input className="form-input" name="date" type="date" min="1900-01-01" max={mexicoToday()} defaultValue={saved?.date ?? mexicoToday()} required />
-        </label>
-        <ReturnResultField title="Estado físico" name="condition" options={physicalConditions}
-          initial={saved?.condition} flagged="DANADO" />
-        <ReturnResultField title="Entrega completa" name="completeness"
-          options={{ COMPLETO: 'Equipo y accesorios completos', INCOMPLETO: 'Con faltantes' }}
-          initial={saved?.completeness ?? undefined} flagged="INCOMPLETO" onChange={setCompleteness} />
-        <label className="field"><span>Accesorios verificados</span>
-          <textarea className="form-input form-textarea" name="accessories" defaultValue={saved?.accessories} maxLength={750} required
-            placeholder="Enumera lo que recibiste o indica que el equipo no tenía accesorios." />
-        </label>
-        {completeness === 'INCOMPLETO' && <>
-          <label className="field"><span>Importe valuado de los faltantes (opcional)</span>
-            <input className="form-input" name="missingAmount" inputMode="decimal" placeholder="Ej. 1250.00"
-              pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" maxLength={13} defaultValue={saved?.valuation?.amount ?? ''} />
-            <small>Si aún no hay una valuación, el acta indicará que está pendiente.</small>
-          </label>
-          <label className="field"><span>Moneda de la valuación</span>
-            <select className="form-input" name="missingCurrency" defaultValue={saved?.valuation?.currency ?? 'MXN'}>
-              <option value="MXN">MXN</option><option value="USD">USD</option>
-            </select>
-          </label>
-        </>}
-        <label className="field"><span>Daños o componentes faltantes</span>
-          <textarea className="form-input form-textarea" name="damage" defaultValue={saved?.damage} maxLength={750} required
-            placeholder="Anota el resultado. Si todo está completo, indícalo aquí." />
-        </label>
-        <label className="field form-span"><span>Respaldo de información (opcional)</span>
-          <input className="form-input" name="backup" defaultValue={saved?.backup ?? ''} maxLength={500} />
-        </label>
-        {data.otherResponsibles === 0 && <>
-          {([
-            ['reset', 'Restablecimiento del equipo'],
-            ['credentialChange', 'Cambio de contraseña del equipo'],
-          ] as const).map(([key, title]) => (
-            <ReturnResultField key={key} title={title} name={key} options={handoverResults}
-              initial={saved?.handover?.[key]} />
-          ))}
-          <label className="field"><span>Destino después de firmar</span>
-            <select name="destination" className="form-input" defaultValue={saved?.handover?.destination ?? ''} required>
-              <option value="">Selecciona el destino</option>
-              <option value="ALMACEN">Almacén · disponible</option>
-              <option value="MANTENIMIENTO">Mantenimiento · por revisar</option>
-            </select>
-          </label>
-        </>}
-        <label className="field form-span"><span>Otros documentos de cierre (opcional)</span>
-          <textarea className="form-input form-textarea" name="documents" maxLength={500}
-            defaultValue={saved?.handover?.documents ?? ''}
-            placeholder="Anota los documentos que acompañan al acta." />
-        </label>
-      </fieldset>
+      <ReturnChecklistFields data={data} people={people} busy={busy} />
       <div className="dialog-actions">
         {onCancel && <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button>}
         <button className="secondary-button" type="submit" disabled={busy}>Guardar checklist</button>
@@ -317,6 +206,89 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
         </button>
       </div>
     </form>
+  );
+}
+
+export function ReturnChecklistFields({ data, people, busy, prefix = '' }: {
+  data: ReturnDetail; people?: readonly Choice[]; busy: boolean; prefix?: string;
+}) {
+  const saved = data.draft?.checklist;
+  const modelOnly = data.identifierLabel === 'Id del equipo';
+  const [identifier, setIdentifier] = useState(saved?.identifierLabel === data.identifierLabel ? saved.identifier : '');
+  const [completeness, setCompleteness] = useState<string>(saved?.completeness ?? '');
+  return (
+      <fieldset className="form-grid" disabled={busy}>
+        {people && <>
+          <label className="checkbox-field form-span">
+            <input type="checkbox" name="identity" required /> Verifiqué la identidad de {data.responsible} y {modelOnly ? 'el modelo' : 'el identificador'} del equipo físico.
+          </label>
+          <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
+            choices={people} initial={{ name: data.responsible, id: data.responsibleId }} />
+        </>}
+        <div className="field">
+          <label><span>{modelOnly ? 'Modelo registrado' : data.identifierLabel + ' del equipo recibido'}</span>
+            <input className="form-input" name={prefix+'identifier'} value={modelOnly ? data.model : identifier}
+              onChange={(event) => setIdentifier(event.target.value)} readOnly={modelOnly} maxLength={100} required={!modelOnly} />
+          </label>
+          {modelOnly ? <small>Sin serie o IMEI registrado. Confirma que el modelo coincide con el equipo que recibiste.</small> :
+            <div className="return-identifiers"><small>Registrado</small>{data.identifiers.map((value) => (
+              <button key={value} type="button" className="text-button" onClick={() => setIdentifier(value)}
+                aria-label={'Usar identificador registrado ' + value}>{value}</button>
+            ))}</div>}
+        </div>
+        {people && <label className="field"><span>Fecha de devolución</span>
+          <input className="form-input" name="date" type="date" min="1900-01-01" max={mexicoToday()} defaultValue={saved?.date ?? mexicoToday()} required />
+        </label>}
+        <ReturnResultField title="Estado físico" name={prefix+'condition'} options={physicalConditions}
+          initial={saved?.condition} flagged="DANADO" />
+        <ReturnResultField title="Entrega completa" name={prefix+'completeness'}
+          options={{ COMPLETO: 'Equipo y accesorios completos', INCOMPLETO: 'Con faltantes' }}
+          initial={saved?.completeness ?? undefined} flagged="INCOMPLETO" onChange={setCompleteness} />
+        <label className="field"><span>Accesorios verificados</span>
+          <textarea className="form-input form-textarea" name={prefix+'accessories'} defaultValue={saved?.accessories} maxLength={750} required
+            placeholder="Enumera lo que recibiste o indica que el equipo no tenía accesorios." />
+        </label>
+        {completeness === 'INCOMPLETO' && <>
+          <label className="field"><span>Importe valuado de los faltantes (opcional)</span>
+            <input className="form-input" name={prefix+'missingAmount'} inputMode="decimal" placeholder="Ej. 1250.00"
+              pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" maxLength={13} defaultValue={saved?.valuation?.amount ?? ''} />
+            <small>Si aún no hay una valuación, el acta indicará que está pendiente.</small>
+          </label>
+          <label className="field"><span>Moneda de la valuación</span>
+            <select className="form-input" name={prefix+'missingCurrency'} defaultValue={saved?.valuation?.currency ?? 'MXN'}>
+              <option value="MXN">MXN</option><option value="USD">USD</option>
+            </select>
+          </label>
+        </>}
+        <label className="field"><span>Daños o componentes faltantes</span>
+          <textarea className="form-input form-textarea" name={prefix+'damage'} defaultValue={saved?.damage} maxLength={750} required
+            placeholder="Anota el resultado. Si todo está completo, indícalo aquí." />
+        </label>
+        <label className="field form-span"><span>Respaldo de información (opcional)</span>
+          <input className="form-input" name={prefix+'backup'} defaultValue={saved?.backup ?? ''} maxLength={500} />
+        </label>
+        {data.otherResponsibles === 0 && <>
+          {([
+            ['reset', 'Restablecimiento del equipo'],
+            ['credentialChange', 'Cambio de contraseña del equipo'],
+          ] as const).map(([key, title]) => (
+            <ReturnResultField key={key} title={title} name={prefix+key} options={handoverResults}
+              initial={saved?.handover?.[key]} />
+          ))}
+          <label className="field"><span>Destino después de firmar</span>
+            <select name={prefix+'destination'} className="form-input" defaultValue={saved?.handover?.destination ?? ''} required>
+              <option value="">Selecciona el destino</option>
+              <option value="ALMACEN">Almacén · disponible</option>
+              <option value="MANTENIMIENTO">Mantenimiento · por revisar</option>
+            </select>
+          </label>
+        </>}
+        <label className="field form-span"><span>Otros documentos de cierre (opcional)</span>
+          <textarea className="form-input form-textarea" name={prefix+'documents'} maxLength={500}
+            defaultValue={saved?.handover?.documents ?? ''}
+            placeholder="Anota los documentos que acompañan al acta." />
+        </label>
+      </fieldset>
   );
 }
 

@@ -3,18 +3,19 @@ import { ArrowUpRight, Download, FileText, Plus, Search } from 'lucide-react';
 import { ApiError, downloadWorkbook } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
+import { typeLabels } from '../../shared/records';
 import { entityId, errorMessage } from '../../shared/types';
-import type { Session } from '../../shared/types';
+import type { EntityId, Session } from '../../shared/types';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetHistory } from './AssetHistory';
-import { ReturnActDialog } from './AssetReturnDialog';
+import { ReturnActDialog, ReturnGroupDialog } from './ReturnGroupDialog';
 import { assetTabForHash, currentTrackingLabel, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
 import type { AssetTab } from './operationalModel';
 import { AssetDetailDialog } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import {
   assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetRetired, assetStatus, calendarDate, choices,
-  parseAssetPending, parseAssets,
+  parseAssetPending, parseAssetPeople, parseAssets,
 } from './assetModel';
 import type { AssetCategory, AssetPending, AssetPendingCounts, AssetRecord, AssetRef } from './assetModel';
 
@@ -68,12 +69,20 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
   const [pending, setPending] = useState<RegisterFilter>(hashPending);
   const [target, setTarget] = useState<AssetRef | null>(linkedAsset);
   const [returnAct, setReturnAct] = useState<AssetRecord | null>(null);
+  const [groupReturn, setGroupReturn] = useState<{person: EntityId; initialAssignment?: EntityId} | null>(null);
+  const [registerView, setRegisterView] = useState<'people'|'equipment'|'catalog'>(() =>
+    hashPending() === 'all' && hashFilters().scope === 'all' ? 'people' : 'equipment');
   const [creating, setCreating] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
-  const assets = useResource(tab === 'register'
-    ? '/assets?' + new URLSearchParams({ ...filters, q: search, category, pending, page: String(page) })
+  const assets = useResource(tab === 'register' && registerView !== 'people'
+    ? '/assets?' + new URLSearchParams({ ...filters, scope:registerView === 'catalog' ? 'catalog' : filters.scope === 'equipment' ? 'equipment' : 'registry',
+      q: search, category, pending, page: String(page) })
     : null, parseAssets, onExpired);
+  const people = useResource(tab === 'register' && registerView === 'people'
+    ? '/assets/responsibles?' + new URLSearchParams({ period:filters.period,type:filters.type,areaId:filters.areaId,
+      responsibleId:filters.responsibleId === 'none' ? 'all' : filters.responsibleId,
+      q:search,page:String(page) }) : null,parseAssetPeople,onExpired);
   const counts = useResource(tab === 'pending' ? '/assets/pending?period=actual' : null, parseAssetPending, onExpired);
   useEffect(() => {
     function changed() {
@@ -81,6 +90,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       setTarget(target);
       if (!target) {
         setFilters(hashFilters()); setPending(hashPending()); setCategory('all'); setPage(1);
+        setRegisterView(hashPending() === 'all' && hashFilters().scope === 'all' ? 'people' : 'equipment');
         setHistoryEquipment(historyEquipmentForHash(window.location.hash));
         setMissingHistoryEvidence(false);
         setTab(assetTabForHash(window.location.hash, writer));
@@ -93,7 +103,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
     if (linkedAsset()) window.history.replaceState(window.history.state, '', '#activos');
     setTarget(null);
   }
-  function reload() { assets.reload(); counts.reload(); setHistoryRevision((value) => value + 1); }
+  function reload() { assets.reload(); people.reload(); counts.reload(); setHistoryRevision((value) => value + 1); }
   function openTab(next: AssetTab) {
     if (tab === next) return;
     setTab(next);
@@ -115,6 +125,8 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       openTab('history');
       setMissingHistoryEvidence(true);
     } else {
+      if (filter === 'licenseReview') { window.location.hash = '#licencias?porVencer=1'; return; }
+      setRegisterView('equipment');
       setCategory('all');
       setPending(filter);
       openTab('register');
@@ -178,6 +190,14 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
             }}>Quitar filtros</button>
           </div>
         )}
+        <div className="registry-tabs" aria-label="Vista del registro">
+          {([['people','Por responsable'],['equipment','Inventario'],['catalog','Otros activos']] as const).map(([view,label]) => (
+            <button key={view} type="button" aria-pressed={registerView===view} onClick={() => {
+              setRegisterView(view); setPage(1); setCategory('all'); setPending('all');
+              setFilters({ ...defaultDashboardFilters,period:'all',scope:'all' });
+            }}>{label}</button>
+          ))}
+        </div>
         <form className="list-toolbar" onSubmit={(event) => {
           event.preventDefault(); setPage(1); setSearch(query.trim());
         }}>
@@ -197,19 +217,47 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
             {Object.entries(registerPeriods).map(([value,label]) =>
               <option key={value} value={value}>{label}</option>)}
           </select>
-          <select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
+          {registerView !== 'people' && <><select className="form-input" aria-label="Categoría" value={category} onChange={(event) => {
             setCategory(event.target.value as typeof category); setPage(1);
           }}>
             <option value="all">Todas las categorías</option>
-            {choices(assetCategories).map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
+            {choices(assetCategories).filter(key => key!=='SOFTWARE').map((key) => <option key={key} value={key}>{assetCategories[key]}</option>)}
           </select>
           <select className="form-input" aria-label="Pendiente" value={pending} onChange={(event) => {
             setPending(event.target.value as typeof pending); setPage(1);
           }}>
             <option value="all">Todos los activos</option>
-            {choices(assetRegisterFilters).map((key) => <option key={key} value={key}>{assetRegisterFilters[key]}</option>)}
-          </select>
+            {choices(assetRegisterFilters).filter(key => key!=='licenseReview').map((key) => <option key={key} value={key}>{assetRegisterFilters[key]}</option>)}
+          </select></>}
         </form>
+        {registerView === 'people' && <>
+          {people.error && <p className="message error" role="alert">{people.error}</p>}
+          {!people.error && (!people.data?.items.length || people.loading) && <EmptyState loading={people.loading}
+            title="No se encontraron responsables con equipos" hint="Busca por persona, modelo, serie o IMEI." />}
+          {!people.loading && !!people.data?.items.length && <div className="table-scroll">
+            <table className="records-table registry-table" aria-label="Equipos por responsable">
+              <thead><tr><th scope="col">Responsable</th><th scope="col">Equipos asignados</th>
+                {writer && <th scope="col">Acciones</th>}</tr></thead>
+              <tbody>{people.data.items.map((person) => (
+                <tr key={person.id}>
+                  <td>{writer ? <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>{person.name}</button>
+                    : <strong>{person.name}</strong>} <small>({person.equipment.length})</small></td>
+                  <td><div className="registry-person-equipment">{person.equipment.map((item) => (
+                    <button key={item.assignmentId} type="button" className="text-button"
+                      title={typeLabels[item.type]+' · '+item.area}
+                      onClick={() => writer ? setGroupReturn({person:person.id,initialAssignment:item.assignmentId})
+                        : setTarget({kind:'equipo',id:item.id})}>{item.model}{item.identifier && ' · '+item.identifier}</button>
+                  ))}</div></td>
+                  {writer && <td><button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
+                    <FileText size={15} /> Generar acta
+                  </button></td>}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>}
+          {people.data && <PageFooter {...people.data} loading={people.loading} onPage={setPage} />}
+        </>}
+        {registerView !== 'people' && <>
         {assets.error && <div className="message error" role="alert">{assets.error}<button className="text-button" onClick={assets.reload}>Reintentar</button></div>}
         {!assets.error && (!assets.data?.items.length || assets.loading) && <EmptyState loading={assets.loading} hint="Prueba otro filtro o busca por nombre o modelo del activo." />}
         {!assets.loading && !!assets.data?.items.length && (
@@ -233,7 +281,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
                     <td>{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>
                     {writer && <td>{asset.kind === 'equipo' && !assetRetired(asset)
-                      && !!(asset.responsibles?.length || (asset.assignmentId && asset.custodian)) && (
+                      && !!asset.responsibles?.length && (
                         <button type="button" className="text-button"
                           title="Abrir el checklist de devolución" onClick={() => setReturnAct(asset)}>
                           <FileText size={15} /> Generar acta
@@ -246,13 +294,13 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           </div>
         )}
         {assets.data && <PageFooter {...assets.data} loading={assets.loading} onPage={setPage} />}
+        </>}
       </section>}
       {target && <AssetDetailDialog key={assetPath(target)} target={target} session={session} onExpired={onExpired}
         onChanged={reload} onClose={closeTarget} onOpen={setTarget} />}
-      {returnAct && <ReturnActDialog name={returnAct.name} people={returnAct.responsibles?.length
-        ? returnAct.responsibles
-        : returnAct.assignmentId && returnAct.custodian ? [{ assignmentId:returnAct.assignmentId,name:returnAct.custodian }] : []}
+      {returnAct && <ReturnActDialog name={returnAct.name} people={returnAct.responsibles ?? []}
         session={session} onExpired={onExpired} onClose={() => setReturnAct(null)} onSaved={reload} />}
+      {groupReturn && <ReturnGroupDialog {...groupReturn} session={session} onExpired={onExpired} onClose={() => setGroupReturn(null)} onSaved={reload} />}
       {creating && <AssetProfileForm asset={null} session={session} onExpired={onExpired} onClose={() => setCreating(false)}
         onSaved={(asset) => { setCreating(false); setTarget(asset); reload(); }} />}
     </section>
