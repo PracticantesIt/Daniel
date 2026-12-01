@@ -11,6 +11,8 @@ import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetReturnDialog } from './AssetReturnDialog';
 import { ReturnGroupDialog } from './ReturnGroupDialog';
+import { EquipmentLicenses } from './EquipmentLicenses';
+import { licenseHref } from './licenseModel';
 import { wipeMethods } from './operationalModel';
 import type { EntityId } from '../../shared/types';
 import { AssetEvidenceForm, EvidenceReference } from './AssetEvidence';
@@ -93,6 +95,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   );
   const writer = canEdit(session.user.roles);
   const asset = detail.data?.asset;
+  const software = asset?.kind === 'catalogo' && asset.category === 'SOFTWARE';
   const pending = detail.data?.pending ?? [];
   const equipmentModule = asset?.type && modules.find(({ key }) => equipmentTypes[key] === asset.type);
   function saved() {
@@ -120,7 +123,8 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                     <button aria-pressed={section === 'signed'} onClick={() => setSection('signed')}>Resguardos firmados</button>
                   )}
                 </div>
-                {writer && (
+                {software && <a className="primary-button compact-button" href={licenseHref(asset.id)}>Abrir licencia</a>}
+                {writer && !software && (
                   <div className="registry-actions">
                     <button className="secondary-button" onClick={() => setEditor('profile')}><Pencil size={15} /> Editar datos</button>
                     {asset.kind === 'equipo' && !assetRetired(asset) &&
@@ -144,6 +148,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
               {section === 'profile' && (
                 <>
                   <AssetFacts asset={asset} />
+                  {asset.kind === 'equipo' && <EquipmentLicenses key={asset.id} equipment={asset.id} onExpired={onExpired} />}
                   {!!pending.length && (
                     <section className="registry-links">
                       <div className="registry-section-heading">

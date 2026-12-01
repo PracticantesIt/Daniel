@@ -43,6 +43,10 @@ function assetWorksheet(array $columns, iterable $rows): string
         foreach ($values as $i => $value) {
             if ($value === null) { continue; }
             $ref = assetExcelColumn($i + 1) . $number;
+            if (is_int($value)) {
+                $row .= '<c r="' . $ref . '"><v>' . $value . '</v></c>';
+                continue;
+            }
             $row .= '<c r="' . $ref . '" t="inlineStr"' . ($number === 1 ? ' s="1"' : '')
                 . '><is><t xml:space="preserve">' . workbookText($value) . '</t></is></c>';
         }
@@ -84,9 +88,11 @@ function workbookAssetSupport(array $links): ?string
 
 function assetWorkbook(array $report): DocumentDownload
 {
-    $assetRows = static function (bool $unassigned = false) use ($report): iterable {
+    $managed = array_column($report['licenses'] ?? [],null,'id');
+    $assetRows = static function (bool $unassigned = false) use ($report,$managed): iterable {
         foreach ($report['assets'] as $asset) {
             if ($unassigned && ($asset['kind'] !== 'equipo' || $asset['custodian'] !== null || workbookAssetStatus($asset) === 'Baja')) { continue; }
+            $license = $asset['kind'] === 'catalogo' && $asset['category'] === 'SOFTWARE' ? ($managed[$asset['id']] ?? null) : null;
             yield [
                 $asset['id'],$asset['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',$asset['code'],$asset['name'],
                 $asset['type'] ?? $asset['category'],$asset['brand'],$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
@@ -95,19 +101,40 @@ function assetWorkbook(array $report): DocumentDownload
                 $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
                 $asset['kind'] === 'catalogo' ? workbookAssetSupport($report['support'][$asset['id']] ?? []) : null,
                 $asset['followup'] === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior',
-                $asset['registeredAt'],$asset['arrivalDate'],$asset['provider'],$asset['licenseStart'],$asset['licenseEnd'],$asset['contractReference'],
+                $asset['registeredAt'],$asset['arrivalDate'],$license ? $license['provider'] : $asset['provider'],
+                $license ? $license['start'] : $asset['licenseStart'],$license ? $license['end'] : $asset['licenseEnd'],
+                $license ? $license['reference'] : $asset['contractReference'],
             ];
         }
     };
-    $licenseRows = static function () use ($report): iterable {
+    $licenseRows = static function () use ($report,$managed): iterable {
         foreach ($report['assets'] as $asset) {
-            if ($asset['category'] !== 'SOFTWARE') { continue; }
+            if ($asset['category'] !== 'SOFTWARE' || $asset['kind'] !== 'catalogo') { continue; }
+            $current = $managed[$asset['id']] ?? null;
+            if ($current) {
+                yield [$asset['id'],$asset['code'],$asset['name'],$current['manager'],$current['owner'],$current['area'],$current['provider'],
+                    $current['start'],$current['end'],$current['reference'],$asset['followup']==='nuevo' ? 'Nuevo' : 'Registro anterior',
+                    $asset['registeredAt'],$asset['arrivalDate'],$current['status'],$current['edition'],$current['mode'],
+                    $current['term'],$current['coverage'],$current['seats'],$current['assigned'],$current['available']];
+                continue;
+            }
             yield [
                 $asset['id'],$asset['code'],$asset['name'],$asset['custodian'],$asset['owner'],$asset['department'],
                 $asset['provider'],$asset['licenseStart'],$asset['licenseEnd'],$asset['contractReference'],
                 $asset['followup'] === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Registro anterior',
                 $asset['registeredAt'],$asset['arrivalDate'],workbookAssetStatus($asset),
             ];
+        }
+    };
+    $licenseAssignments = static function () use ($report): iterable {
+        foreach ($report['licenseAssignments'] ?? [] as $a) {
+            yield [$a['code'],$a['name'],$a['targetMode'],$a['target'],$a['assignedAt'],$a['assignedBy'],$a['assignReference'],
+                $a['releasedAt'],$a['releasedBy'],$a['releaseReference']];
+        }
+    };
+    $licensePeriods = static function () use ($report): iterable {
+        foreach ($report['licensePeriods'] ?? [] as $p) {
+            yield [$p['code'],$p['name'],$p['term'],$p['start'],$p['end'],$p['seats'],$p['provider'],$p['reference'],$p['created'],$p['actor']];
         }
     };
     $receipts = [];
@@ -220,7 +247,8 @@ function assetWorkbook(array $report): DocumentDownload
         'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo',
         'Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Proveedor','Inicio de vigencia','Fin de vigencia','Referencia del contrato'];
     $licenseColumns = ['ID','Código','Licencia o software','Responsable','Propietario','Área','Proveedor','Inicio de vigencia',
-        'Fin de vigencia','Referencia del contrato','Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Estado'];
+        'Fin de vigencia','Referencia del contrato','Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Estado',
+        'Edición','Modalidad','Vigencia contractual','Cobertura','Cupos','Asignados','Disponibles'];
     $assignmentColumns = ['ID asignación','ID activo','Código','Modelo','Custodio','Área','Ubicación','Desde (UTC)','Hasta (UTC)','Entregó','Cerró','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
     $transferColumns = ['ID activo','Código','Modelo','Custodio anterior','Custodio nuevo','Área anterior','Área nueva',
         'Ubicación anterior','Ubicación nueva','Fecha de transferencia (UTC)','ID asignación anterior','ID asignación nueva',
@@ -240,6 +268,12 @@ function assetWorkbook(array $report): DocumentDownload
         ['Histórico de asignaciones',$assignmentColumns,$assignmentRows(false)],
         ['Licencias',$licenseColumns,$licenseRows()],
     ];
+    if (isset($report['licenses'])) {
+        $sheets[] = ['Asignaciones de licencias',['Código','Licencia','Modalidad','Destino','Asignada (UTC)','Asignó','Referencia de asignación',
+            'Liberada (UTC)','Liberó','Referencia de retiro'],$licenseAssignments()];
+        $sheets[] = ['Periodos de licencias',['Código','Licencia','Vigencia contractual','Inicio','Vencimiento','Cupos','Proveedor','Referencia',
+            'Registro (UTC)','Registró'],$licensePeriods()];
+    }
 
     $file = tempnam(sys_get_temp_dir(), 'grammer-activos-');
     if ($file === false) { throw new \RuntimeException('ASSET_WORKBOOK_TEMP'); }

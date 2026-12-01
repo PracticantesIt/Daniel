@@ -1,0 +1,39 @@
+.license-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.license-summary-card {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  padding: 14px 16px;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.license-summary-card strong { font-size: 23px; }
+.license-summary-card[aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: -2px; }
+.license-status {
+  display: inline-flex;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 20px;
+  color: var(--ui-secondary);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.license-status[data-status='VIGENTE'] { color: #167153; }
+.license-status[data-status='POR_VENCER'] { color: #8a5b00; }
+.license-status[data-status='VENCIDA'] { color: #b42318; }
+:root[data-theme='dark'] .license-status[data-status='VIGENTE'] { color: #8dddbc; }
+:root[data-theme='dark'] .license-status[data-status='POR_VENCER'] { color: #f7cd74; }
+:root[data-theme='dark'] .license-status[data-status='VENCIDA'] { color: #ffaca6; }
+.license-secondary { display: block; margin-top: 4px; color: var(--ui-secondary); }
+.license-actions, .license-detail { margin-top: 14px; }
+.license-detail h3 { margin-top: 16px; }
+.license-assignment-filter { max-width: 230px; }

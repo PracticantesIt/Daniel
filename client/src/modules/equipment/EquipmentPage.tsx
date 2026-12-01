@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
 import { ReturnActDialog } from '../assets/ReturnGroupDialog';
+import { EquipmentLicenses } from '../assets/EquipmentLicenses';
 import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
 import {
   canEdit,
@@ -519,6 +520,7 @@ export function EquipmentPage({
                 </div>
               ))}
             </dl>
+            <EquipmentLicenses key={view.id} equipment={view.id} onExpired={onExpired} />
             {isComputer(view.type) && view.description && (
               <section className="detail-section">
                 <h3>Especificaciones</h3>

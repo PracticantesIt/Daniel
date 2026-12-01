@@ -9,6 +9,7 @@ import type { EntityId, Session } from '../../shared/types';
 import { SignedCustodySection } from './AssetAuditViews';
 import { AssetHistory } from './AssetHistory';
 import { ReturnActDialog, ReturnGroupDialog } from './ReturnGroupDialog';
+import { licenseHref } from './licenseModel';
 import { assetTabForHash, currentTrackingLabel, dashboardCategories, defaultDashboardFilters, followupPeriods, historyEquipmentForHash } from './operationalModel';
 import type { AssetTab } from './operationalModel';
 import { AssetDetailDialog } from './AssetDetailDialog';
@@ -125,7 +126,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       openTab('history');
       setMissingHistoryEvidence(true);
     } else {
-      if (filter === 'licenseReview') { window.location.hash = '#licencias?porVencer=1'; return; }
+      if (filter === 'licenseReview') { window.location.hash = '#licencias?estado=review&period=actual'; return; }
       setRegisterView('equipment');
       setCategory('all');
       setPending(filter);
@@ -203,7 +204,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         }}>
           <label className="registry-search">
             <Search size={17} aria-hidden="true" />
-            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Nombre, modelo o responsable"
+            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Persona, modelo, serie o licencia"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
@@ -233,24 +234,27 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         {registerView === 'people' && <>
           {people.error && <p className="message error" role="alert">{people.error}</p>}
           {!people.error && (!people.data?.items.length || people.loading) && <EmptyState loading={people.loading}
-            title="No se encontraron responsables con equipos" hint="Busca por persona, modelo, serie o IMEI." />}
+            title="No se encontraron responsables con asignaciones" hint="Busca por persona, modelo, serie, IMEI o licencia." />}
           {!people.loading && !!people.data?.items.length && <div className="table-scroll">
-            <table className="records-table registry-table" aria-label="Equipos por responsable">
-              <thead><tr><th scope="col">Responsable</th><th scope="col">Equipos asignados</th>
+            <table className="records-table registry-table" aria-label="Equipos y licencias por responsable">
+              <thead><tr><th scope="col">Responsable</th><th scope="col">Equipos asignados</th><th scope="col">Licencias personales</th>
                 {writer && <th scope="col">Acciones</th>}</tr></thead>
               <tbody>{people.data.items.map((person) => (
                 <tr key={person.id}>
-                  <td>{writer ? <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>{person.name}</button>
+                  <td>{writer && person.equipment.length ? <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>{person.name}</button>
                     : <strong>{person.name}</strong>} <small>({person.equipment.length})</small></td>
                   <td><div className="registry-person-equipment">{person.equipment.map((item) => (
                     <button key={item.assignmentId} type="button" className="text-button"
                       title={typeLabels[item.type]+' · '+item.area}
                       onClick={() => writer ? setGroupReturn({person:person.id,initialAssignment:item.assignmentId})
                         : setTarget({kind:'equipo',id:item.id})}>{item.model}{item.identifier && ' · '+item.identifier}</button>
-                  ))}</div></td>
-                  {writer && <td><button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
+                  ))}{person.equipment.length === 0 && '—'}</div></td>
+                  <td><div className="registry-person-equipment">{person.licenses.map((item) => (
+                    <a key={item.id} className="text-button" href={licenseHref(item.id)}>{item.name}</a>
+                  ))}{person.licenses.length === 0 && '—'}</div></td>
+                  {writer && <td>{person.equipment.length > 0 && <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
                     <FileText size={15} /> Generar acta
-                  </button></td>}
+                  </button>}</td>}
                 </tr>
               ))}</tbody>
             </table>

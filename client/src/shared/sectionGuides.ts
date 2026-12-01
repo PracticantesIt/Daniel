@@ -113,9 +113,9 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
   licencias: {
     title: 'Administra las licencias',
     steps: [
-      { title:'Registra la licencia', description:'Agrega el nombre, el código y el responsable.' },
-      { title:'Documenta la compra', description:'Captura el proveedor, la referencia y las fechas de vigencia cuando estén disponibles.' },
-      { title:'Revisa renovaciones', description:'Filtra las licencias vencidas o próximas a vencer y abre una fila para actualizarla.' },
+      { title:'Registra la licencia', description:'Captura producto, modalidad, vigencia, cupos o cobertura y referencia de compra.' },
+      { title:'Controla los cupos', description:'Abre una licencia para asignar a una persona o equipo. Confirma el retiro antes de liberar su cupo.' },
+      { title:'Conserva las vigencias', description:'Revisa las próximas a vencer. Usa Renovar para agregar un periodo y consulta el histórico desde la misma ficha.' },
     ],
   },
   activos: {

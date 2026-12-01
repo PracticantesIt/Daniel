@@ -694,3 +694,127 @@ scenario('MariaDB acta conjunta: agrupa equipos, cierra en una transacción y co
         && $data($api('GET','/tracking',[],$tracking+['includeAvailable'=>'1']))['total']===1,
         'Reasignaciones puede ocultar disponibles y conserva el histórico.');
 });
+
+scenario('MariaDB licencias: migración, vigencia, cupos concurrentes, renovación e integración con inventario', function () use ($api,$data,$migration) {
+    $migration->exec('DELETE FROM auth_limites');
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/017_flujo_licencias.sql');
+    for ($n=0; $n<2; $n++) {
+        $statement = $migration->query($sql);
+        while ($statement->nextRowset()) {}
+        $statement->closeCursor();
+    }
+    $endpoint = '/assets/licenses';
+    $legacy = $data($api('GET',$endpoint,[],['q'=>'LIC-PRUEBA-01'],true))['items'][0];
+    check($legacy['manager'] === 'Responsable de prueba' && $legacy['status'] === 'PENDIENTE'
+        && $legacy['seats'] === null && $legacy['reference'] === 'Contrato ficticio CT-01',
+        'Importa la ficha sin inventar modalidad, cupos ni asignaciones.');
+    check(count($data($api('GET',$endpoint.'/'.$legacy['id']))['periods']) === 1,'La migración es repetible.');
+    $people = [];
+    foreach (['Persona Alfa de prueba','Persona Beta de prueba'] as $name) {
+        $migration->prepare('INSERT INTO responsables (codigo,nombre) VALUES (?,?)')->execute([$name,$name]);
+        $people[] = $migration->lastInsertId();
+    }
+    $today = new DateTimeImmutable(Inventory\licenseToday());
+    $date = static fn(string $when): string => $today->modify($when)->format('Y-m-d');
+    $period = ['term'=>'TEMPORAL','start'=>$date('-10 days'),'end'=>$date('+20 days'),
+        'seats'=>1,'provider'=>'Proveedor fixture','reference'=>'Orden de prueba PX-01'];
+    $profile = ['code'=>'FLUJO-LIC-01','name'=>'Producto con cupos','edition'=>'Pro','mode'=>'PERSONA',
+        'managerId'=>$people[0],'areaId'=>null,'coverage'=>null,'owner'=>'TI','classification'=>'INTERNA',
+        'notes'=>null,'period'=>$period,'version'=>null];
+    check($api('POST',$endpoint,$profile,[],true)['status']===403,'Lector sin permiso de escritura.');
+    $license = $data($api('POST',$endpoint,$profile),201);
+    $path = $endpoint.'/'.$license['id'];
+    check($license['status']==='POR_VENCER' && $license['available']===1,'Deriva la vigencia y el saldo.');
+    check($api('POST',$endpoint,$profile)['status']===409,'Código único del activo.');
+    check($api('POST',$path.'/assign',['mode'=>'EQUIPO','targetId'=>$people[0],'reference'=>'Folio de prueba'])['status']===409,
+        'El destino explícito evita asignaciones cruzadas si cambia la modalidad.');
+    $workers = [];
+    foreach ($people as $target) {
+        $pipes = [];
+        $process = proc_open([PHP_BINARY,__DIR__.'/license-assignment-worker.php',$license['id'],$target],
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        check(is_resource($process),'Inicia el proceso concurrente.');
+        fclose($pipes[0]);
+        $workers[] = [$process,$pipes];
+    }
+    $statuses = [];
+    foreach ($workers as [$process,$pipes]) {
+        $statuses[] = (int)stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        check(proc_close($process)===0,'Proceso concurrente: '.$error);
+    }
+    sort($statuses);
+    check($statuses===[201,409],'Solo un proceso obtiene el último cupo.');
+    $active = $data($api('GET',$path.'/assignments'))['items'][0];
+    $group = $data($api('GET','/assets/responsibles',[],['q'=>'Producto con cupos']));
+    check($group['total']===1 && $group['items'][0]['id']===$active['targetId']
+        && $group['items'][0]['equipment']===[] && $group['items'][0]['licenses'][0]['id']===$license['id'],
+        'La persona aparece en Registro aunque solo tenga licencia.');
+    $latest = $data($api('GET',$path));
+    $close = ['version'=>$latest['version'],'reference'=>'Confirmación de prueba','reason'=>'Final de contrato'];
+    check($latest['available']===0 && $api('POST',$path.'/close',$close)['status']===409,'Cierre bloqueado mientras haya asignaciones.');
+    check($api('PATCH',$path,array_replace($profile,['version'=>$license['version']]))['status']===409,'Edición con versión obsoleta.');
+    $renews = array_replace($period,['start'=>$date('+21 days'),'end'=>$date('+1 year'),'seats'=>3,'reference'=>'Renovación de prueba PX-02']);
+    check($api('POST',$path.'/renew',['version'=>$latest['version'],'period'=>array_replace($renews,['start'=>$date('+20 days')])])['status']===400,
+        'Impide solapamiento contractual.');
+    $data($api('POST',$path.'/renew',['version'=>$latest['version'],'period'=>$renews]));
+    $renewed = $data($api('GET',$path));
+    check(count($renewed['periods'])===2 && $renewed['periods'][1]['reference']===$period['reference']
+        && $renewed['seats']===1 && $renewed['scheduledSeats']===3,'Conserva ambos periodos y el cupo actual.');
+    $released = $path.'/assignments/'.$active['id'].'/release';
+    $release = ['reference'=>'Retiro de prueba PX-03'];
+    check($data($api('POST',$released,$release))['available']===1 && $data($api('POST',$released,$release))['available']===1,
+        'Libera una vez, conserva la evidencia y acepta el mismo reintento.');
+    check($data($api('GET',$path.'/assignments',[],['state'=>'released']))['total']===1
+        && $data($api('GET','/assets/responsibles',[],['q'=>'Producto con cupos']))['total']===0,
+        'Retira la asignación vigente y conserva la liberada.');
+    $latest = $data($api('GET',$path));
+    $closed = $data($api('POST',$path.'/close',array_replace($close,['version'=>$latest['version']])));
+    check($closed['status']==='CERRADA' && $closed['available']===0,'Cierre conserva historial y deja de asignar cupos.');
+    $trace = $data($api('GET','/assets/trace',[],['catalogId'=>$license['id']]));
+    $types = array_column($trace['items'],'type');
+    foreach (['ALTA','LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA'] as $type) {
+        check(in_array($type,$types,true),'Histórico común incluye '.$type);
+    }
+
+    $equipment = $data($api('GET',$endpoint.'/targets',[],['mode'=>'EQUIPO','q'=>'ACTA-CONJUNTA-01']))[0];
+    $device = $data($api('POST',$endpoint,array_replace($profile,[
+        'code'=>'FLUJO-LIC-02','name'=>'Producto por equipo','mode'=>'EQUIPO',
+    ])),201);
+    $devicePath = $endpoint.'/'.$device['id'];
+    $data($api('POST',$devicePath.'/assign',['mode'=>'EQUIPO','targetId'=>$equipment['id'],'reference'=>'Instalación de prueba']),201);
+    check($data($api('GET',$endpoint,[],['equipmentId'=>$equipment['id']]))['items'][0]['id']===$device['id'],
+        'La ficha del equipo consulta la misma licencia.');
+    check($data($api('GET','/assets/trace',[],['equipmentId'=>$equipment['id'],'serial'=>'ACTA-CONJUNTA-01',
+        'type'=>'LICENCIA_ASIGNADA']))['total']===1,'La trazabilidad relaciona la asignación con el equipo y su serie.');
+    $site = $data($api('POST',$endpoint,array_replace($profile,[
+        'code'=>'FLUJO-LIC-03','name'=>'Producto por sitio','mode'=>'SITIO','coverage'=>'Planta ficticia',
+        'period'=>array_replace($period,['term'=>'PERPETUA','end'=>null,'seats'=>null]),
+    ])),201);
+    check($site['status']==='VIGENTE' && $site['available']===null,'Vigencia perpetua por sitio sin cupos.');
+    $expired = $data($api('POST',$endpoint,array_replace($profile,[
+        'code'=>'FLUJO-LIC-04','name'=>'Producto vencido','period'=>array_replace($period,['end'=>$date('-1 day')]),
+    ])),201);
+    check($expired['status']==='VENCIDA' && $api('POST',$endpoint.'/'.$expired['id'].'/assign',
+        ['mode'=>'PERSONA','targetId'=>$people[0],'reference'=>'Folio'])['status']===409,'Una licencia vencida no acepta nuevas asignaciones.');
+    $pending = $data($api('GET','/assets/pending',[],['period'=>'all']));
+    check($data($api('GET',$endpoint,[],['status'=>'review','period'=>'all']))['total']===$pending['licenseReview'],
+        'El contador y el listado consultan la misma vigencia.');
+    $report = $api('GET','/assets/report');
+    check($report['status']===200 && $report['body'] instanceof Inventory\DocumentDownload,'Descarga el Excel de licencias.');
+    $excel = $report['body'];
+    $file = tempnam(sys_get_temp_dir(),'report-license-test');
+    try {
+        file_put_contents($file,$excel->bytes);
+        $zip = new ZipArchive();
+        check($zip->open($file)===true,'Abre el Excel.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet11.xml'),'Retiro de prueba PX-03')
+            && str_contains($zip->getFromName('xl/worksheets/sheet12.xml'),'Renovación de prueba PX-02'),
+            'El Excel incluye asignaciones y vigencias históricas.');
+        $zip->close();
+    } finally {
+        unlink($file);
+    }
+});

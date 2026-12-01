@@ -9,8 +9,9 @@ require_once __DIR__ . '/SignedCustody.php';
 require_once __DIR__ . '/AssetReturns.php';
 require_once __DIR__ . '/MovementEvidence.php';
 require_once __DIR__ . '/AssetTrace.php';
+require_once __DIR__ . '/Licenses.php';
 
-interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository, MovementEvidenceRepository
+interface AssetRepository extends AssetDepartureRepository, SignedCustodyRepository, AssetReturnRepository, AssetTraceRepository, MovementEvidenceRepository, LicenseRepository
 {
     public function assetPage(array $query): array;
     public function assetPeople(array $query): array;
@@ -29,6 +30,8 @@ interface AssetRepository extends AssetDepartureRepository, SignedCustodyReposit
 
 trait ManagesAssets
 {
+    use ManagesLicenses;
+
     private function requireAssetSchema(): void
     {
         $ready = (int)$this->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
@@ -113,7 +116,7 @@ trait ManagesAssets
         $search = queryText($query,'q');
         $person = queryText($query,'responsibleId',20,'all');
         [$assets,$values] = $this->assetListSelect(array_replace($query,['scope'=>'equipment','q'=>'','responsibleId'=>'all']));
-        $select = "SELECT r.id,r.nombre FROM responsables r WHERE EXISTS (
+        $select = "SELECT r.id,r.nombre FROM responsables r WHERE (EXISTS (
             SELECT 1 FROM asignaciones a JOIN ($assets) activos ON activos.referencia=a.equipo_id
             WHERE a.responsable_id=r.id AND a.vigente=1 AND NOT ".$this->retiredAssetCondition();
         if ($search !== '') {
@@ -123,9 +126,29 @@ trait ManagesAssets
             array_push($values,...array_fill(0,4,searchLike($search)));
         }
         $select .= ')';
+        $showLicenses = $this->hasLicenseSchema();
+        if ($showLicenses && ($query['type'] ?? 'all') === 'all' && ($query['pending'] ?? 'all') === 'all') {
+            $select .= " OR EXISTS (SELECT 1 FROM licencia_asignaciones s JOIN licencias l ON l.activo_id=s.licencia_id
+                JOIN activos_control c ON c.id=l.activo_id WHERE s.responsable_id=r.id AND s.vigente=1";
+            $period = $query['period'] ?? 'all';
+            if ($period !== 'all') {
+                $select .= ' AND ('.$this->assetPeriodCondition($period,'c.etapa_seguimiento').')';
+                if ($period === 'actual') { $select .= " AND c.etapa_seguimiento='NUEVO' AND c.creado_en>=?"; $values[] = ASSET_TRACKING_STARTED_UTC; }
+            }
+            $area = $query['areaId'] ?? 'all';
+            if ($area === 'none') { $select .= ' AND l.area_id IS NULL'; }
+            elseif ($area !== 'all') { $select .= ' AND l.area_id=?'; $values[] = EntityId::parse($area)->value; }
+            if ($search !== '') {
+                $select .= " AND (r.nombre LIKE ? ESCAPE '=' OR c.nombre LIKE ? ESCAPE '='
+                    OR CONVERT(c.codigo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
+                array_push($values,...array_fill(0,3,searchLike($search)));
+            }
+            $select .= ')';
+        }
+        $select .= ')';
         if ($person !== 'all') { $select .= ' AND r.id=?'; $values[] = EntityId::parse($person)->value; }
         $page = $this->registryPage($select,$values,' ORDER BY nombre,id',queryPage($query),
-            static fn(array $row): array => ['id'=>(string)$row['id'],'name'=>$row['nombre'],'equipment'=>[]]);
+            static fn(array $row): array => ['id'=>(string)$row['id'],'name'=>$row['nombre'],'equipment'=>[],'licenses'=>[]]);
         if (!$page['items']) { return $page; }
         $people = array_column($page['items'],null,'id');
         $ids = array_column($page['items'],'id');
@@ -142,6 +165,12 @@ trait ManagesAssets
                 'type'=>$row['tipo'],'identifier'=>$row['tipo']==='TELEFONO' ? $row['imeis'] : $row['numero_serie'],
                 'area'=>$row['area'],
             ];
+        }
+        if ($showLicenses) {
+            $rows = $this->query("SELECT s.responsable_id,c.id,c.nombre FROM licencia_asignaciones s
+                JOIN activos_control c ON c.id=s.licencia_id
+                WHERE s.vigente=1 AND s.responsable_id IN ($placeholders) ORDER BY c.nombre,c.id",$ids)->fetchAll();
+            foreach ($rows as $row) { $people[$row['responsable_id']]['licenses'][] = ['id'=>(string)$row['id'],'name'=>$row['nombre']]; }
         }
         $page['items'] = array_values($people);
         return $page;
@@ -323,6 +352,7 @@ trait ManagesAssets
             $columns[] = "COUNT(CASE WHEN $predicate THEN 1 END) AS `$key`";
         }
         $counts = $this->query('SELECT ' . implode(',', $columns) . ' FROM (' . $this->assetSelect() . ') activos WHERE ' . $periodCondition)->fetch();
+        if ($this->hasLicenseSchema()) { $counts['licenseReview'] = $this->managedLicensePending($period); }
         $movementPeriod = $this->assetPeriodCondition($period,'COALESCE(e.etapa_seguimiento,c.etapa_seguimiento)');
         if ($current) { $movementPeriod = "m.creado_en >= '" . ASSET_TRACKING_STARTED_UTC . "'"; }
         $counts['evidence'] = $this->query("SELECT COUNT(*) FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
@@ -378,7 +408,16 @@ trait ManagesAssets
                     'code'=>$link['codigo'], 'name'=>$link['nombre'], 'category'=>$link['categoria']];
             }
         }
-        return ['asset'=>$this->assetRecord($row), 'links'=>$links, 'pending'=>$pending];
+        $asset = $this->assetRecord($row);
+        if ($kind === 'catalogo' && $asset['category'] === 'SOFTWARE' && $this->hasLicenseSchema()
+            && $this->query('SELECT 1 FROM licencias WHERE activo_id=?',[$id->value])->fetchColumn()) {
+            $license = $this->licenseRecord($this->licenseRow($id));
+            $asset = array_replace($asset,['provider'=>$license['provider'],'licenseStart'=>$license['start'],
+                'licenseEnd'=>$license['end'],'contractReference'=>$license['reference'],'custodian'=>$license['manager']]);
+            $pending = array_values(array_filter($pending,static fn(string $key): bool => $key !== 'licenseReview'));
+            if (in_array($license['status'],['POR_VENCER','VENCIDA'],true)) { $pending[] = 'licenseReview'; }
+        }
+        return ['asset'=>$asset, 'links'=>$links, 'pending'=>$pending];
     }
 
     public function saveAsset(UserId $actor, string $kind, ?EntityId $id, array $input, string $requestId): array
@@ -393,6 +432,10 @@ trait ManagesAssets
             }
             $values = $input['columns'];
             $profile = $before['perfil'] ?? null;
+            if ($kind === 'catalogo' && ($values['categoria'] === 'SOFTWARE' || ($before['categoria'] ?? null) === 'SOFTWARE')
+                && $this->hasLicenseSchema()) {
+                throw new HttpFailure(409,'Gestiona esta ficha desde Licencias.');
+            }
             if ($profile !== null && ($before['categoria'] === 'INFORMACION') !== ($values['categoria'] === 'INFORMACION')) {
                 if ($this->query('SELECT 1 FROM activos_apoyos WHERE informacion_id=? OR apoyo_id=? LIMIT 1', [$profile,$profile])->fetchColumn()) {
                     throw new HttpFailure(409, 'Retira los vínculos antes de cambiar entre información y apoyo.');
@@ -663,12 +706,15 @@ trait ManagesAssets
             'assets'=>array_map(fn(array $row): array => $this->assetRecord($row), $registrations),
             'assignments'=>array_map(fn(array $row): array => $this->trackingRow($row), $assignments),
             'movements'=>array_map(fn(array $row): array => $this->assetMovementRecord($row), $events),
-        ];
+        ] + $this->licenseReportData($limit);
     }
 }
 
 function handleAssets(string $method, string $path, array $query, array $body, AssetRepository $repo, UserId $actor, bool $editor, string $requestId): array
 {
+    if ($path === '/assets/licenses' || str_starts_with($path,'/assets/licenses/')) {
+        return handleLicenses($method,$path,$query,$body,$repo,$actor,$requestId);
+    }
     if ($method === 'GET' && $path === '/assets/responsibles') { return [200,$repo->assetPeople($query)]; }
     if (preg_match('#^/assets/responsibles/([1-9][0-9]{0,19})/returns(?:/(print|complete|reset))?$#D',$path,$group)) {
         if (!$editor) { throw new HttpFailure(403,'Las devoluciones requieren permiso de edición.'); }

@@ -9,6 +9,8 @@ const TRACE_TYPES = [
     'RECEPCION'=>'Recepción firmada', 'INCIDENTE'=>'Incidente', 'VERIFICACION'=>'Verificación física',
     'SEGURIDAD'=>'Revisión de seguridad', 'CAMBIO'=>'Cambio técnico', 'CUSTODIA_CERRADA'=>'Custodia cerrada',
     'LEGADO'=>'Movimiento del programa anterior',
+    'LICENCIA_ASIGNADA'=>'Licencia asignada', 'LICENCIA_LIBERADA'=>'Cupo liberado',
+    'LICENCIA_RENOVADA'=>'Licencia renovada', 'LICENCIA_CERRADA'=>'Licencia cerrada',
 ];
 
 interface AssetTraceRepository
@@ -50,7 +52,7 @@ trait ReadsAssetTrace
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
                     COALESCE(JSON_VALUE(a.antes,'$.areaName'),ar0.nombre) AS area_anterior,
                     COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual,
-                    e.etapa_seguimiento AS periodo,a.ocurrido_en AS capturado_en
+                    e.etapa_seguimiento AS periodo,a.ocurrido_en AS capturado_en,NULL AS equipo_vinculado
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
                 JOIN equipos e ON e.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
@@ -69,7 +71,7 @@ trait ReadsAssetTrace
                     CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia,
                     v.numero_serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id),
-                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento),m.creado_en
+                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento),m.creado_en,NULL
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
                 LEFT JOIN equipos e ON e.id=c.equipo_id
                 LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id
@@ -78,18 +80,22 @@ trait ReadsAssetTrace
                 UNION ALL
                 SELECT 'auditoria',a.id,'catalogo',c.id,c.nombre,
                     CASE WHEN a.accion='ACTIVO_CREADO' THEN 'ALTA'
+                         WHEN a.accion IN ('LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA') THEN a.accion
                          WHEN JSON_VALUE(a.despues,'$.status')='BAJA' AND JSON_VALUE(a.antes,'$.status')<>'BAJA' THEN 'BAJA'
                          WHEN NOT (JSON_VALUE(a.antes,'$.department') <=> JSON_VALUE(a.despues,'$.department')) THEN 'AREA'
                          WHEN NOT (JSON_VALUE(a.antes,'$.location') <=> JSON_VALUE(a.despues,'$.location')) THEN 'UBICACION'
                          ELSE 'CAMBIO' END,
                     DATE(a.ocurrido_en),a.ocurrido_en,actor.nombre_usuario,NULL,
                     JSON_VALUE(a.antes,'$.custodian'),JSON_VALUE(a.despues,'$.custodian'),
-                    JSON_VALUE(a.antes,'$.location'),JSON_VALUE(a.despues,'$.location'),a.motivo,NULL,NULL,NULL,
+                    JSON_VALUE(a.antes,'$.location'),JSON_VALUE(a.despues,'$.location'),a.motivo,JSON_VALUE(a.despues,'$.evidence'),
+                    dev.numero_serie,(SELECT GROUP_CONCAT(i.imei ORDER BY i.ranura SEPARATOR ', ') FROM equipo_imeis i WHERE i.equipo_id=dev.id),
                     JSON_VALUE(a.antes,'$.department'),JSON_VALUE(a.despues,'$.department'),c.departamento,
-                    c.etapa_seguimiento,a.ocurrido_en
+                    c.etapa_seguimiento,a.ocurrido_en,dev.id
                 FROM activos_control c JOIN auditoria_eventos a ON a.entidad='activos_control' AND a.entidad_id=CAST(c.id AS CHAR)
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
-                WHERE c.equipo_id IS NULL AND a.accion IN ('ACTIVO_CREADO','ACTIVO_ACTUALIZADO')";
+                LEFT JOIN equipos dev ON dev.id=a.equipo_id
+                WHERE c.equipo_id IS NULL AND a.accion IN ('ACTIVO_CREADO','ACTIVO_ACTUALIZADO',
+                    'LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA')";
     }
 
     private function assetTraceRecord(array $row): array
@@ -109,7 +115,7 @@ trait ReadsAssetTrace
     {
         $this->requireAssetSchema();
         queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page',
-            'equipmentId','from','to','period','evidence']);
+            'equipmentId','catalogId','from','to','period','evidence']);
         $search = queryText($query,'q',100);
         $type = assetChoice(queryText($query,'type',24,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
         $user = queryText($query,'user',100);
@@ -129,8 +135,14 @@ trait ReadsAssetTrace
         if ($evidence === 'missing') { $sql .= " AND fuente='movimiento' AND NULLIF(TRIM(evidencia),'') IS NULL"; }
         $equipmentId = queryText($query,'equipmentId',20);
         if ($equipmentId !== '') {
-            $sql .= " AND origen='equipo' AND activo_id=?";
-            $args[] = EntityId::parse($equipmentId)->value;
+            $sql .= " AND ((origen='equipo' AND activo_id=?) OR equipo_vinculado=?)";
+            $id = EntityId::parse($equipmentId)->value;
+            array_push($args,$id,$id);
+        }
+        $catalogId = queryText($query,'catalogId',20);
+        if ($catalogId !== '') {
+            $sql .= " AND origen='catalogo' AND activo_id=?";
+            $args[] = EntityId::parse($catalogId)->value;
         }
         $from = queryText($query,'from',10);
         $to = queryText($query,'to',10);

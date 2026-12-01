@@ -90,6 +90,8 @@ export const traceTypes = {
   RECEPCION: 'Recepción firmada', INCIDENTE: 'Incidente', VERIFICACION: 'Verificación física',
   SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',
   LEGADO: 'Movimiento del programa anterior',
+  LICENCIA_ASIGNADA: 'Licencia asignada', LICENCIA_LIBERADA: 'Cupo liberado',
+  LICENCIA_RENOVADA: 'Licencia renovada', LICENCIA_CERRADA: 'Licencia cerrada',
 } as const;
 export function parseTraceOptions(value: unknown) {
   const row = object(value);

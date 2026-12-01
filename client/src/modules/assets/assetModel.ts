@@ -141,6 +141,10 @@ export function parseAssetPeople(value: unknown) {
     if (!Array.isArray(person.equipment)) return invalid();
     return {
       id:entityId(person.id),name:text(person.name),
+      licenses: Array.isArray(person.licenses) ? person.licenses.map((value) => {
+        const license = object(value);
+        return { id: entityId(license.id), name: text(license.name) };
+      }) : [],
       equipment:person.equipment.map((value: unknown) => {
         const item = object(value);
         return { id:entityId(item.id),model:text(item.model),identifier:nullableText(item.identifier),
