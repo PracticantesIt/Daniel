@@ -26,9 +26,9 @@ function equipmentGuide(
           '. Selecciona una fila para consultar sus datos o editarlos, según tus permisos.',
       },
       {
-        title: 'Captura sin salir del formulario',
+        title: 'Registra o asigna un equipo',
         description:
-          'Con permiso de edición, usa Agregar equipo o Actualizar equipo. Puedes escribir para buscar modelos, áreas y ubicaciones, y agregar las opciones que falten.',
+          'Para entregar una unidad registrada, usa Asignar un equipo disponible. Al agregar o actualizar un equipo, puedes buscar modelos, áreas y ubicaciones o agregar los que falten.',
       },
       {
         title: 'Prepara la hoja de resguardo',
@@ -124,14 +124,6 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       { title: 'Abre un activo', description: 'Busca por responsable o equipo en Registro. Usa Generar acta para seleccionar varias devoluciones de la misma persona.' },
       { title: 'Consulta el histórico', description: 'Filtra los movimientos y cambios por responsable, serial, área o fecha. Abre los detalles de un movimiento para revisar su evidencia.' },
       { title: 'Documenta las evidencias', description: 'Usa Pendientes para localizar fichas que requieren atención. Abre la ficha del equipo para devolverlo, imprimir el comprobante para RH o registrar una baja segura.' },
-    ],
-  },
-  reasignaciones: {
-    title: 'Sigue los cambios de custodio',
-    steps: [
-      { title: 'Revisa las fechas', description: 'Abre un equipo en Reasignaciones para ver quién lo recibió y cuándo se cerró cada asignación.' },
-      { title: 'Consulta los equipos a cargo', description: 'Por responsable reúne las asignaciones vigentes de cada persona para facilitar la devolución.' },
-      { title: 'Revisa coincidencias', description: 'Posibles duplicados agrupa códigos o series parecidos. En Nombres repetidos puedes comparar las áreas y asignaciones de los responsables.' },
     ],
   },
   admins: {

@@ -220,7 +220,7 @@ test('Histórico: los enlaces actuales y anteriores llegan al mismo módulo y co
   const id = entityId('9007199254740998');
   const current = equipmentHistoryHref(id);
   const legacy = '#historico?equipo=' + id;
-  for (const hash of [current, legacy, '#activos?tab=trace', '#activos?tab=movements']) {
+  for (const hash of [current, legacy, '#activos?tab=trace', '#activos?tab=movements', '#reasignaciones']) {
     assert.equal(moduleForHash(hash), 'activos');
     assert.equal(assetTabForHash(hash, false), 'history');
   }
@@ -720,10 +720,11 @@ test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la m
     home.includes('Resumen de dispositivos') &&
       home.includes('href="#telefonos"') &&
       home.includes('href="#activos"') &&
-      home.includes('href="#reasignaciones"') &&
       home.includes('href="#admins"'),
   );
   assert(!home.includes('696'));
+  assert(!home.includes('href="#reasignaciones"'));
+  assert(!modules.some((module) => module.label === 'Reasignaciones'));
   const reader = renderToStaticMarkup(
     <InventoryHome
       session={{ ...session, user: { ...session.user, roles: ['LECTOR'] } }}

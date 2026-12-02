@@ -30,9 +30,6 @@ const loadKnowledge = createPagePreloader(() =>
 const loadAssets = createPagePreloader(() =>
   import('./modules/assets/AssetsPage').then((module) => ({ default: module.AssetsPage })),
 );
-const loadTracking = createPagePreloader(() =>
-  import('./modules/assets/TrackingPage').then((module) => ({ default: module.TrackingPage })),
-);
 const CatalogsPage = lazy(loadCatalogs);
 const AdminsPage = lazy(loadAdmins);
 const EquipmentPage = lazy(loadEquipment);
@@ -42,7 +39,6 @@ const loadLicenses = createPagePreloader(() =>
   import('./modules/assets/LicensesPage').then((module) => ({ default: module.LicensesPage })),
 );
 const LicensesPage = lazy(loadLicenses);
-const TrackingPage = lazy(loadTracking);
 function preloadSection(key: ModuleKey) {
   if (key === 'licencias') { void loadLicenses().catch(() => {}); return; }
   const load = equipmentTypes[key]
@@ -55,9 +51,7 @@ function preloadSection(key: ModuleKey) {
           ? loadKnowledge
           : key === 'activos'
             ? loadAssets
-            : key === 'reasignaciones'
-              ? loadTracking
-              : null;
+            : null;
   if (load) void load().catch(() => {});
 }
 
@@ -293,8 +287,6 @@ export function App() {
               <AssetsPage session={session} onExpired={expired} />
             ) : moduleKey === 'licencias' ? (
               <LicensesPage session={session} onExpired={expired} />
-            ) : moduleKey === 'reasignaciones' ? (
-              <TrackingPage onExpired={expired} />
             ) : (
               <InventoryHome session={session} onExpired={expired} />
             )}

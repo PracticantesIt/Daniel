@@ -8,7 +8,6 @@ import {
   BookOpen,
   ShieldCheck,
   Layers,
-  ArrowLeftRight,
   KeyRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -23,7 +22,6 @@ export type ModuleKey =
   | 'otros'
   | 'licencias'
   | 'activos'
-  | 'reasignaciones'
   | 'configuraciones'
   | 'conocimiento';
 export interface ModuleDefinition {
@@ -41,7 +39,6 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'otros', label: 'Otros dispositivos', icon: Boxes, group: 'Equipos', ready: true },
   { key: 'licencias', label: 'Licencias', icon: KeyRound, group: 'Equipos', ready: true },
   { key: 'activos', label: 'Activos e histórico', icon: Layers, group: 'Gestión', ready: true },
-  { key: 'reasignaciones', label: 'Reasignaciones', icon: ArrowLeftRight, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
   { key: 'conocimiento', label: 'Base de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },
   { key: 'admins', label: 'Admins', icon: ShieldCheck, group: 'Administración', ready: true },
@@ -54,7 +51,7 @@ export const equipmentTypes: Partial<Record<ModuleKey, DeviceType>> = {
 };
 export function moduleForHash(hash: string): ModuleKey {
   const section = hash.split('?')[0];
-  if (section === '#historico') return 'activos';
+  if (section === '#historico' || section === '#reasignaciones') return 'activos';
   return modules.find((module) => '#' + module.key === section)?.key ?? 'home';
 }
 export function currentModule(): ModuleKey { return moduleForHash(window.location.hash); }

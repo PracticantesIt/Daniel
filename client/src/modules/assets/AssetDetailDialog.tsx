@@ -23,7 +23,7 @@ import {
   parseAssets, parseMovements,
 } from './assetModel';
 import type { AssetLink, AssetMovement, AssetRecord, AssetRef } from './assetModel';
-import { AssignmentHistory } from './TrackingPage';
+import { AssignmentHistory } from './AssignmentHistory';
 
 export function MovementList({ items, onOpen, onEvidence, onReturn }: {
   items: AssetMovement[];
@@ -195,7 +195,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                   onUploaded={() => { detail.reload(); onChanged(); }} />
               )}
               {section === 'assignments' && (
-                <AssignmentHistory mode="reassignments" groupKey={asset.id} onExpired={onExpired} />
+                <AssignmentHistory equipmentId={asset.id} onExpired={onExpired} />
               )}
             </>
           )}

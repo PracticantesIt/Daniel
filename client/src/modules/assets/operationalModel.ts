@@ -22,7 +22,8 @@ export type TraceEntryRef = { id: EntityId; source: 'auditoria' | 'movimiento' }
 export function assetTabForHash(hash: string, writer: boolean): AssetTab {
   const [section, query] = hash.split('?');
   const tab = new URLSearchParams(query).get('tab');
-  if (section === '#historico' || tab === 'history' || tab === 'trace' || tab === 'movements') return 'history';
+  if (section === '#historico' || section === '#reasignaciones' || tab === 'history' || tab === 'trace' || tab === 'movements')
+    return 'history';
   if (tab === 'pending') return 'pending';
   return tab === 'signed' && writer ? 'signed' : 'register';
 }

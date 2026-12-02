@@ -6,7 +6,6 @@ import type { Session } from '../shared/types';
 
 const managementCopy: Record<string, string> = {
   activos: 'Alta, devoluciones, bajas y auditoría',
-  reasignaciones: 'Custodios por fecha y coincidencias',
   configuraciones: 'Catálogos y precios',
   conocimiento: 'Áreas, modelos, lugares y guías',
   admins: 'Cuentas y permisos',
@@ -43,7 +42,6 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
           <div className="control-hero-actions">
             <a href="#telefonos" className="control-action"><Layers size={17} aria-hidden="true" /> Ver dispositivos <ArrowRight size={17} aria-hidden="true" /></a>
             <a href="#activos" className="control-text-link">Abrir activos e histórico <ArrowUpRight size={16} aria-hidden="true" /></a>
-            <a href="#reasignaciones" className="control-text-link">Ver reasignaciones <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
         </div>
         <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>

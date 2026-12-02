@@ -78,13 +78,6 @@ export const controlStates = {
   NO_CUMPLE: 'No cumple',
   NO_APLICA: 'No aplica',
 } as const;
-export const trackingModes = {
-  reassignments: { label: 'Reasignaciones', count: 'Responsables', caption: 'Equipos con más de un responsable a lo largo del tiempo.' },
-  shared: { label: 'Por responsable', count: 'Equipos vigentes', caption: 'Equipos que tiene a cargo cada persona. Abre su lista para revisar devoluciones.' },
-  matches: { label: 'Posibles duplicados', count: 'Registros', caption: 'Códigos o series que coinciden al quitar separadores. Abre el grupo para revisar cada registro.' },
-  names: { label: 'Nombres repetidos', count: 'Responsables', caption: 'Compara las áreas y las asignaciones de responsables cuyos nombres coinciden.' },
-  lines: { label: 'Líneas reutilizadas', count: 'Equipos', caption: 'Líneas telefónicas que han pasado por distintos equipos.' },
-} as const;
 
 export type AssetCategory = keyof typeof assetCategories;
 export type AssetClass = keyof typeof assetClasses;
@@ -92,7 +85,6 @@ export type Impact = keyof typeof impacts;
 export type MovementType = keyof typeof movementTypes;
 export type ControlState = keyof typeof controlStates;
 export type Controls = Record<keyof typeof controlLabels, ControlState>;
-export type TrackingMode = keyof typeof trackingModes;
 export type AssetKind = 'equipo' | 'catalogo';
 export interface AssetRef { kind: AssetKind; id: EntityId }
 export interface AssetRecord extends AssetRef {
@@ -171,14 +163,6 @@ export interface AssetMovement {
   returnChecklist: boolean;
   assignmentId: EntityId | null;
   actor: string;
-}
-export interface TrackingGroup {
-  key: string;
-  title: string;
-  detail: string;
-  count: number;
-  from: string;
-  latest: string;
 }
 export interface AssignmentRow {
   id: EntityId;
@@ -264,10 +248,6 @@ export function parseMovement(value: unknown): AssetMovement {
     assignmentId: nullableId(row.assignmentId), actor: text(row.actor),
   };
 }
-function parseGroup(value: unknown): TrackingGroup {
-  const row = object(value);
-  return { key: text(row.key), title: text(row.title), detail: text(row.detail), count: integer(row.count), from: text(row.from), latest: text(row.latest) };
-}
 function parseAssignment(value: unknown): AssignmentRow {
   const row = object(value);
   return {
@@ -285,7 +265,6 @@ export function parseAssetPending(value: unknown): AssetPendingCounts {
 }
 export const parseAssets = (value: unknown) => parsePage(value, parseAsset);
 export const parseMovements = (value: unknown) => parsePage(value, parseMovement);
-export const parseTrackingGroups = (value: unknown) => parsePage(value, parseGroup);
 export const parseAssignments = (value: unknown) => parsePage(value, parseAssignment);
 export function outcomeLabel(type: MovementType, outcome: string): string {
   const options: Readonly<Record<string, string>> = outcomes[type];
