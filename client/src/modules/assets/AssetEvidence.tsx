@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { api, ApiError, base } from '../../shared/api';
+import { api, ApiError, apiPath } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage, invalid, object } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
@@ -43,7 +43,7 @@ export function MovementEvidencePdf({ movement, session, onExpired, downloadLabe
   }
   if (attachment.loading) return <p role="status">Buscando PDF de evidencia…</p>;
   if (attachment.error) return <p className="field-hint">{attachment.error}</p>;
-  if (attachment.data === true) return <a className="text-button" href={base + 'api' + endpoint + '?download=1'}>{downloadLabel}</a>;
+  if (attachment.data === true) return <a className="text-button" href={apiPath(endpoint + '?download=1')}>{downloadLabel}</a>;
   return (
     <form className="admin-form" onSubmit={upload}>
       <label className="field">

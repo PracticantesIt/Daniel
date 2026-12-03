@@ -1,7 +1,9 @@
 import { parseSession } from './types';
 import { recordSessionResponse, sessionGeneration, sessionRenewedEvent } from './sessionState';
+import { inventoryBase } from './inventoryDatabase';
 
 export const base = import.meta.env.BASE_URL;
+export const apiPath = (endpoint: string) => base + (inventoryBase === 'nueva' ? 'api/nueva' : 'api') + endpoint;
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -26,7 +28,7 @@ export async function api(
   const file = body instanceof Blob;
   const form = body instanceof FormData;
   try {
-    response = await fetch(base + 'api' + endpoint, {
+    response = await fetch(apiPath(endpoint), {
       method,
       credentials: 'same-origin',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
@@ -96,7 +98,7 @@ async function download(
   const generation = sessionGeneration();
   let response: Response;
   try {
-    response = await fetch(base + 'api' + endpoint, {
+    response = await fetch(apiPath(endpoint), {
       method,
       credentials: 'same-origin',
       signal: AbortSignal.timeout(20000),

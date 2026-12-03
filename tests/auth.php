@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/support.php';
+require dirname(__DIR__) . '/api/private/src/InventoryDatabase.php';
 
 scenario('PHP verifica un hash Argon2id producido en Node.js', function () {
     check(password_verify(TEST_PASSWORD, NODE_HASH), 'hash interoperable');
@@ -25,6 +26,28 @@ scenario('produccion usa cookie Secure y permite origen derivado sin configurar 
     check(str_starts_with($response['headers']['Set-Cookie'], '__Secure-grammer_session='), 'nombre protegido');
     $bad = callApi($repo, '/auth/login', [], null, ['headers' => ['origin' => 'http://inventario.example']], $settings);
     check($bad['status'] === 403, 'no admite origen HTTP');
+});
+scenario('Bases: URL, cookie y secreto separados sin retorno automático a Base vieja',function () {
+    $old = config(true) + ['db'=>['database'=>'inventario_viejo','user'=>'lector_viejo']];
+    $new = config(true) + ['db'=>['database'=>'inventario_nuevo','user'=>'lector_nuevo']];
+    $new['session_secret'] = str_repeat('nueva-',12);
+    [$oldPath,$oldConfig] = Inventory\inventoryDatabase('/auth/me',$old,static function () {
+        throw new RuntimeException('La base anterior no necesita leer la nueva.');
+    });
+    [$path,$config] = Inventory\inventoryDatabase('/nueva/auth/me',$old,static fn(): array=>$new);
+    check($oldPath==='/auth/me' && $oldConfig===$old && $path==='/auth/me' && $config['db']['database']==='inventario_nuevo',
+        'Cada ruta apunta a su propia conexión.');
+    check(str_contains(Inventory\cookieHeader($config,'fixture'),'grammer_session_nueva=fixture; Path=/Daniel/inventarioIt/api/nueva/'),
+        'Cookie nueva con otro nombre y alcance.');
+    check(Inventory\csrf($config,'fixture')!==Inventory\csrf($old,'fixture'),'Separación de CSRF.');
+    $repo = new MemoryRepository();
+    $session = login($repo,null,$old);
+    check(callApi($repo,'/auth/me',[],null,['cookies'=>[Inventory\cookieName($old)=>token($session)]],$config)['status']===401,
+        'La sesión vieja no autentica una operación nueva.');
+    foreach ([$old,null] as $invalid) {
+        try { Inventory\inventoryDatabase('/nueva/auth/me',$old,static fn()=>$invalid); check(false,'La base no se puede reutilizar.'); }
+        catch (Inventory\HttpFailure $error) { check($error->status===503,'Error explícito de configuración.'); }
+    }
 });
 scenario('credenciales incorrectas, usuario desconocido y cuentas bloqueadas tienen error generico', function () {
     $repo = new MemoryRepository();

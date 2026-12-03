@@ -1,5 +1,6 @@
 import { writeFileSync, existsSync, appendFileSync } from 'node:fs';
-import { phpConfig } from './php-config.mjs';
+import { spawnSync } from 'node:child_process';
+import { newDatabaseEnv, phpConfig } from './php-config.mjs';
 
 if (!existsSync('dist/api/private/.htaccess')) throw new Error('Compila primero la aplicacion con npm run build.');
 const missing = ['DB_HOST', 'DB_USER', 'DB_PASS', 'DB_NAME'].filter(key => !process.env[key]);
@@ -12,4 +13,20 @@ if (missing.length && process.argv.includes('--allow-unconfigured')) {
   writeFileSync('dist/api/private/config.php', phpConfig(process.env), { mode: 0o600 });
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'database_configured=true\n');
   console.log('Configuracion privada PHP generada a partir de GitHub Secrets.');
+}
+
+const second = newDatabaseEnv(process.env);
+if (second) {
+  let admin = null;
+  if (process.env.NEW_ADMIN_PASSWORD) {
+    const result = spawnSync(process.env.PHP_BINARY || 'php', ['-r',
+      'define("INVENTARIO_BOOTSTRAPPED",true); require "api/private/src/Auth.php"; $password=getenv("NEW_ADMIN_PASSWORD"); if (!Inventory\\validPassword($password)) { exit(1); } echo Inventory\\createPassword($password);'],
+      { encoding:'utf8' });
+    const hash = result.stdout?.trim();
+    if (result.status !== 0 || !hash?.startsWith('$argon2id$')) throw new Error('No se pudo preparar la cuenta inicial de Base nueva.');
+    admin = { username:'admin', hash };
+  }
+  writeFileSync('dist/api/private/config-nueva.php',
+    phpConfig(second,admin), { mode: 0o600 });
+  console.log('Configuración privada de Base nueva generada.');
 }

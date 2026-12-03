@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, Printer } from 'lucide-react';
-import { api, ApiError, base } from '../../shared/api';
+import { api, ApiError, apiPath } from '../../shared/api';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { mexicoToday } from '../../shared/custody';
 import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
@@ -203,6 +203,10 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                   <input className="form-input" name="date" type="date" required min="1900-01-01" max={mexicoToday()}
                     key={included[0]?.assignmentId} defaultValue={included[0]?.draft?.checklist.date ?? mexicoToday()} />
                 </label>
+                <label className="field"><span>Recibido por (opcional antes de firmar)</span>
+                  <input className="form-input" name="receivedBy" key={included[0]?.assignmentId}
+                    defaultValue={included[0]?.draft?.checklist.receivedBy ?? ''} maxLength={180} />
+                </label>
                 <label className="checkbox-field">
                   <input type="checkbox" name="groupIdentity" required /> Verifiqué la identidad y los equipos seleccionados.
                 </label>
@@ -234,9 +238,11 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                   <label className="checkbox-field form-span">
                     <input name="printed" type="checkbox" value="1" required /> Confirmo la entrega y las dos firmas del acta.
                   </label>
-                  <label className="field"><span>Quién recibe</span>
-                    <input className="form-input" name="receivedBy" required maxLength={180} />
+                  <label className="field"><span>Recibido por</span>
+                    <input className="form-input" name="receivedBy" required maxLength={180}
+                      defaultValue={items[0]?.draft?.checklist.receivedBy ?? ''} />
                   </label>
+                  <label className="field"><span>Entregado por</span><input className="form-input" value={name} readOnly /></label>
                   <label className="field"><span>Acta conjunta firmada en PDF</span>
                     <input className="form-input" type="file" accept="application/pdf,.pdf" required
                       onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
@@ -252,7 +258,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
             </>}
           </>}
           {closed && <div className="registry-actions">
-            <a className="secondary-button" href={base+'api/assets/movements/'+closed+'/attachment?download=1'}>Descargar acta firmada</a>
+            <a className="secondary-button" href={apiPath('/assets/movements/'+closed+'/attachment?download=1')}>Descargar acta firmada</a>
             <button type="button" className="primary-button" onClick={onClose}>Cerrar</button>
           </div>}
         </div>

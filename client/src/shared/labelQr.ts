@@ -1,6 +1,7 @@
 import { entityId } from './types';
 import type { EntityId } from './types';
 import type { ZebraLabel } from './equipmentLabel';
+import { inventoryBase } from './inventoryDatabase';
 
 export const labelQrPrefix = '#etiqueta/';
 const invalidLine = /[\p{Cc}\p{Zl}\p{Zp}]/u;
@@ -19,6 +20,7 @@ function validateUnlock(username: string, password: string) {
 export function labelQrUrl(label: ZebraLabel, appUrl: string): string {
   const url = new URL(appUrl);
   url.search = '';
+  if (inventoryBase === 'nueva') url.searchParams.set('base','nueva');
   let fragment = labelQrPrefix + entityId(label.id);
   if (label.unlock) {
     const { username, password } = label.unlock;

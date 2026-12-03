@@ -14,11 +14,13 @@ export function LabelPrintDialog({
   record,
   settings,
   onPrinted,
+  onRegister,
   onClose,
 }: {
   record: EquipmentRecord;
   settings: ZebraSettings;
   onPrinted: () => void;
+  onRegister?: (label: { kind: ZebraLabel['kind']; responsibleId: string | null; line: string | null; serial: string | null }) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [format, setFormat] = useState<ZebraLabel['kind']>('inventory');
@@ -83,6 +85,14 @@ export function LabelPrintDialog({
       await sendZebraLabel(settings, unlock.username || unlock.password ? { ...label, unlock } : label);
       if (usernameInput.current) usernameInput.current.value = '';
       if (passwordInput.current) passwordInput.current.value = '';
+      try {
+        await onRegister?.({ kind:label.kind,responsibleId:personId || null,
+          line:label.kind === 'line' ? label.line.trim() || null : null,
+          serial:label.kind === 'line' ? label.serial.trim() || null : null });
+      } catch {
+        setError('La etiqueta se envió a la Zebra, pero el servidor no pudo registrar el envío.');
+        return;
+      }
       onPrinted();
     } catch (failure: unknown) {
       setError(errorMessage(failure));

@@ -19,6 +19,8 @@ export interface ReturnChecks {
   model: string;
   responsible: string;
   area: string;
+  deliveredArea?: string;
+  receivedBy?: string;
   location: string;
   identifierLabel: string;
   identifier: string;
@@ -47,6 +49,7 @@ export interface ReturnDetail {
   responsible: string;
   model: string;
   area: string;
+  deliveredArea?: string;
   location: string;
   active: boolean;
   equipmentVersion: string;
@@ -84,6 +87,7 @@ export function parseReturnDetail(value: unknown): ReturnDetail {
   return {
     assignmentId: entityId(row.assignmentId), equipmentId: entityId(row.equipmentId), responsibleId: entityId(row.responsibleId),
     responsible: text(row.responsible), model: text(row.model), area: text(row.area), location: text(row.location),
+    deliveredArea: text(row.deliveredArea ?? row.area),
     identifierLabel: text(row.identifierLabel), active: row.active, equipmentVersion: text(row.equipmentVersion),
     identifiers: identifiers.map(text),
     otherResponsibles: integer(row.otherResponsibles ?? 0),
@@ -109,6 +113,8 @@ function parseDraft(row: Record<string, unknown>): ReturnDraft {
     checklist: {
       equipmentVersion: text(fields.equipmentVersion), equipmentId: entityId(fields.equipmentId),
       model: text(fields.model), responsible: text(fields.responsible), area: text(fields.area), location: text(fields.location),
+      deliveredArea: text(fields.deliveredArea ?? fields.area),
+      ...(fields.receivedBy == null ? {} : { receivedBy: text(fields.receivedBy) }),
       identifierLabel: text(fields.identifierLabel), identifier: text(fields.identifier), date: text(fields.date),
       accessories: text(fields.accessories), condition: condition as PhysicalCondition, damage: text(fields.damage),
       backup: nullableText(fields.backup),
@@ -142,6 +148,7 @@ export function checklistInput(data: ReturnDetail, form: FormData, prefix = '', 
     ...identity,
     date: groupDate ?? get('date'), condition:get('condition'), completeness:get('completeness'),
     accessories:get('accessories'), damage:get('damage'), backup:get('backup') || null,
+    ...(form.get('receivedBy') ? { receivedBy:String(form.get('receivedBy')).trim() } : {}),
     ...(amount ? { valuation:{ amount,currency:get('missingCurrency') } } : {}),
     handover:{
       reset:data.otherResponsibles > 0 ? 'NO_APLICA' : get('reset'),

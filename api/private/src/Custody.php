@@ -13,6 +13,8 @@ interface CustodyRepository
     public function custodyList(EntityId $equipment): array;
     public function custodyDownload(EntityId $id): DocumentDownload;
     public function custodySnapshot(EntityId $id): array;
+    public function archiveCustodyPdf(UserId $actor, EntityId $id, string $bytes, string $requestId): void;
+    public function custodyPdf(EntityId $id): DocumentDownload;
 }
 trait ManagesCustody
 {
@@ -109,6 +111,8 @@ trait ManagesCustody
                 $record['responsible']=$person['nombre'];
                 $record['area']=$person['area'];
             }
+            $assignments = $shared ? array_column($signers,'assignmentId')
+                : array_values(array_filter([$assignment?->value ?? ($record['responsibles'][0]['assignmentId'] ?? null)]));
             $equipmentData=CustodyEquipment::fromRecord(new EquipmentRecord($record),$signers);
             $fields=new CustodyFields($fields->date,$fields->amount,$fields->model,$equipmentData);
             // A single locked snapshot supplies both Word and PDF; no live data is read on re-download.
@@ -127,7 +131,12 @@ trait ManagesCustody
             $this->query('INSERT INTO resguardos(equipo_id,modelo_id,modelo_texto,fecha,precio_id,precio_mxn,precio_monto,moneda,datos_equipo,plantilla_sha256,archivo_sha256,archivo,generado_por)VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$equipment->value,(string)$unit['modelo_id'],$fields->model,$fields->date,$priceId?->value,$currency===Currency::MXN?$fields->amount->value:null,$fields->amount->value,$currency->value,json_encode($equipmentData,JSON_THROW_ON_ERROR),$template->sourceHash(),hash('sha256',$bytes),$bytes,$actor->value]);
             $id=(string)$this->connection()->lastInsertId();
-            $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>$currency->value,'priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'assignmentId'=>$assignment?->value,'assignmentIds'=>array_column($signers,'assignmentId'),'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
+            if ($this->hasCustodyArchive()) {
+                foreach ($assignments as $link) {
+                    $this->query('INSERT INTO resguardo_asignaciones (resguardo_id,asignacion_id) VALUES (?,?)',[$id,$link]);
+                }
+            }
+            $this->changeAudit('RESGUARDO_GENERADO','resguardos',$id,$actor,null,['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value,'currency'=>$currency->value,'priceId'=>$priceId?->value,'priceSaved'=>$body['savePrice'],'assignmentId'=>$assignment?->value,'assignmentIds'=>$assignments,'templateHash'=>$template->sourceHash()],$requestId,$equipment->value);
             return new DocumentDownload($bytes,'resguardo-'.$id.'.docx',$id);
         });
     }
@@ -147,7 +156,33 @@ trait ManagesCustody
     {
         $row=$this->query('SELECT id,fecha,modelo_texto,COALESCE(precio_monto,precio_mxn) AS importe,moneda,datos_equipo,plantilla_sha256 FROM resguardos WHERE id=?',[$id->value])->fetch();
         if (!$row) { throw new HttpFailure(404,'Resguardo no encontrado.'); }
-        return ['id'=>(string)$row['id'],'date'=>$row['fecha'],'model'=>$row['modelo_texto'],'amount'=>(string)$row['importe'],'currency'=>$row['moneda'],'equipment'=>$row['datos_equipo']===null?null:json_decode($row['datos_equipo'],true,16,JSON_THROW_ON_ERROR),'templateHash'=>$row['plantilla_sha256']];
+        return ['id'=>(string)$row['id'],'date'=>$row['fecha'],'model'=>$row['modelo_texto'],'amount'=>(string)$row['importe'],'currency'=>$row['moneda'],'equipment'=>$row['datos_equipo']===null?null:json_decode($row['datos_equipo'],true,16,JSON_THROW_ON_ERROR),'templateHash'=>$row['plantilla_sha256'],
+            'archiveEnabled'=>$this->hasCustodyArchive()];
+    }
+
+    public function archiveCustodyPdf(UserId $actor, EntityId $id, string $bytes, string $requestId): void
+    {
+        $this->requireCustodyArchive();
+        validEvidencePdf($bytes);
+        $this->transaction(function () use ($actor,$id,$bytes,$requestId): void {
+            $this->lockEditor($actor);
+            $row = $this->query('SELECT equipo_id,pdf_sha256 FROM resguardos WHERE id=? FOR UPDATE',[$id->value])->fetch();
+            if (!$row) { throw new HttpFailure(404,'Resguardo no encontrado.'); }
+            if ($row['pdf_sha256'] !== null) { return; }
+            $sha = hash('sha256',$bytes,true);
+            $this->query('UPDATE resguardos SET pdf=?,pdf_sha256=? WHERE id=?',[$bytes,$sha,$id->value]);
+            $this->changeAudit('RESGUARDO_PDF_ARCHIVADO','resguardos',$id->value,$actor,null,
+                ['size'=>strlen($bytes)],$requestId,(string)$row['equipo_id']);
+        });
+    }
+
+    public function custodyPdf(EntityId $id): DocumentDownload
+    {
+        $this->requireCustodyArchive();
+        $row = $this->query('SELECT pdf,pdf_sha256 FROM resguardos WHERE id=?',[$id->value])->fetch();
+        if (!$row || $row['pdf'] === null) { throw new HttpFailure(404,'Aún no hay un PDF guardado para este resguardo.'); }
+        if (!hash_equals($row['pdf_sha256'],hash('sha256',$row['pdf'],true))) { throw new \RuntimeException('CUSTODY_PDF_INTEGRITY'); }
+        return new DocumentDownload($row['pdf'],'resguardo-'.$id->value.'.pdf',null,SIGNED_PDF_MIME,true);
     }
 }
 function handleCustody(string $method,string $path,array $query,array $body,CustodyRepository $repo,UserId $actor,string $requestId): array
@@ -184,6 +219,9 @@ function handleCustody(string $method,string $path,array $query,array $body,Cust
             if ($download->documentId===null) { throw new \RuntimeException('CUSTODY_DOCUMENT_ID'); }
             return [201,$repo->custodySnapshot(new EntityId($download->documentId))];
         }
+    } elseif ($method==='GET' && preg_match('#^/custody/([1-9][0-9]{0,19})/pdf$#D',$path,$m)) {
+        queryFields($query,[]);
+        return [200,$repo->custodyPdf(new EntityId($m[1]))];
     } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})/pdf-data$#D',$path,$m)) {
         if ($method==='GET') { queryFields($query,[]);return [200,$repo->custodySnapshot(new EntityId($m[1]))]; }
     } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})$#D',$path,$m)) {

@@ -85,6 +85,18 @@ export function parseSignedCustodies(value: unknown) {
   };
 }
 
+export function parseCustodyLibrary(value: unknown) {
+  return parsePage(value,(value) => {
+    const row = object(value);
+    const kind = row.kind;
+    if ((kind !== 'resguardo' && kind !== 'firmado' && kind !== 'devolucion') ||
+        typeof row.originalPdf !== 'boolean' || typeof row.linked !== 'boolean') return invalid();
+    return { kind, id:entityId(row.id), equipmentId:entityId(row.equipmentId), model:text(row.model),
+      responsible:text(row.responsible), actor:text(row.actor), date:text(row.date),
+      signedId:row.signedId === null ? null : entityId(row.signedId), originalPdf:row.originalPdf, linked:row.linked };
+  });
+}
+
 export const traceTypes = {
   ALTA: 'Alta', ENTREGA: 'Entrega', TRANSFERENCIA: 'Transferencia', AREA: 'Cambio de área', UBICACION: 'Cambio de ubicación',
   DEVOLUCION: 'Devolución', REPARACION: 'Reparación', BAJA: 'Baja', DISPOSICION: 'Disposición final',

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowUpRight, ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
-import { api, ApiError, base } from '../../shared/api';
+import { api, ApiError, apiPath } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { downloadCsv, formatDate } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
@@ -9,8 +9,9 @@ import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
 import { assetHref, calendarDate, outcomeLabel, movementTypes } from './assetModel';
 import type { AssetRef, MovementType } from './assetModel';
-import { movementPeriods, parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
-import type { MovementPeriod, SignedCustody, TraceEntryRef } from './operationalModel';
+import { movementPeriods, parseCustodyLibrary, parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
+import type { MovementPeriod, TraceEntryRef } from './operationalModel';
+import { equipmentFolio, normalizeEquipmentFolio } from '../../shared/inventoryDatabase';
 
 function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (q: string) => void; children?: ReactNode }) {
   return <form className="list-toolbar" onSubmit={(event) => {
@@ -238,32 +239,52 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
   );
 }
 
-export function SignedCustodySection({ equipment, session, onExpired, onUploaded }: {
+export function SignedCustodySection({ equipment, session, onExpired, onUploaded, revision, focused }: {
   equipment?: EntityId; session: Session; onExpired: () => void; onUploaded?: () => void;
+  revision?: number; focused?: EntityId | null;
 }) {
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [assignment, setAssignment] = useState('');
+  const [document, setDocument] = useState<EntityId | null>(null);
+  const [legacy, setLegacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const path = equipment ? '/assets/equipo/' + equipment + '/signed' : '/assets/signed';
-  const result = useResource(path + '?' + new URLSearchParams({ page: String(page), q: query }), parseSignedCustodies, onExpired);
-  const selected = assignment || result.data?.current?.assignmentId || '';
+  const path = equipment ? '/assets/equipo/' + equipment + '/documents' : '/assets/documents';
+  const result = useResource(path + '?' + new URLSearchParams({ page: String(page), q:normalizeEquipmentFolio(query) }), parseCustodyLibrary, onExpired);
+  const reload = result.reload;
+  useEffect(() => { if (revision) reload(); },[reload,revision]);
+  const earlier = useResource(equipment && legacy ? '/assets/equipo/' + equipment + '/signed' : null, parseSignedCustodies, onExpired);
+  const selected = assignment || earlier.data?.current?.assignmentId || '';
+  useEffect(() => { if (focused) { setDocument(focused); setPage(1); } },[focused]);
+  const selectedDocument = result.data?.items.find((item) => item.kind === 'resguardo' && item.id === document && !item.signedId);
+  async function prepareOriginal(id: EntityId) {
+    setBusy(true); setError('');
+    try {
+      const { downloadCustodyPdf } = await import('../../shared/pdf');
+      await downloadCustodyPdf('/custody/'+id+'/pdf-data',session.csrfToken);
+      reload();
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  }
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected || !file || busy || result.loading) return;
+    if ((!selectedDocument && !selected) || !file || busy || result.loading) return;
     setBusy(true); setError(''); setNotice('');
     const form = event.currentTarget;
     try {
       if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Selecciona un PDF.');
       if (file.size > 8 * 1024 * 1024) throw new Error('El PDF supera 8 MB.');
-      await api('/assets/assignments/' + selected + '/signed', {
+      await api((selectedDocument ? '/assets/custody/' + selectedDocument.id : '/assets/assignments/' + selected) + '/signed', {
         method: 'POST', body: file, csrf: session.csrfToken,
       });
       setFile(null);
       form.reset();
+      setDocument(null);
       setPage(1);
       result.reload();
       setNotice('Resguardo firmado guardado.');
@@ -273,58 +294,84 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
       else setError(errorMessage(failure));
     } finally { setBusy(false); }
   }
+  const fileField = <label className="field">
+    <span>PDF firmado (máx. 8 MB)</span>
+    <input className="form-input" type="file" accept="application/pdf,.pdf" required
+      onChange={(event) => setFile(event.target.files?.[0] ?? null)} disabled={busy} />
+  </label>;
+  const submit = <button className="primary-button" disabled={busy || !file || result.loading || (!selectedDocument && !selected)}>
+    <Upload size={16} /> {busy ? 'Subiendo…' : 'Guardar PDF firmado'}
+  </button>;
   return (
     <section className={equipment ? 'signed-documents' : 'data-panel signed-documents'} aria-label="Resguardos firmados" aria-busy={result.loading}>
       {equipment ? (
         <>
           <h3>Resguardos firmados</h3>
-          {!!result.data?.assignments.length && (
+          <details onToggle={(event) => { setLegacy(event.currentTarget.open); setFile(null); }}>
+            <summary>Subir un PDF anterior sin hoja vinculada</summary>
+          {earlier.error && <p className="message error" role="alert">{earlier.error}</p>}
+          {legacy && !!earlier.data?.assignments.length && !selectedDocument && (
             <form className="signed-upload" onSubmit={upload}>
               <label className="field">
                 <span>Asignación del resguardo</span>
                 <select className="form-input" value={selected} onChange={(event) => setAssignment(event.target.value)} disabled={busy} required>
                   <option value="">Selecciona una asignación</option>
-                  {result.data.assignments.map((item) => (
+                  {earlier.data.assignments.map((item) => (
                     <option key={item.id} value={item.id}>{item.responsible} · {formatDate(item.from)} · {item.active ? 'Vigente' : 'Finalizada'}</option>
                   ))}
                 </select>
               </label>
-              <label className="field">
-                <span>PDF firmado (máx. 8 MB)</span>
-                <input className="form-input" type="file" accept="application/pdf,.pdf" required
-                  onChange={(event) => setFile(event.target.files?.[0] ?? null)} disabled={busy} />
-              </label>
-              <button className="primary-button" disabled={busy || !file || !selected || result.loading}>
-                <Upload size={16} /> {busy ? 'Subiendo…' : 'Subir resguardo firmado'}
-              </button>
+              {fileField}{submit}
             </form>
           )}
+          </details>
         </>
       ) : <AuditSearch query={query} onSearch={(q) => { setQuery(q); setPage(1); }} />}
       {(error || result.error) && <p className="message error" role="alert">{error || result.error}</p>}
       {notice && <p className="message success" role="status">{notice}</p>}
       {result.loading || !result.data?.items.length ?
-        !result.error && <EmptyState loading={result.loading} title="Sin resguardos firmados"
-          hint={equipment ? 'Adjunta el PDF a la asignación de la persona que firmó.' : 'Los PDF cargados desde la ficha de cada equipo aparecerán aquí.'} /> :
+        !result.error && <EmptyState loading={result.loading} title="Sin documentos"
+          hint="Los resguardos generados y los PDF firmados aparecerán aquí." /> :
         <ul className="registry-events">
-          {result.data.items.map((item) => <SignedDocument key={item.id} item={item} linkAsset={!equipment} />)}
+          {result.data.items.map((item) => {
+            const signedPath = item.kind === 'devolucion'
+              ? '/assets/movements/' + item.id + '/attachment?download=1'
+              : item.signedId && '/assets/signed/' + item.signedId + '/pdf';
+            return <li key={item.kind+'-'+item.id}>
+              <div className="registry-event-heading">
+                <strong>{item.responsible}</strong><span className="registry-badge">{item.signedId ? 'Firmado' : 'Pendiente de firma'}</span>
+              </div>
+              <p>{item.kind === 'devolucion' ? 'Acta de devolución' : 'Resguardo'} ·
+                {' '}{formatDate(item.date)} · {item.actor}</p>
+              <a className="text-button" href={assetHref({ kind:'equipo', id:equipment ?? item.equipmentId })}>
+                {item.model} · ID {equipmentFolio(equipment ?? item.equipmentId)} <ArrowUpRight size={14} />
+              </a>
+              <div className="registry-actions">
+                {signedPath && <a className="text-button" href={apiPath(signedPath)} target="_blank" rel="noreferrer"><FileText size={16} /> Ver PDF firmado</a>}
+                {item.originalPdf && <a className="text-button" href={apiPath('/custody/'+item.id+'/pdf')} target="_blank" rel="noreferrer">
+                  <FileText size={16} /> Abrir PDF {item.signedId ? 'original' : 'para firma'}
+                </a>}
+                {item.kind === 'resguardo' && <>
+                  {!item.originalPdf && <button type="button" className="text-button" disabled={busy}
+                    onClick={() => void prepareOriginal(item.id)}>Preparar PDF</button>}
+                  <a className="text-button" href={apiPath('/custody/'+item.id)}>Descargar Word</a>
+                </>}
+                {item.kind === 'resguardo' && !item.signedId && item.linked && <button type="button" className="text-button"
+                  disabled={busy} onClick={() => { setDocument(item.id); setFile(null); setError(''); }}>
+                  <Upload size={16} /> Subir PDF firmado
+                </button>}
+              </div>
+              {selectedDocument?.id === item.id && item.kind === 'resguardo' && (
+                <form className="signed-upload" onSubmit={upload}>
+                  {fileField}
+                  {submit}
+                  <button type="button" className="text-button" disabled={busy} onClick={() => { setDocument(null); setFile(null); }}>Cancelar</button>
+                </form>
+              )}
+            </li>;
+          })}
         </ul>}
       {!!result.data?.items.length && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
     </section>
-  );
-}
-
-function SignedDocument({ item, linkAsset }: { item: SignedCustody; linkAsset: boolean }) {
-  return (
-    <li>
-      <div className="registry-event-heading"><strong>{item.responsible}</strong><span>{formatDate(item.uploadedAt)}</span></div>
-      {linkAsset && <a className="text-button" href={assetHref({ kind: 'equipo', id: item.equipmentId })}>
-        {item.model} <ArrowUpRight size={14} aria-hidden="true" />
-      </a>}
-      <p>Cargó {item.uploadedBy}</p>
-      <a className="text-button" href={base + 'api/assets/signed/' + item.id + '/pdf'} target="_blank" rel="noreferrer">
-        <FileText size={16} aria-hidden="true" /> Ver e imprimir PDF firmado
-      </a>
-    </li>
   );
 }

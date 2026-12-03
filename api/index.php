@@ -6,6 +6,7 @@ define('INVENTARIO_BOOTSTRAPPED', true);
 try {
     require __DIR__ . '/private/src/Repository.php';
     require __DIR__ . '/private/src/Auth.php';
+    require __DIR__ . '/private/src/InventoryDatabase.php';
     if (!is_file(__DIR__ . '/private/config.php')) { throw new RuntimeException('CONFIG_NOT_PRESENT'); }
     $config = require __DIR__ . '/private/config.php';
     if (!is_array($config) || strlen($config['session_secret'] ?? '') < 48 ||
@@ -13,8 +14,10 @@ try {
     $urlPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $prefix = $config['base_path'] . 'api';
     $route = is_string($urlPath) && str_starts_with($urlPath, $prefix . '/') ? substr($urlPath, strlen($prefix)) : '';
+    [$route,$config] = Inventory\inventoryDatabase($route,$config,static fn() =>
+        is_file(__DIR__.'/private/config-nueva.php') ? require __DIR__.'/private/config-nueva.php' : null);
     $upload = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
-        && (Inventory\signedUploadPath($route) || Inventory\movementEvidencePath($route));
+        && (Inventory\signedUploadPath($route) || Inventory\movementEvidencePath($route) || Inventory\custodyPdfUploadPath($route));
     $returnForm = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && Inventory\returnUploadPath($route)
         && strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) === 'multipart/form-data';
     $input = $upload || $returnForm ? false : fopen('php://input', 'rb');
@@ -50,6 +53,12 @@ try {
     foreach ($response['headers'] as $name => $value) { header($name . ': ' . $value); }
     if ($response['body'] instanceof Inventory\DocumentDownload) { echo $response['body']->bytes; }
     elseif ($response['body'] !== null) { echo json_encode($response['body'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR); }
+} catch (Inventory\HttpFailure $error) {
+    http_response_code($error->status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo json_encode(['message'=>$error->getMessage()],JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 } catch (Throwable $error) {
     error_log('Inventario bootstrap ' . get_class($error) . ' ' . $error->getCode());
     http_response_code(503);

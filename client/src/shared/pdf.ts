@@ -2,6 +2,7 @@ import { api, base } from './api';
 import { parseCustodyPdfTemplate, parseCustodySnapshot } from './pdfTypes';
 import type { PdfFonts } from './pdfRender';
 import type { DeviceType } from './types';
+import type { EntityId } from './types';
 
 async function file(path: string): Promise<Uint8Array> {
   const response = await fetch(base + path, {
@@ -28,10 +29,14 @@ export function openPdfWindow(): Window {
   return tab;
 }
 
-function pdfUrl(bytes: Uint8Array): string {
+function pdfBlob(bytes: Uint8Array): Blob {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
-  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/pdf' }));
+  return new Blob([buffer], { type: 'application/pdf' });
+}
+
+function pdfUrl(bytes: Uint8Array): string {
+  const url = URL.createObjectURL(pdfBlob(bytes));
   window.setTimeout(() => URL.revokeObjectURL(url), 120000);
   return url;
 }
@@ -55,16 +60,17 @@ export async function downloadCustodyPdf(
   body?: object,
   type: DeviceType = 'TELEFONO',
   preview?: Window,
-): Promise<void> {
+): Promise<EntityId> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
   const shared = existing?.equipment?.signers?.length || (body && 'shared' in body && body.shared === true);
   if (shared && (existing?.equipment?.type ?? type) !== 'TELEFONO') {
     const [resources, logo, render] = await Promise.all([fonts(), file('grammer-logo.png'), import('./pdfSharedCustody')]);
     const snapshot = existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
     const bytes = await render.renderSharedCustodyPdf(snapshot, resources, logo);
+    if (snapshot.archiveEnabled) await api('/custody/' + snapshot.id + '/pdf', { method:'POST', body:pdfBlob(bytes), csrf });
     if (preview) displayPdf(preview, bytes);
     else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
-    return;
+    return snapshot.id;
   }
   const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
   if ((existing ? existing.equipment?.type : type) === 'TELEFONO') templateQuery.set('recipient', '1');
@@ -81,6 +87,8 @@ export async function downloadCustodyPdf(
         renderSharedCustodyPdf(snapshot, resources, await file('grammer-logo.png')),
       )
     : await render.renderCustodyPdf(template, snapshot, resources);
+  if (snapshot.archiveEnabled) await api('/custody/' + snapshot.id + '/pdf', { method:'POST', body:pdfBlob(bytes), csrf });
   if (preview) displayPdf(preview, bytes);
   else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
+  return snapshot.id;
 }

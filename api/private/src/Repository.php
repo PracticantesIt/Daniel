@@ -90,6 +90,23 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
         $this->query('INSERT INTO auditoria_eventos (actor_usuario_id, accion, entidad, entidad_id, despues, solicitud_id) VALUES (?, ?, ?, ?, ?, ?)',
             [$actor, $action, 'usuarios', $id, $data === null ? null : json_encode($data, JSON_THROW_ON_ERROR), $requestId]);
     }
+    public function initializeNewDatabaseAdmin(string $username, string $hash, string $requestId): ?array
+    {
+        return $this->transaction(function () use ($username,$hash,$requestId): ?array {
+            $this->lockInventory();
+            if ($this->query('SELECT id FROM usuarios LIMIT 1 FOR UPDATE')->fetchColumn() !== false) {
+                $current = $this->findUser($username);
+                return $current && hash_equals($current['password_hash'],$hash) ? $current : null;
+            }
+            $role = $this->query("SELECT id FROM roles WHERE codigo='ADMIN'")->fetchColumn();
+            if ($role === false) { throw new \RuntimeException('INITIAL_ADMIN_ROLE'); }
+            $this->query('INSERT INTO usuarios (nombre_usuario,password_hash) VALUES (?,?)',[$username,$hash]);
+            $id = $this->connection()->lastInsertId();
+            $this->query('INSERT INTO usuario_roles (usuario_id,rol_id) VALUES (?,?)',[$id,(string)$role]);
+            $this->audit('ADMIN_INICIAL_CREADO',$id,$id,['nombre_usuario'=>$username],$requestId);
+            return $this->findUser($username);
+        });
+    }
     public function ping(): void
     {
         foreach (['usuarios', 'usuario_roles', 'roles', 'sesiones_usuario', 'auth_limites', 'auditoria_eventos'] as $table) {

@@ -46,11 +46,13 @@ export interface EquipmentResponsible {
   assignmentId: EntityId;
   id: EntityId;
   name: string;
+  payroll?: string;
 }
 export function parseEquipmentResponsibles(value: unknown): EquipmentResponsible[] {
   return array(value, (entry) => {
     const row = object(entry);
-    return { assignmentId: entityId(row.assignmentId), id: entityId(row.id), name: text(row.name) };
+    return { assignmentId: entityId(row.assignmentId), id: entityId(row.id), name: text(row.name),
+      ...(row.payroll == null ? {} : { payroll: text(row.payroll) }) };
   });
 }
 export interface EquipmentRecord {
@@ -166,6 +168,7 @@ export interface ResponsibleOption {
   name: string;
   area: string | null;
   equipment?: string | null;
+  payroll?: string;
 }
 export interface EquipmentOptions {
   catalogs: Catalogs;
@@ -183,7 +186,8 @@ export function parseEquipmentOptions(value: unknown): EquipmentOptions {
     }),
     responsibles: array(r.responsibles, (value) => {
       const s = object(value);
-      return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area), equipment: nullableText(s.equipment ?? null) };
+      return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area), equipment: nullableText(s.equipment ?? null),
+        ...(s.payroll == null ? {} : { payroll: text(s.payroll) }) };
     }),
     parents: array(r.parents, linked),
   };

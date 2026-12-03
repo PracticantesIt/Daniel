@@ -28,12 +28,14 @@ import type { ZebraSettings } from '../../shared/zebraPrint';
 import { entityId } from '../../shared/types';
 import { assetHref, assetRetired } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
+import { equipmentFolio, equipmentSearch } from '../../shared/inventoryDatabase';
+import { api } from '../../shared/api';
 
 const searchPrompts: Record<DeviceType, string> = {
-  LAPTOP: 'Serie, modelo o usuario',
-  PC: 'Serie, modelo o usuario',
-  TELEFONO: 'IMEI, número, modelo o usuario',
-  OTRO: 'Modelo o usuario',
+  LAPTOP: 'ID, serie, modelo o usuario',
+  PC: 'ID, serie, modelo o usuario',
+  TELEFONO: 'ID, IMEI, número, modelo o usuario',
+  OTRO: 'ID, modelo o usuario',
 };
 const identificationNotes: Record<DeviceType, string> = {
   LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
@@ -44,7 +46,7 @@ const identificationNotes: Record<DeviceType, string> = {
 function equipmentQueryFromHash(): string {
   const id = new URLSearchParams(window.location.hash.split('?')[1]).get('equipo');
   if (!id) return '';
-  try { return entityId(id); }
+  try { return equipmentFolio(entityId(id)); }
   catch { return ''; }
 }
 
@@ -63,7 +65,7 @@ function AvailableEquipmentDialog({ type, onSelect, onClose, onExpired }: {
   const [page, setPage] = useState(1);
   const input = useRef<HTMLInputElement>(null);
   const result = useResource(
-    '/equipment?' + new URLSearchParams({ type, available: '1', q: search, page: String(page) }),
+    '/equipment?' + new URLSearchParams({ type, available: '1', ...equipmentSearch(search), page: String(page) }),
     parseEquipmentPage,
     onExpired,
   );
@@ -81,7 +83,7 @@ function AvailableEquipmentDialog({ type, onSelect, onClose, onExpired }: {
     return () => window.clearTimeout(timer);
   }, [query, search]);
   const loading = result.loading || query.trim() !== search;
-  const filterPlaceholder = type === 'TELEFONO' ? 'Modelo o IMEI' : 'Modelo o número de serie';
+  const filterPlaceholder = type === 'TELEFONO' ? 'ID, modelo o IMEI' : 'ID, modelo o número de serie';
   return (
     <RecordDialog title="Asignar un equipo disponible" subtitle={typeLabels[type]} onClose={onClose}>
       <div className="record-body" aria-busy={loading}>
@@ -106,7 +108,7 @@ function AvailableEquipmentDialog({ type, onSelect, onClose, onExpired }: {
                   <button type="button" className="text-button" onClick={() => onSelect(record)}>
                     {record.model}{identifier && ' · ' + identifier}
                   </button>
-                  {record.location && <p>{record.location}</p>}
+                  <p>ID {equipmentFolio(record.id)}{record.location && ' · ' + record.location}</p>
                 </li>
               );
             })}
@@ -161,7 +163,7 @@ export function EquipmentPage({
   } | null>(null);
   const [printNotice, setPrintNotice] = useState('');
   const list = useResource(
-    '/equipment?' + new URLSearchParams({ type, q: query, stateId: 'all', page: String(page), ...(availableOnly ? {available:'1'} : {}) }),
+    '/equipment?' + new URLSearchParams({ type, ...equipmentSearch(query), stateId: 'all', page: String(page), ...(availableOnly ? {available:'1'} : {}) }),
     parseEquipmentPage,
     onExpired,
   );
@@ -511,6 +513,8 @@ export function EquipmentPage({
                   .filter((column) => column.key !== 'notes' && column.key !== 'components')
                   .map((column) => [column.label, column.value(view)]),
                 ['Estatus', equipmentStatusLabel(view)],
+                ...(view.responsibles ?? []).filter((person) => person.payroll)
+                  .map((person) => ['Nómina · ' + person.name, person.payroll]),
                 ...(view.type === 'OTRO' && view.parentId ? [['Equipo principal', options.data?.parents.find((parent) => parent.id === view.parentId)?.model ?? 'Equipo asociado']] : []),
                 ['Registro', formatDate(view.createdAt)],
               ].map(([label, value]) => (
@@ -601,6 +605,7 @@ export function EquipmentPage({
         <LabelPrintDialog
           record={labelPrint.record}
           settings={labelPrint.settings}
+          onRegister={(body) => api('/equipment/' + labelPrint.record.id + '/label',{method:'POST',body,csrf:session.csrfToken})}
           onClose={() => setLabelPrint(null)}
           onPrinted={() => {
             setPrintNotice('Etiqueta de ' + labelPrint.record.model + ' enviada a ' + labelPrint.settings.printer.name + '.');

@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Download, FileText, Printer } from 'lucide-react';
+import { Download, FileText } from 'lucide-react';
 import { ApiError, downloadDocx } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
-import { mexicoToday, parseCustodyList, parsePrices, peso } from '../../shared/custody';
-import { openPdfWindow } from '../../shared/pdf';
+import { mexicoToday, parsePrices, peso } from '../../shared/custody';
 import { SignedCustodySection } from '../assets/AssetAuditViews';
 import { errorMessage } from '../../shared/types';
-import type { CatalogModel, Session } from '../../shared/types';
+import type { CatalogModel, EntityId, Session } from '../../shared/types';
+import { equipmentFolio } from '../../shared/inventoryDatabase';
 import type { EquipmentRecord } from '../../shared/records';
 
 export function CustodyDialog({
@@ -24,7 +24,8 @@ export function CustodyDialog({
   onExpired: () => void;
 }) {
   const prices = useResource('/prices?modelId=' + record.modelId, parsePrices, onExpired);
-  const previous = useResource('/equipment/' + record.id + '/custody', parseCustodyList, onExpired);
+  const [archiveRevision, setArchiveRevision] = useState(0);
+  const [document, setDocument] = useState<EntityId | null>(null);
   const [date, setDate] = useState(mexicoToday);
   const [model, setModel] = useState(record.model);
   const [priceId, setPriceId] = useState('manual');
@@ -40,36 +41,25 @@ export function CustodyDialog({
   const availablePrices = prices.data?.filter((p) => p.currency === currency) ?? [];
   const selected = availablePrices.find((p) => p.id === priceId);
   const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
-  async function download(endpoint: string, body?: object, format: 'pdf' | 'word' | 'print' = 'pdf') {
+  async function download(endpoint: string, body: object, format: 'pdf' | 'word') {
     if (busy) return;
     setBusy(true);
     setError('');
     setNotice('');
-    let tab: Window | undefined;
     try {
-      if (format === 'print') tab = openPdfWindow();
       if (format === 'word')
-        await downloadDocx(endpoint, body ? { method: 'POST', body, csrf: session.csrfToken } : {});
+        await downloadDocx(endpoint, { method: 'POST', body, csrf: session.csrfToken });
       else {
         const { downloadCustodyPdf } = await import('../../shared/pdf');
-        await downloadCustodyPdf(
-          body ? endpoint : endpoint + '/pdf-data',
-          session.csrfToken,
-          body,
-          record.type,
-          tab,
-        );
+        setDocument(await downloadCustodyPdf(endpoint,session.csrfToken,body,record.type));
       }
-      setNotice(format === 'print' ? 'Resguardo abierto para imprimir.' : format === 'pdf' ? 'Resguardo descargado en PDF.' : 'Resguardo descargado en Word.');
+      setNotice('Resguardo descargado. Cuando esté firmado, adjunta el PDF en la lista de abajo.');
     } catch (failure: unknown) {
-      tab?.close();
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
     } finally {
-      if (body) {
-        previous.reload();
-        prices.reload();
-      }
+      setArchiveRevision((current) => current + 1);
+      prices.reload();
       setBusy(false);
     }
   }
@@ -95,7 +85,7 @@ export function CustodyDialog({
   return (
     <RecordDialog
       title="Hoja de resguardo"
-      subtitle={record.model + (record.serial ? ' · Serie ' + record.serial : '')}
+      subtitle={record.model + ' · ID ' + equipmentFolio(record.id) + (record.serial ? ' · Serie ' + record.serial : '')}
       busy={busy}
       onClose={onClose}
       wide
@@ -260,53 +250,8 @@ export function CustodyDialog({
           </button>
         </div>
       </form>
-      <section className="custody-previous">
-        <h3>Resguardos generados</h3>
-        <p>Las últimas 30 copias conservan los datos y precios de su fecha de generación.</p>
-        {previous.error ? (
-          <p className="message error" role="alert">
-            {previous.error}
-          </p>
-        ) : previous.loading ? (
-          <p role="status">Cargando documentos…</p>
-        ) : !previous.data?.length ? (
-          <p>Aún no se ha generado un resguardo para este equipo.</p>
-        ) : (
-          <ul>
-            {previous.data.map((item) => (
-              <li key={item.id}>
-                <span>
-                  <strong>{item.date + ' · ' + peso(item.amount, item.currency)}</strong>
-                  <small>{item.model}</small>
-                </span>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void download('/custody/' + item.id)}
-                  disabled={busy}
-                >
-                  <Download size={15} />
-                  PDF
-                </button>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void download('/custody/' + item.id, undefined, 'word')}
-                  disabled={busy}
-                >
-                  <Download size={15} />
-                  Word
-                </button>
-                <button type="button" className="text-button" onClick={() => void download('/custody/' + item.id, undefined, 'print')} disabled={busy}>
-                  <Printer size={15} /> Imprimir
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       <div className="record-body">
-        <SignedCustodySection equipment={record.id} session={session} onExpired={onExpired} />
+        <SignedCustodySection equipment={record.id} session={session} onExpired={onExpired} revision={archiveRevision} focused={document} />
       </div>
     </RecordDialog>
   );

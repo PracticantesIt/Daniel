@@ -26,13 +26,18 @@ final class Destination
             $people = [];
             foreach ($data['responsibles'] as $person) {
                 if (!is_object($person)) { throw new HttpFailure(400, 'Responsable inválido.'); }
-                $person = get_object_vars($person); exactFields($person,['responsibleId','responsibleName']);
+                $person = get_object_vars($person); exactFields($person,['responsibleId','responsibleName',
+                    ...(array_key_exists('payroll',$person) ? ['payroll'] : [])]);
                 $personId = EntityId::optional($person['responsibleId']);
                 $personName = optionalText($person['responsibleName'],180);
                 if (($personId === null) === ($personName === null)) {
                     throw new HttpFailure(400,'Selecciona una persona existente o escribe su nombre.');
                 }
-                $people[] = ['id'=>$personId,'name'=>$personName];
+                $payroll = optionalText($person['payroll'] ?? null,24);
+                if ($payroll !== null && !preg_match('/^[0-9]{1,24}$/D',$payroll)) {
+                    throw new HttpFailure(400,'La nómina solo admite dígitos.');
+                }
+                $people[] = ['id'=>$personId,'name'=>$personName,'payroll'=>$payroll];
             }
         }
         return new self(EntityId::optional($data['areaId']), EntityId::optional($data['locationId']), $id, $name, $people);
@@ -120,14 +125,24 @@ interface EquipmentRepository
     public function dashboard(): array;
     public function saveEquipment(UserId $actor, ?EntityId $id, EquipmentInput $input, string $requestId): array;
     public function retireEquipment(UserId $actor, EntityId $id, array $input, string $requestId): EquipmentRecord;
+    public function recordLabel(UserId $actor, EntityId $id, array $label, string $requestId): void;
 }
 trait ManagesEquipment
 {
+    private bool $identitySchema = false;
+
+    private function hasIdentitySchema(): bool
+    {
+        return $this->identitySchema || ($this->identitySchema = (int)$this->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='responsables' AND COLUMN_NAME IN ('numero_nomina','area_origen_id')")->fetchColumn() === 2);
+    }
+
     private function equipmentSelect(): string
     {
+        $payroll = $this->hasIdentitySchema() ? ", 'payroll',rx.numero_nomina" : '';
         return "SELECT e.*, t.codigo AS tipo, m.nombre AS modelo, b.nombre AS marca, s.codigo AS estado_codigo, s.nombre AS estado_nombre,
             a.responsable_id, r.nombre AS responsable, a.area_id, ar.nombre AS area, a.ubicacion_id, u.nombre AS ubicacion,
-            (SELECT JSON_ARRAYAGG(JSON_OBJECT('assignmentId',CAST(ax.id AS CHAR),'id',CAST(rx.id AS CHAR),'name',rx.nombre,'area',ax_area.nombre) ORDER BY ax.id)
+            (SELECT JSON_ARRAYAGG(JSON_OBJECT('assignmentId',CAST(ax.id AS CHAR),'id',CAST(rx.id AS CHAR),'name',rx.nombre,'area',ax_area.nombre$payroll) ORDER BY ax.id)
                 FROM asignaciones ax JOIN responsables rx ON rx.id=ax.responsable_id JOIN areas ax_area ON ax_area.id=ax.area_id
                 WHERE ax.equipo_id=e.id AND ax.vigente=1) AS responsables,
             (SELECT JSON_ARRAYAGG(JSON_OBJECT('value', i.imei, 'slot', i.ranura) ORDER BY i.ranura) FROM equipo_imeis i WHERE i.equipo_id=e.id) AS imeis,
@@ -150,9 +165,10 @@ trait ManagesEquipment
     }
     public function equipmentPage(array $query): array
     {
-        queryFields($query, ['q','type','stateId','available','page']);
+        queryFields($query, ['id','q','type','stateId','available','page']);
         $search = queryText($query,'q'); $type = queryText($query,'type',20,'all'); $state = queryText($query,'stateId',20,'all'); $page = queryPage($query);
         $where = ' WHERE 1=1'; $values = [];
+        if (isset($query['id'])) { $where .= ' AND e.id=?'; $values[] = EntityId::parse($query['id'])->value; }
         if (assetChoice(queryText($query,'available',1,'0'),['0','1'],'Filtro de disponibilidad inválido.') === '1') {
             $where .= " AND s.codigo IN ('OPERATIVO','ALMACEN','LEGADO_1')
                 AND NOT EXISTS (SELECT 1 FROM asignaciones usada WHERE usada.equipo_id=e.id
@@ -177,7 +193,9 @@ trait ManagesEquipment
     {
         $catalogs = $this->catalogs();
         $states = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo'],'name'=>$r['nombre']], $this->query('SELECT id,codigo,nombre FROM estados_equipo ORDER BY nombre')->fetchAll());
-        $responsibles = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area'],'equipment'=>$r['equipo']], $this->query("SELECT r.id,r.nombre, MAX(ar.nombre) AS area,
+        $payroll = $this->hasIdentitySchema() ? 'MAX(r.numero_nomina)' : 'NULL';
+        $responsibles = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area'],'equipment'=>$r['equipo'],
+            'payroll'=>$r['nomina']], $this->query("SELECT r.id,r.nombre, $payroll AS nomina, MAX(ar.nombre) AS area,
             (SELECT CONCAT_WS(' · ',mr.nombre,er.numero_serie) FROM asignaciones ax JOIN equipos er ON er.id=ax.equipo_id
                 JOIN modelos mr ON mr.id=er.modelo_id WHERE ax.responsable_id=r.id ORDER BY ax.vigente DESC,ax.iniciada_en DESC LIMIT 1) AS equipo
             FROM responsables r LEFT JOIN asignaciones a ON a.responsable_id=r.id AND a.vigente=1 LEFT JOIN areas ar ON ar.id=a.area_id
@@ -249,6 +267,43 @@ trait ManagesEquipment
         return ['responsibleId'=>$responsible,'name'=>$row['nombre']];
     }
 
+    private function resolveAssignmentPerson(array $person, string $area): ?string
+    {
+        $id = $person['id']?->value;
+        $name = $person['name'];
+        $payroll = $person['payroll'] ?? null;
+        if (!$this->hasIdentitySchema()) {
+            if ($payroll !== null) { throw new HttpFailure(503,'Aplica 018_identidad_resguardos.sql para registrar la nómina.'); }
+            if ($id !== null && !$this->query('SELECT id FROM responsables WHERE id=? AND activo=1',[$id])->fetchColumn()) {
+                throw new HttpFailure(400,'Responsable no disponible.');
+            }
+            return $id ?? ($name === null ? null : $this->resolveResponsibleName($name,$area));
+        }
+        if ($payroll !== null) {
+            $owner = $this->query('SELECT id,nombre,activo FROM responsables WHERE numero_nomina=? FOR UPDATE',[$payroll])->fetch();
+            if ($owner) {
+                $sameName = $name !== null && (bool)$this->query('SELECT 1 FROM responsables WHERE id=? AND nombre=?',[$owner['id'],$name])->fetchColumn();
+                if (!$owner['activo'] || ($id !== null ? $id !== (string)$owner['id'] : !$sameName)) {
+                    throw new HttpFailure(409,'Esa nómina pertenece a otro responsable. Revisa la persona y la nómina.');
+                }
+                $id = (string)$owner['id'];
+            }
+        }
+        if ($id === null && $name !== null) {
+            $id = $this->resolveResponsibleName($name,$area);
+        }
+        if ($id === null) { return null; }
+        $current = $this->query('SELECT tipo,numero_nomina FROM responsables WHERE id=? AND activo=1 FOR UPDATE',[$id])->fetch();
+        if (!$current) { throw new HttpFailure(400,'Responsable no disponible.'); }
+        if ($payroll !== null && ($current['tipo'] !== 'PERSONA' || $current['numero_nomina'] !== null && $current['numero_nomina'] !== $payroll)) {
+            throw new HttpFailure(409,'El responsable seleccionado tiene otra nómina o no corresponde a una persona.');
+        }
+        $this->query('UPDATE responsables SET numero_nomina=COALESCE(numero_nomina,?),
+            area_origen_id=COALESCE(area_origen_id,(SELECT a.area_id FROM asignaciones a WHERE a.responsable_id=?
+              ORDER BY a.iniciada_en,a.id LIMIT 1),?) WHERE id=?',[$payroll,$id,$area,$id]);
+        return $id;
+    }
+
     private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId): bool
     {
         $current=$this->query('SELECT a.*,ar.nombre AS area_nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
@@ -264,14 +319,7 @@ trait ManagesEquipment
             }
             $people=$destination->responsibles ?? [['id'=>$destination->responsibleId,'name'=>$destination->responsibleName]];
             foreach ($people as $person) {
-                $responsible=$person['id']?->value;
-                if ($responsible!==null) {
-                    if (!$this->query('SELECT id FROM responsables WHERE id=? AND activo=1',[$responsible])->fetch()) {
-                        throw new HttpFailure(400,'Responsable no disponible.');
-                    }
-                } elseif ($person['name']!==null) {
-                    $responsible=$this->resolveResponsibleName($person['name'],$destination->areaId->value);
-                }
+                $responsible=$this->resolveAssignmentPerson($person,$destination->areaId->value);
                 $key=$responsible ?? '0';
                 if (array_key_exists($key,$targets)) { throw new HttpFailure(400,'Una persona no puede repetirse en la asignación.'); }
                 $targets[$key]=$responsible;
@@ -499,6 +547,19 @@ trait ManagesEquipment
             return $after;
         });
     }
+
+    public function recordLabel(UserId $actor, EntityId $id, array $label, string $requestId): void
+    {
+        $this->transaction(function () use ($actor,$id,$label,$requestId): void {
+            $this->lockEditor($actor);
+            $item = $this->equipment($id)->jsonSerialize();
+            if ($label['responsibleId'] !== null && !in_array($label['responsibleId'],array_column($item['responsibles'],'id'),true)) {
+                throw new HttpFailure(409,'El responsable de la etiqueta ya no está asignado a este equipo.');
+            }
+            $this->changeAudit('ETIQUETA_ZEBRA_ENVIADA','equipos',$id->value,$actor,null,
+                ['equipmentId'=>$id->value,'model'=>$item['model']]+$label,$requestId,$id->value);
+        });
+    }
 }
 function handleEquipment(string $method, string $path, array $query, array $body, EquipmentRepository $repo, UserId $actor, string $requestId): array
 {
@@ -513,6 +574,18 @@ function handleEquipment(string $method, string $path, array $query, array $body
     }
     if ($method==='POST' && preg_match('#^/equipment/([^/]+)/retire$#D',$path,$m)) {
         return [200,$repo->retireEquipment($actor,new EntityId($m[1]),secureDisposalInput($body),$requestId)];
+    }
+    if ($method==='POST' && preg_match('#^/equipment/([1-9][0-9]{0,19})/label$#D',$path,$m)) {
+        queryFields($query,[]);
+        exactFields($body,['kind','responsibleId','line','serial']);
+        $label = [
+            'kind'=>assetChoice($body['kind'],['inventory','line'],'Formato de etiqueta inválido.'),
+            'responsibleId'=>EntityId::optional($body['responsibleId'])?->value,
+            'line'=>optionalText($body['line'],24),
+            'serial'=>optionalText($body['serial'],100),
+        ];
+        $repo->recordLabel($actor,new EntityId($m[1]),$label,$requestId);
+        return [204,null];
     }
     throw new HttpFailure(404,'Recurso no encontrado.');
 }

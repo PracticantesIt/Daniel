@@ -143,6 +143,7 @@ test('Etiquetas: muestra la última entrega en almacén y el responsable actual 
 
 test('Inventarios: columnas propias por categoría, datos escapados e identidades solo donde corresponden', () => {
   const computerColumns = [
+    'ID',
     'Usuario',
     'Área',
     'Lugar',
@@ -155,8 +156,8 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
   const expected: Record<DeviceType, string[]> = {
     LAPTOP: computerColumns,
     PC: computerColumns,
-    TELEFONO: ['Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
-    OTRO: ['Usuario', 'Área', 'Modelo', 'Descripción', 'Cantidad'],
+    TELEFONO: ['ID', 'Usuario', 'Área', 'Número', 'Modelo', 'IMEI', 'Observaciones'],
+    OTRO: ['ID', 'Usuario', 'Área', 'Modelo', 'Descripción', 'Cantidad'],
   };
   for (const type of ['LAPTOP', 'PC', 'TELEFONO', 'OTRO'] as DeviceType[]) {
     const columns = equipmentColumns(type);
@@ -181,7 +182,7 @@ test('Inventarios: columnas propias por categoría, datos escapados e identidade
     assert.equal(html.includes('>4421111111<'), type === 'TELEFONO');
     assert(!html.includes('+524421111111'));
     assert(html.includes('scope="col"'));
-    assert(!columns.some((column) => column.key === 'id') && !html.includes('Id ' + sampleId));
+    assert.equal(columns.find((column) => column.key === 'id')?.value(sampleRecord), '1-' + sampleId);
     assert(!html.includes('LAP1'));
     if (type === 'OTRO') {
       assert(html.includes('Cada fila representa una unidad de inventario.'));

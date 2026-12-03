@@ -31,11 +31,15 @@ trait ManagesAssetReturns
 
     private function returnAssignment(EntityId $assignment, bool $lock = false): array
     {
-        $row = $this->query('SELECT a.equipo_id,a.responsable_id,a.vigente,r.nombre AS responsable,ar.nombre AS area,
+        $origin = $this->hasIdentitySchema() ? 'r.area_origen_id,' : '';
+        $row = $this->query("SELECT a.equipo_id,a.responsable_id,a.vigente,r.nombre AS responsable,ar.nombre AS area,
+            (SELECT origen.nombre FROM areas origen WHERE origen.id=COALESCE($origin
+                (SELECT primera.area_id FROM asignaciones primera WHERE primera.responsable_id=r.id
+                  ORDER BY primera.iniciada_en,primera.id LIMIT 1),a.area_id)) AS area_entrega,
             a.area_id,a.ubicacion_id,
             l.nombre AS ubicacion,v.modelo,v.tipo,v.numero_serie,v.actualizado_en,v.estado_operativo
             FROM asignaciones a JOIN responsables r ON r.id=a.responsable_id JOIN areas ar ON ar.id=a.area_id
-            JOIN ubicaciones l ON l.id=a.ubicacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id WHERE a.id=?'
+            JOIN ubicaciones l ON l.id=a.ubicacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id WHERE a.id=?"
             . ($lock ? ' FOR UPDATE' : ''),[$assignment->value])->fetch();
         if (!$row) { throw new HttpFailure(404,'Asignación con responsable no encontrada.'); }
         $identifiers = match ($row['tipo']) {
@@ -47,7 +51,7 @@ trait ManagesAssetReturns
         return [
             'assignmentId'=>$assignment->value, 'equipmentId'=>(string)$row['equipo_id'],
             'responsibleId'=>(string)$row['responsable_id'], 'responsible'=>$row['responsable'],
-            'area'=>$row['area'], 'location'=>$row['ubicacion'], 'model'=>$row['modelo'],
+            'area'=>$row['area'], 'deliveredArea'=>$row['area_entrega'] ?? $row['area'], 'location'=>$row['ubicacion'], 'model'=>$row['modelo'],
             'areaId'=>(string)$row['area_id'], 'locationId'=>(string)$row['ubicacion_id'],
             'active'=>$row['vigente'] !== null, 'equipmentVersion'=>$row['actualizado_en'],
             'retired'=>in_array($row['estado_operativo'],['BAJA','LEGADO_3'],true)
@@ -90,11 +94,13 @@ trait ManagesAssetReturns
         $data = [
             'equipmentVersion'=>$context['equipmentVersion'], 'equipmentId'=>$context['equipmentId'],
             'responsible'=>$context['responsible'], 'model'=>$context['model'], 'area'=>$context['area'], 'location'=>$context['location'],
+            'deliveredArea'=>$context['deliveredArea'],
             'identifierLabel'=>$context['identifierLabel'], 'identifier'=>$context['identifiers'][$match], 'date'=>$input['date'],
             'accessories'=>$input['accessories'],'condition'=>$input['condition'],'damage'=>$input['damage'],'backup'=>$input['backup'],
             'completeness'=>$input['completeness'],
             'handover'=>$handover,
         ];
+        if (isset($input['receivedBy'])) { $data['receivedBy'] = $input['receivedBy']; }
         if (isset($input['valuation'])) {
             if ($input['completeness'] !== 'INCOMPLETO') {
                 throw new HttpFailure(400,'Registra un valor solo cuando haya faltantes.');
@@ -357,6 +363,7 @@ function returnPrepareInput(array $body): array
     exactFields($body,['version','identityConfirmed','responsibleId','identifier','date','accessories','condition','damage','backup',
         ...(array_key_exists('completeness',$body)?['completeness']:[]),
         ...(array_key_exists('valuation',$body)?['valuation']:[]),
+        ...(array_key_exists('receivedBy',$body)?['receivedBy']:[]),
         ...(array_key_exists('handover',$body)?['handover']:[])]);
     if ($body['identityConfirmed'] !== true) { throw new HttpFailure(400,'Confirma la identidad de quien devuelve el equipo.'); }
     $input = [
@@ -366,6 +373,7 @@ function returnPrepareInput(array $body): array
         'accessories'=>dataText($body['accessories'],750,true),
         'condition'=>assetChoice($body['condition'],['BUENO','DESGASTE','DANADO'],'Selecciona el estado físico.'),
         'damage'=>dataText($body['damage'],750,true),'backup'=>optionalText($body['backup'],500,true),
+        'receivedBy'=>optionalText($body['receivedBy'] ?? null,180),
         'completeness'=>isset($body['completeness'])
             ? assetChoice($body['completeness'],['COMPLETO','INCOMPLETO'],'Indica si el equipo se entregó completo.') : null,
         'handover'=>array_key_exists('handover',$body) ? handoverInput($body['handover']) : null,

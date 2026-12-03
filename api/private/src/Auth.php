@@ -22,10 +22,14 @@ function createPassword(string $password): string
     return password_hash($password, PASSWORD_ARGON2ID, ['memory_cost' => 65536, 'time_cost' => 3, 'threads' => 1]);
 }
 function csrf(array $config, string $token): string { return base64url(hash_hmac('sha256', $token, $config['session_secret'], true)); }
-function cookieName(array $config): string { return $config['production'] ? '__Secure-grammer_session' : 'grammer_session'; }
+function cookieName(array $config): string
+{
+    $name = $config['production'] ? '__Secure-grammer_session' : 'grammer_session';
+    return ($config['database_key'] ?? '') === 'nueva' ? $name . '_nueva' : $name;
+}
 function cookieHeader(array $config, string $token, bool $clear = false): string
 {
-    return cookieName($config) . '=' . $token . '; Path=' . $config['base_path'] . '; Max-Age=' . ($clear ? 0 : SESSION_COOKIE_DAYS * 86400)
+    return cookieName($config) . '=' . $token . '; Path=' . ($config['cookie_path'] ?? $config['base_path']) . '; Max-Age=' . ($clear ? 0 : SESSION_COOKIE_DAYS * 86400)
         . ($clear ? '; Expires=Thu, 01 Jan 1970 00:00:00 GMT' : '')
         . ($config['production'] ? '; Secure' : '') . '; HttpOnly; SameSite=Strict';
 }
@@ -65,7 +69,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         $path = $request['path'];
         $body = [];
         $movementUpload = $method === 'POST' && movementEvidencePath($path);
-        $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload);
+        $generatedUpload = $method === 'POST' && custodyPdfUploadPath($path);
+        $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload || $generatedUpload);
         $returnForm = false;
         if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
             if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
@@ -102,7 +107,12 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $username)) { throw new HttpFailure(400, 'Revisa el usuario y la contraseña.'); }
             limit($repo, $config, 'login-user', $username, 10);
             $user = $repo->findUser($username);
-            $valid = password_verify($body['password'], $user['password_hash'] ?? $config['dummy_hash']);
+            $initial = ($config['database_key'] ?? null) === 'nueva' ? ($config['initial_admin'] ?? null) : null;
+            $initialHash = $initial && $initial['username'] === $username ? $initial['hash'] : null;
+            $valid = password_verify($body['password'],$user['password_hash'] ?? $initialHash ?? $config['dummy_hash']);
+            if (!$user && $valid && $initialHash !== null && $repo instanceof DatabaseRepository) {
+                $user = $repo->initializeNewDatabaseAdmin($username,$initialHash,$requestId);
+            }
             if (!$user || !$valid || !$user['activo'] || $user['bloqueado']) {
                 $repo->loginFailure($username, $requestId);
                 throw new HttpFailure(401, 'Usuario o contraseña incorrectos.');
@@ -122,7 +132,15 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 limit($repo, $config, 'custody-write', (string)$user['id'], 60);
             }
             if (!$repo instanceof CustodyRepository) { throw new \RuntimeException('CUSTODY_REPOSITORY'); }
-            [$status,$payload] = handleCustody($method,$path,$request['query'] ?? [],$body,$repo,new UserId((string)$user['id']),$requestId);
+            if ($generatedUpload) {
+                queryFields($request['query'] ?? [],[]);
+                $bytes = isset($request['readUpload']) ? $request['readUpload']() : $request['body'];
+                $repo->archiveCustodyPdf(new UserId((string)$user['id']),new EntityId(explode('/',$path)[2]),$bytes,$requestId);
+                $status = 204;
+                $payload = null;
+            } else {
+                [$status,$payload] = handleCustody($method,$path,$request['query'] ?? [],$body,$repo,new UserId((string)$user['id']),$requestId);
+            }
         } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
             $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
             if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
@@ -162,9 +180,11 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                     $assignment = new EntityId(explode('/',$path)[3]);
                     $bytes = isset($request['readUpload']) ? $request['readUpload']() : $request['body'];
                     $status = 201;
-                    $payload = $movementUpload
-                        ? $repo->uploadMovementEvidence($actor,$assignment,$bytes,$requestId)
-                        : $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId);
+                    $payload = match (true) {
+                        $movementUpload => $repo->uploadMovementEvidence($actor,$assignment,$bytes,$requestId),
+                        str_starts_with($path,'/assets/custody/') => $repo->uploadSignedDocument($actor,$assignment,$bytes,$requestId),
+                        default => $repo->uploadSignedCustody($actor,$assignment,$bytes,$requestId),
+                    };
                 } elseif ($returnForm) {
                     queryFields($request['query'] ?? [],[]);
                     $body = $request['returnFields'] ?? [];

@@ -284,6 +284,7 @@ trait ManagesAssets
             ORDER BY m.fecha DESC,m.id DESC LIMIT 1";
         $unresolved = implode(' OR ', array_map(static fn(string $key): string =>
             "COALESCE(JSON_VALUE(m.controles,'$.$key'),'PENDIENTE') NOT IN ('VERIFICADO','NO_APLICA')", ASSET_CONTROLS));
+        $signed = $this->signedAssignments();
         $conditions = [
             'owner'=>"NOT $retired AND propietario IS NULL",
             'inventory'=>"NOT $retired AND (departamento IS NULL OR ubicacion IS NULL OR (origen='equipo' AND
@@ -301,7 +302,7 @@ trait ManagesAssets
             'receipt'=>"NOT $retired AND origen='equipo' AND EXISTS (
                 SELECT 1 FROM asignaciones persona WHERE persona.equipo_id=activos.referencia AND persona.vigente=1
                     AND persona.responsable_id IS NOT NULL $receiptSince
-                    AND NOT EXISTS (SELECT 1 FROM resguardos_firmados f WHERE f.asignacion_id=persona.id)
+                    AND NOT EXISTS (SELECT 1 FROM ($signed) f WHERE f.asignacion_id=persona.id)
                     AND NOT EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.activo_id=activos.perfil AND m.asignacion_id=persona.id
                         AND m.tipo='RECEPCION' AND m.resultado='FIRMADA' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL))",
             'verification'=>"NOT $retired AND (verificado IS NULL OR DATE_ADD(verificado,INTERVAL 1 YEAR)<=UTC_DATE()
@@ -701,7 +702,7 @@ trait ManagesAssets
         return [
             'support'=>$supportByAsset,
             'trace'=>$this->assetTraceForReport($limit),
-            'signed'=>$this->query('SELECT asignacion_id,CAST(MAX(id) AS CHAR) AS id FROM resguardos_firmados GROUP BY asignacion_id')
+            'signed'=>$this->query('SELECT asignacion_id,CAST(MAX(id) AS CHAR) AS id FROM (' . $this->signedAssignments() . ') firmados GROUP BY asignacion_id')
                 ->fetchAll(\PDO::FETCH_KEY_PAIR),
             'assets'=>array_map(fn(array $row): array => $this->assetRecord($row), $registrations),
             'assignments'=>array_map(fn(array $row): array => $this->trackingRow($row), $assignments),
@@ -741,6 +742,10 @@ function handleAssets(string $method, string $path, array $query, array $body, A
             return [200,$repo->signedCustodyPdf(new EntityId($document[2]))];
         }
         throw new HttpFailure(404, 'Recurso no encontrado.');
+    }
+    if ($method === 'GET' && ($path === '/assets/documents' || preg_match('#^/assets/equipo/([1-9][0-9]{0,19})/documents$#D',$path,$library))) {
+        if (!$editor) { throw new HttpFailure(403,'Los resguardos requieren permiso de edición.'); }
+        return [200,$repo->custodyLibrary($query,isset($library[1]) ? new EntityId($library[1]) : null)];
     }
     if ($path === '/assets/departures' || str_starts_with($path, '/assets/departures/')) {
         return handleAssetDepartures($method,$path,$query,$body,$repo,$actor,$editor,$requestId);

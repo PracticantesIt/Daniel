@@ -3,7 +3,18 @@ import { randomBytes } from 'node:crypto';
 // Hash publico de una frase ficticia, usado solo para igualar el trabajo del login fallido.
 export const dummyHash = '$argon2id$v=19$m=65536,t=3,p=1$DwF49D5/IJW74aub2YPjoA$L9bEx0FlOc64NsVv4Ja9igZVFeMOZsUV3HauwPVOhJE';
 
-export function phpConfig(env) {
+export function newDatabaseEnv(env) {
+  const keys = ['HOST','USER','PASS','NAME'];
+  if (!keys.some((key) => env['NEW_DB_'+key])) return null;
+  if (!keys.every((key) => env['NEW_DB_'+key]))
+    throw new Error('Completa NEW_DB_HOST, NEW_DB_USER, NEW_DB_PASS y NEW_DB_NAME.');
+  if (env.DB_NAME?.toLowerCase() === env.NEW_DB_NAME.toLowerCase() || env.DB_USER?.toLowerCase() === env.NEW_DB_USER.toLowerCase())
+    throw new Error('Base nueva requiere una base y un usuario MySQL propios.');
+  const variables = Object.fromEntries([...keys,'PORT','SSL','SSL_CA'].map((key) => ['DB_'+key,env['NEW_DB_'+key]]));
+  return { ...env,...variables,SESSION_SECRET:env.NEW_SESSION_SECRET };
+}
+
+export function phpConfig(env, initialAdmin = null) {
   for (const key of ['DB_HOST', 'DB_USER', 'DB_PASS', 'DB_NAME']) {
     if (!env[key]) throw new Error(`Falta el secreto ${key}.`);
   }
@@ -22,7 +33,8 @@ export function phpConfig(env) {
   if (/[;\0]/.test(env.DB_HOST + env.DB_NAME)) throw new Error('DB_HOST o DB_NAME invalido.');
   const config = { production, origin, base_path: base, session_secret: secret, dummy_hash: dummyHash,
     db: { host: env.DB_HOST, port, user: env.DB_USER, password: env.DB_PASS, database: env.DB_NAME,
-      ssl: env.DB_SSL === 'true', ssl_ca: env.DB_SSL_CA || null } };
+      ssl: env.DB_SSL === 'true', ssl_ca: env.DB_SSL_CA || null },
+    ...(initialAdmin ? { initial_admin: initialAdmin } : {}) };
   // Base64 evita que comillas o saltos de linea del secreto generen codigo PHP.
   // No es cifrado: este archivo se protege con PHP, .htaccess y exclusion de Git.
   const data = Buffer.from(JSON.stringify(config)).toString('base64');

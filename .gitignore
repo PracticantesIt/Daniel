@@ -9,7 +9,9 @@ coverage/
 *.sql.gz
 *.zip
 api/private/config.php
+api/private/config-nueva.php
 api/private/documentos-firmados/
+api/private/documentos-firmados-nueva/
 api/private/templates/*.docx
 api/private/templates/resguardo-celular-base.pdf
 api/private/templates/resguardo-celular-pdf-layout.json

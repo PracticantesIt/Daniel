@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/support.php';
+require_once __DIR__ . '/custody-fixture.php';
 if (!getenv('TEST_DB_HOST')) { echo "Integración de activos pendiente de MariaDB de pruebas.\n"; exit; }
 if (getenv('TEST_DB_NAME') !== 'inventario_test') { throw new RuntimeException('Solo se permite inventario_test.'); }
 
@@ -817,4 +818,74 @@ scenario('MariaDB licencias: migración, vigencia, cupos concurrentes, renovaci�
     } finally {
         unlink($file);
     }
+});
+
+scenario('MariaDB resguardos vinculados, nómina y área original',function() use ($api,$data,$migration,$repo,$admin,$reader) {
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/018_identidad_resguardos.sql');
+    for ($attempt=0;$attempt<2;$attempt++) {
+        $batch = $migration->query($sql);
+        while ($batch->nextRowset()) {}
+        $batch->closeCursor();
+    }
+    $migration->exec('DELETE FROM auth_limites');
+    $options=$repo->equipmentOptions();
+    $catalogs=$options['catalogs'];
+    $model=array_values(array_filter($catalogs->models,static fn($model): bool=>$model->type->value==='LAPTOP' && $model->active))[0];
+    $state=array_values(array_filter($options['states'],static fn(array $state): bool=>$state['code']==='OPERATIVO'))[0];
+    $patch=['type'=>'LAPTOP','code'=>null,'serial'=>'RESGUARDO-VINCULADO-PRUEBA','modelId'=>$model->id,
+        'stateId'=>$state['id'],'hostname'=>null,'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,
+        'destination'=>['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+            'responsibleId'=>null,'responsibleName'=>null,'responsibles'=>[
+                ['responsibleId'=>null,'responsibleName'=>'Firmante del resguardo Alfa','payroll'=>'00030299'],
+                ['responsibleId'=>null,'responsibleName'=>'Firmante del resguardo Beta'],
+            ]],
+        'parentId'=>null,'version'=>null];
+    $saved=$data($api('POST','/equipment',$patch),201)['item']->jsonSerialize();
+    $equipment=new Inventory\EntityId($saved['id']);
+    check($saved['responsibles'][0]['payroll']==='00030299','La nómina conserva ceros.');
+    $duplicate=$patch;
+    $duplicate['version']=$saved['version'];
+    $duplicate['destination']['responsibles'][1]['payroll']='00030299';
+    check($api('PATCH','/equipment/'.$equipment->value,$duplicate)['status']===409,'La nómina no se reutiliza para otra persona.');
+    $origin=$migration->query("SELECT CONCAT(r.area_origen_id,':',ar.nombre) FROM responsables r JOIN areas ar ON ar.id=r.area_origen_id
+        WHERE numero_nomina='00030299'")->fetchColumn();
+    check(is_string($origin),'Guarda área original.');
+    $context=$data($api('GET','/assets/assignments/'.$saved['responsibles'][0]['assignmentId'].'/return'));
+    check($context['deliveredArea']===explode(':',$origin,2)[1],'El área sale de la asignación original de la persona.');
+
+    $fixture=custodyFixture('computo');
+    $actor=new Inventory\UserId($admin['body']['user']['id']);
+    try {
+        $copy=$repo->generateCustody($actor,$equipment,[
+            'date'=>'2026-11-30','amount'=>'100.00','model'=>'Resguardo compartido de prueba','priceId'=>null,
+            'savePrice'=>false,'priceLabel'=>null,'version'=>$saved['version'],'shared'=>true,
+        ],$fixture['template'],'custody-document-test');
+    } finally { removeCustodyFixture($fixture); }
+    $documents='/assets/equipo/'.$equipment->value.'/documents';
+    $items=$data($api('GET',$documents))['items'];
+    $entry=array_values(array_filter($items,fn(array $item): bool=>$item['kind']==='resguardo' && $item['id']===$copy->documentId))[0];
+    check($entry['linked'] && $entry['signedId']===null,'El documento generado aparece pendiente en la ficha.');
+    check($api('GET',$documents,[],[],true)['status']===403,'La biblioteca requiere permiso de edición.');
+    $submit=static fn(string $path,string $bytes,array $session): array=>callApi($repo,$path,[],$session,
+        ['method'=>'POST','body'=>$bytes,'headers'=>['content-type'=>'application/pdf']]);
+    $original="%PDF-1.4\n% Acta original de prueba\n%%EOF\n";
+    $signed="%PDF-1.4\n% Acta firmada de prueba\n%%EOF\n";
+    check($submit('/custody/'.$copy->documentId.'/pdf',$original,$admin)['status']===204,'Archiva original.');
+    $upload='/assets/custody/'.$copy->documentId.'/signed';
+    check($submit($upload,$original,$admin)['status']===409,'El original no se acepta como firmado.');
+    check($submit($upload,$signed,$reader)['status']===403,'El lector no escribe un PDF.');
+    $file=$data($submit($upload,$signed,$admin),201);
+    check($data($submit($upload,$signed,$admin),201)['id']===$file['id'],'Reintento conserva un único PDF.');
+    $list=$data($api('GET','/assets/documents',[],['q'=>'Resguardo compartido de prueba']));
+    check($list['total']===1 && $list['items'][0]['signedId']===$file['id'] && $list['items'][0]['originalPdf'],
+        'La biblioteca muestra original y firmado juntos.');
+    $pdf=$api('GET','/assets/signed/'.$file['id'].'/pdf');
+    check($pdf['status']===200 && $pdf['body']->bytes===$signed,'La copia firmada se recupera de la base.');
+    $linked=$migration->prepare('SELECT COUNT(*) FROM resguardo_asignaciones WHERE resguardo_id=?');
+    $linked->execute([$copy->documentId]);
+    check((int)$linked->fetchColumn()===2,'Se conserva la relación con ambos firmantes.');
+    $all=$data($api('GET','/assets/documents'))['items'];
+    check(count(array_filter($all,static fn(array $item): bool=>$item['kind']==='devolucion'))>0,'El acta de devolución firmada está en la biblioteca.');
+    check($api('POST','/equipment/'.$equipment->value.'/label',['kind'=>'inventory','responsibleId'=>null,
+        'line'=>null,'serial'=>null])['status']===204,'Registra la etiqueta en la auditoría del equipo.');
 });

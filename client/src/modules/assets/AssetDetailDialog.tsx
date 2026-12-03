@@ -24,6 +24,7 @@ import {
 } from './assetModel';
 import type { AssetLink, AssetMovement, AssetRecord, AssetRef } from './assetModel';
 import { AssignmentHistory } from './AssignmentHistory';
+import { equipmentFolio } from '../../shared/inventoryDatabase';
 
 export function MovementList({ items, onOpen, onEvidence, onReturn }: {
   items: AssetMovement[];
@@ -106,7 +107,10 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
   }
   return (
     <>
-      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && [assetIdentifier(asset, asset.code), assetCategories[asset.category]].filter(Boolean).join(' · ')} onClose={onClose} wide>
+      <RecordDialog title={asset?.name ?? 'Detalle del activo'} subtitle={asset && [
+        asset.kind === 'equipo' ? 'ID ' + equipmentFolio(asset.id) : assetIdentifier(asset, asset.code),
+        assetCategories[asset.category],
+      ].filter(Boolean).join(' · ')} onClose={onClose} wide>
         <div className="record-body">
           {detail.error && <div className="message error" role="alert">{detail.error}</div>}
           {!asset && !detail.error && <EmptyState loading={detail.loading} />}

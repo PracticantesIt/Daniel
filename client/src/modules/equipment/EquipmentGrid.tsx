@@ -4,6 +4,7 @@ import type { EquipmentRecord } from '../../shared/records';
 import { EmptyState } from '../../shared/RecordsUI';
 import { equipmentAvailable, equipmentStatusCode } from '../../shared/records';
 import { displayPhoneNumber } from '../../shared/phoneNumber';
+import { equipmentFolio } from '../../shared/inventoryDatabase';
 
 interface Column {
   key: string;
@@ -23,6 +24,7 @@ function accessories(record: EquipmentRecord): string | null {
 }
 export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [
+    { key: 'id', label: 'ID', width: 82, value: (r) => equipmentFolio(r.id) },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) =>
       equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible)
         : r.responsibles?.map((person) => person.name).join(', ') || r.responsible },

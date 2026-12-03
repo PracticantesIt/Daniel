@@ -7,6 +7,8 @@ import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { Brand, PasswordField } from '../../shared/UI';
 import { ThemeToggle } from '../../shared/ThemeToggle';
+import { DatabaseSelector } from '../../shared/DatabaseSelector';
+import { inventoryBaseLabel } from '../../shared/inventoryDatabase';
 import { DeviceIllustration } from './DeviceIllustration';
 const deviceTypes: ReadonlyArray<readonly [string, LucideIcon]> = [['Laptops', Laptop], ['PC', Monitor], ['Teléfonos', Smartphone], ['Otros', Boxes]];
 
@@ -34,7 +36,7 @@ export function Login({ onLogin, notice }: { onLogin: (session: Session) => void
   }
   return <div className="page">
     <header className="topbar"><div className="topbar-inner"><Brand />
-      <div className="topbar-actions"><span className="internal-label"><span className="small-dot" /> Portal interno</span><ThemeToggle /></div>
+      <div className="topbar-actions"><DatabaseSelector /><ThemeToggle /></div>
     </div></header>
     <main className="login-layout">
       <section className="hero">
@@ -52,7 +54,7 @@ export function Login({ onLogin, notice }: { onLogin: (session: Session) => void
         <div className="login-heading-icon"><LockKeyhole size={24} strokeWidth={1.7} /></div>
         <p className="eyebrow">TU ESPACIO DE TRABAJO</p>
         <h2 id="login-title">Bienvenido de nuevo</h2>
-        <p className="intro">Ingresa con tu cuenta para continuar.</p>
+        <p className="intro">Ingresa con tu cuenta de {inventoryBaseLabel}.</p>
         {notice && <div className="message success" role="status"><CircleCheck size={18} /><span>{notice}</span></div>}
         <form onSubmit={submit} className="login-form">
           <div className="field">

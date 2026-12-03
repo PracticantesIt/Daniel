@@ -5,6 +5,7 @@ import { equipmentStatusCode } from './records';
 import type { EntityId } from './types';
 import { labelQrUrl } from './labelQr';
 import { displayPhoneNumber } from './phoneNumber';
+import { equipmentFolio } from './inventoryDatabase';
 
 export const labelDpis = [203, 300, 600] as const;
 export type LabelDpi = (typeof labelDpis)[number];
@@ -147,7 +148,7 @@ function drawLineFields(
     throw new Error('Escribe una sola línea de texto por campo.');
 
   const top = dot(83);
-  const bodyHeight = dot(127);
+  const bodyHeight = dot(110);
   const gap = dot(5);
   let best: { size: number; lineHeight: number; lineCount: number; wrapped: { singleLine: boolean; lines: string[] }[] } | null = null;
   for (const size of [19, 17, 15, 13]) {
@@ -244,6 +245,7 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
     fitText(ctx, label.area, bodyX, dot(113), bodyWidth, dot(19), dot(13));
     fitText(ctx, label.identifier, bodyX, dot(143), bodyWidth, dot(19), dot(13));
   }
+  fitText(ctx, 'ID ' + equipmentFolio(label.id), bodyX, dot(194), bodyWidth, dot(16), dot(10));
   fitText(ctx, label.model, margin, top + qrBox + dot(2), width - 2 * margin, dot(27), dot(17));
 
   const { stride, bitmap } = monochromeGraphic(ctx, width, height);

@@ -12,6 +12,7 @@ import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 import { RecordDialog } from '../../shared/RecordsUI';
 import { displayPhoneNumber } from '../../shared/phoneNumber';
+import { equipmentFolio } from '../../shared/inventoryDatabase';
 
 interface Props {
   record: EquipmentRecord | null;
@@ -33,6 +34,7 @@ interface ResponsibleDraft {
   value: string;
   originalId: EntityId | null;
   originalName: string | null;
+  payroll: string;
 }
 export function EquipmentEditor({
   record,
@@ -73,9 +75,11 @@ export function EquipmentEditor({
     const existing = record?.responsibles ?? [];
     if (existing.length) return existing.map((person) => ({
       key: person.assignmentId, value: person.name, originalId: person.id, originalName: person.name,
+      payroll: person.payroll ?? options.responsibles.find(({ id }) => id === person.id)?.payroll ?? '',
     }));
     return [{ key: 'initial', value: record?.responsible ?? '',
-      originalId: record?.responsibleId ?? null, originalName: record?.responsible ?? null }];
+      originalId: record?.responsibleId ?? null, originalName: record?.responsible ?? null,
+      payroll: options.responsibles.find(({ id }) => id === record?.responsibleId)?.payroll ?? '' }];
   });
   const [warehouseReturner, setWarehouseReturner] = useState(() =>
     record && equipmentStatusCode(type, record.stateCode) === 'ALMACEN'
@@ -225,9 +229,13 @@ export function EquipmentEditor({
       ].filter((i) => i.value !== '');
       const responsibles = responsibleDrafts
         .filter((person) => person.value.trim() !== '')
-        .map((person) => responsibleDestination(person.value, options.responsibles, {
-          id: person.originalId, name: person.originalName,
-        }));
+        .map((person) => {
+          const payroll = person.payroll.trim();
+          const destination = payroll && !person.originalId
+            ? { responsibleId: null, responsibleName: person.value.trim().replace(/\s+/gu, ' ') }
+            : responsibleDestination(person.value, options.responsibles, { id: person.originalId, name: person.originalName });
+          return { ...destination, ...(payroll ? { payroll } : {}) };
+        });
       if (reassign && stateCode === 'OPERATIVO' && !responsibles.length) {
         throw new Error('Selecciona a la persona que recibe el equipo disponible.');
       }
@@ -274,7 +282,7 @@ export function EquipmentEditor({
   }
   const storedImei = reassign && type === 'TELEFONO' ? record?.imeis[0]?.value : null;
   const subtitle = record
-    ? record.model + (storedImei ? ' · IMEI ' + storedImei : record.serial ? ' · Serie ' + record.serial : '')
+    ? record.model + ' · ID ' + equipmentFolio(record.id) + (storedImei ? ' · IMEI ' + storedImei : record.serial ? ' · Serie ' + record.serial : '')
     : identifier
       ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
       : 'Captura los datos para registrar el equipo.';
@@ -300,10 +308,13 @@ export function EquipmentEditor({
                     label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
                     value={person.value}
                     onChange={(value) => setResponsibleDrafts((items) =>
-                      items.map((item) => item.key === person.key ? { ...item, value } : item))}
+                      items.map((item) => item.key === person.key
+                        ? { ...item, value, ...(item.originalId && value !== item.originalName
+                          ? { originalId: null, originalName: null, payroll: '' } : {}) } : item))}
                     onSelect={(choice) => setResponsibleDrafts((items) =>
                       items.map((item) => item.key === person.key
-                        ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name }
+                        ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name,
+                            payroll: options.responsibles.find(({ id }) => id === choice.id)?.payroll ?? '' }
                         : item))}
                     selectedChoiceId={person.originalId} showDetails={false}
                     choices={responsibleChoices} nameLimit={180}
@@ -311,10 +322,17 @@ export function EquipmentEditor({
                     onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
                       nextResponsible.current += 1;
                       setResponsibleDrafts((items) => [...items, {
-                        key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null,
+                        key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null, payroll: '',
                       }]);
                     } : undefined}
                     createLabel="Agregar responsable" />
+                  {person.value.trim() && <label className="field">
+                    <span>{index === 0 ? 'Nómina' : 'Nómina · responsable ' + (index + 1)} <span className="optional-label">(opcional)</span></span>
+                    <input className="form-input" inputMode="numeric" pattern="[0-9]{1,24}" maxLength={24}
+                      value={person.payroll}
+                      onChange={(event) => setResponsibleDrafts((items) => items.map((item) =>
+                        item.key === person.key ? { ...item, payroll: event.target.value } : item))} />
+                  </label>}
                   {responsibleDrafts.length > 1 && (
                     <button type="button" className="text-button" onClick={() =>
                       setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>

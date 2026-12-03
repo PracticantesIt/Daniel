@@ -6,6 +6,7 @@ import { errorMessage } from './shared/types';
 import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
 import { ThemeToggle } from './shared/ThemeToggle';
+import { DatabaseSelector } from './shared/DatabaseSelector';
 import { currentModule, equipmentTypes, modules } from './shared/modules';
 import type { ModuleKey } from './shared/modules';
 import { SectionGuide } from './shared/SectionGuide';
@@ -130,6 +131,7 @@ export function App() {
     return (
       <div className="boot" role={bootError ? 'alert' : 'status'}>
         <img src={base + 'grammer-logo.png'} alt="GRAMMER" />
+        <DatabaseSelector />
         <span>{bootError || 'Preparando tu espacio…'}</span>
         {bootError && <button type="button" className="secondary-button" onClick={() => window.location.reload()}>Reintentar conexión</button>}
       </div>
@@ -180,6 +182,7 @@ export function App() {
           <span aria-hidden="true">/</span>
           <span>{activeModule?.label ?? 'Inicio'}</span>
         </div>
+        <DatabaseSelector />
         <div className="workspace-user">
           <span className="workspace-avatar" aria-hidden="true">
             <UserRound size={18} />

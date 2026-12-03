@@ -166,9 +166,10 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
                   <label className="checkbox-field form-span">
                     <input type="checkbox" name="printed" required /> Confirmo la entrega de los documentos indicados y que el acta tiene las dos firmas.
                   </label>
-                  <PersonChoiceField name="deliveredBy" label="Quién entrega" choices={people}
+                  <PersonChoiceField name="receivedBy" label="Recibido por" choices={people}
+                    initial={draft.checklist.receivedBy ? { name:draft.checklist.receivedBy } : undefined} />
+                  <PersonChoiceField name="deliveredBy" label="Entregado por" choices={people}
                     initial={data ? { name: data.responsible, id: data.responsibleId } : undefined} />
-                  <PersonChoiceField name="receivedBy" label="Quién recibe" choices={people} />
                   <label className="field form-span"><span><Upload size={15} aria-hidden="true" /> Acta firmada en PDF (hasta 8 MB)</span>
                     <input className="form-input" type="file" accept=".pdf,application/pdf"
                       onChange={(event) => setSignedFile(event.target.files?.[0] ?? null)} />
@@ -224,6 +225,9 @@ export function ReturnChecklistFields({ data, people, busy, prefix = '' }: {
           </label>
           <PersonChoiceField label="Responsable verificado" name="responsibleName" selectionName="responsibleSelection"
             choices={people} initial={{ name: data.responsible, id: data.responsibleId }} />
+          <label className="field"><span>Recibido por (opcional antes de firmar)</span>
+            <input className="form-input" name="receivedBy" defaultValue={saved?.receivedBy ?? ''} maxLength={180} />
+          </label>
         </>}
         <div className="field">
           <label><span>{modelOnly ? 'Modelo registrado' : data.identifierLabel + ' del equipo recibido'}</span>

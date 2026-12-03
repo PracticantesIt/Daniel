@@ -1,10 +1,11 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, rgb } from 'pdf-lib';
+import { PDFDocument, TextAlignment, rgb } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import { base } from '../../shared/api';
 import type { EntityId } from '../../shared/types';
 import { handoverDestinations, handoverResults, physicalConditions } from './returnModel';
 import type { ReturnDraft } from './returnModel';
+import { equipmentFolio } from '../../shared/inventoryDatabase';
 
 async function resource(path: string): Promise<ArrayBuffer> {
   const response = await fetch(base + path, { signal: AbortSignal.timeout(20000) });
@@ -129,16 +130,18 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
     const data = entry.checklist;
     const suffix = drafts.length > 1 ? ' · equipo ' + (index+1) : '';
     const identifier = data.identifierLabel === 'Id del equipo'
-      ? 'Modelo verificado en la entrega.'
+      ? 'ID ' + equipmentFolio(data.equipmentId)
       : data.identifierLabel + ' ' + data.identifier;
     const completeness = data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes';
     if (suffix) {
       reserve(76);
       y -= 9;
       field('Equipo ' + (index+1) + ' de ' + drafts.length,
-        [data.model, identifier, data.area + '  /  ' + data.location].join('\n'));
+        [data.model, data.identifierLabel === 'Id del equipo' ? identifier : 'ID ' + equipmentFolio(data.equipmentId) + ' · ' + identifier,
+          data.area + '  /  ' + data.location].join('\n'));
     } else {
       field('Modelo', data.model);
+      if (data.identifierLabel !== 'Id del equipo') field('ID del equipo', equipmentFolio(data.equipmentId));
       if (data.identifierLabel === 'Id del equipo') field('Identificación', identifier);
       else field(data.identifierLabel, data.identifier);
     }
@@ -175,8 +178,8 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
   }
   const signatureWidth = 201;
   const signatures = [
-    [left, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, [...new Set(drafts.map(({checklist})=>checklist.area))].length === 1 ? data.area : ''],
-    [right - signatureWidth, 'Recibido por:', draft.receipt?.receivedBy ?? '', 'IT Querétaro'],
+    [left, 'Recibido por:', draft.receipt?.receivedBy ?? data.receivedBy ?? '', 'IT Querétaro'],
+    [right - signatureWidth, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, data.deliveredArea ?? data.area],
   ] as const;
   const nameLines = signatures.map(([, , name]) => lines(name,signatureWidth,font,10,supported));
   const areaLines = signatures.map(([, , , area]) => lines(area,signatureWidth,heading,9,supported));
@@ -187,9 +190,19 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
     centered(title,center,y,heading,11);
     page.drawLine({ start:{x,y:y-41},end:{x:x+signatureWidth,y:y-41},thickness:0.65,color:ink });
     const names = nameLines[column] ?? [];
-    names.forEach((text,i)=>centered(text,center,y-54-11*i,font,10));
+    if (column === 0 && form) {
+      const receiver = form.createTextField('Nombre de quien recibe');
+      receiver.setAlignment(TextAlignment.Center);
+      receiver.setMaxLength(180);
+      receiver.addToPage(page,{ x,y:y-58,width:signatureWidth,height:15,font,textColor:ink,
+        borderWidth:0,backgroundColor:rgb(1,1,1) });
+      receiver.setText(names.join(' '));
+      receiver.setFontSize(Math.min(10, (10 * (signatureWidth - 6)) / Math.max(1,font.widthOfTextAtSize(names.join(' '),10))));
+    } else {
+      names.forEach((text,i)=>centered(text,center,y-54-11*i,font,10));
+    }
     areaLines[column]?.forEach((text,i)=>
-      centered(text,center,y-54-11*(names.length+i),heading,9));
+      centered(text,center,y-54-11*((column === 0 && form ? 1 : names.length)+i),heading,9));
   });
   pdf.getPages().forEach((item, index, pages) => {
     item.drawLine({ start: { x: left, y: 49 }, end: { x: right, y: 49 }, thickness: 0.6, color: line });

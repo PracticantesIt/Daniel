@@ -102,6 +102,7 @@ export interface CustodySnapshot {
   templateHash: string;
   currency: Currency;
   equipment: CustodyEquipmentData | null;
+  archiveEnabled?: boolean;
 }
 const hash = (value: unknown): string => {
   const result = text(value);
@@ -147,6 +148,7 @@ export function parseCustodySnapshot(value: unknown): CustodySnapshot {
     equipment,
     model: text(r.model),
     templateHash: hash(r.templateHash),
+    ...(r.archiveEnabled === true ? { archiveEnabled: true } : {}),
   };
 }
 export function parseCustodyPdfTemplate(value: unknown): CustodyPdfTemplate {

@@ -2,6 +2,7 @@ import { base } from '../../shared/api';
 import { parseLabelQr } from '../../shared/labelQr';
 import { Brand } from '../../shared/UI';
 import { ThemeToggle } from '../../shared/ThemeToggle';
+import { equipmentFolio, inventoryBase, inventoryBaseLabel } from '../../shared/inventoryDatabase';
 
 export function LabelView({ hash }: { hash: string }) {
   const label = parseLabelQr(hash);
@@ -15,6 +16,8 @@ export function LabelView({ hash }: { hash: string }) {
         {label ? (
           <>
             <dl>
+              <div><dt>ID del equipo</dt><dd>{equipmentFolio(label.id)}</dd></div>
+              <div><dt>Base</dt><dd>{inventoryBaseLabel}</dd></div>
               {label.unlock && (
                 <>
                   <div><dt>Usuario de desbloqueo</dt><dd>{label.unlock.username}</dd></div>
@@ -28,7 +31,8 @@ export function LabelView({ hash }: { hash: string }) {
         ) : (
           <p className="message error" role="alert">El enlace de la etiqueta está incompleto o dañado. Vuelve a escanear el QR.</p>
         )}
-        <a className="primary-button" href={base + '#home'}>Abrir inventario</a>
+        <a className="primary-button" href={base + '?base=' + inventoryBase + (label
+          ? '#activos?kind=equipo&id=' + label.id : '#home')}>{label ? 'Abrir ficha del equipo' : 'Abrir inventario'}</a>
       </main>
     </div>
   );

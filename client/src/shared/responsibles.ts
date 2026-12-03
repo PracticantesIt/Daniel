@@ -6,7 +6,8 @@ export function responsibleLabel(person: ResponsibleOption): string {
   return choiceLabel(responsibleChoice(person));
 }
 export function responsibleChoice(person: ResponsibleOption) {
-  return { id: person.id, name: person.name, detail: [person.area, person.equipment].filter(Boolean).join(' · ') || undefined };
+  return { id: person.id, name: person.name,
+    detail: [person.area, person.payroll ? 'Nómina ' + person.payroll : person.equipment].filter(Boolean).join(' · ') || undefined };
 }
 const normalize = (value: string): string =>
   value.normalize('NFC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('es-MX');
