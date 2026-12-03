@@ -9,8 +9,8 @@ El selector **Conectar a** determina qué base usa la pestaña. La aplicación a
 
 ## Activar Base nueva en Hostinger
 
-1. Crea una base MySQL y su usuario en las bases de datos del sitio actual. Usa el sufijo `inventarioIt_nueva` y conserva el nombre completo que genera Hostinger.
-2. Genera el esquema desde este repositorio con `node scripts/esquema-base-nueva.mjs u909553968_inventarioIt_nueva Instalar_Base_Nueva.sql`. Abre la Base nueva en phpMyAdmin e importa el archivo. El script comprueba el nombre y que no haya tablas. Los roles, estados y tipos de equipo habilitan la aplicación. Las tablas de usuarios, equipos, responsables, modelos, licencias, documentos e historial inician vacías.
+1. Crea una base MySQL y su usuario en las bases de datos del sitio actual. Usa el sufijo `inventarioIt_n` y conserva el nombre completo que genera Hostinger.
+2. Genera el esquema desde este repositorio con `node scripts/esquema-base-nueva.mjs u909553968_inventarioIt_n Instalar_Base_Nueva.sql`. Abre la Base nueva en phpMyAdmin e importa el archivo. El script comprueba el nombre y que no haya tablas. Los roles, estados y tipos de equipo habilitan la aplicación. Las tablas de usuarios, equipos, responsables, modelos, licencias, documentos e historial inician vacías.
 3. En los secretos de GitHub Actions configura `NEW_DB_HOST`, `NEW_DB_NAME`, `NEW_DB_USER` y `NEW_DB_PASS`. Usa el host que corresponda a la conexión local de PHP. Agrega `NEW_ADMIN_PASSWORD` para la cuenta inicial y ejecuta **Deploy to Hostinger FTP** en `main`.
 4. Entra a **Base nueva** con `admin` y esa contraseña. La cuenta se crea en ese primer acceso si la tabla de usuarios sigue vacía. Desde **Admins**, puedes crear los accesos de Base nueva. La contraseña inicial solo se almacena como hash en el servidor. Puedes retirar el secreto inicial de GitHub después de confirmar el acceso.
 

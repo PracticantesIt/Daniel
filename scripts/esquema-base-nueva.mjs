@@ -3,8 +3,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [database, output] = process.argv.slice(2);
-if (!/^u[0-9]+_inventarioIt_nueva$/i.test(database ?? '') || !output)
-  throw new Error('Indica el nombre completo u…_inventarioIt_nueva y el archivo SQL de salida.');
+if (!/^u[0-9]+_inventarioIt_n$/i.test(database ?? '') || !output)
+  throw new Error('Indica el nombre completo u…_inventarioIt_n y el archivo SQL de salida.');
 
 const folder = fileURLToPath(new URL('../database/migrations/', import.meta.url));
 const migrations = readdirSync(folder).sort().filter((file) =>
