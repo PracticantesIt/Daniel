@@ -10,6 +10,7 @@ export interface CatalogChoiceFieldProps {
   value: string;
   choices: readonly Choice[];
   onChange: (value: string) => void;
+  onOpen?: () => void;
   onSelect?: (choice: Choice) => void;
   selectedChoiceId?: Choice['id'] | null;
   showDetails?: boolean;
@@ -21,6 +22,7 @@ export interface CatalogChoiceFieldProps {
   hint?: string;
   placeholder?: string;
   floating?: boolean;
+  emptyMessage?: string;
 }
 
 function normalized(value: string): string {
@@ -49,6 +51,7 @@ export function CatalogChoiceField({
   value,
   choices,
   onChange,
+  onOpen,
   onSelect,
   selectedChoiceId,
   showDetails = true,
@@ -60,6 +63,7 @@ export function CatalogChoiceField({
   hint,
   placeholder,
   floating = false,
+  emptyMessage,
 }: CatalogChoiceFieldProps) {
   const [open, setOpen] = useState(false);
   const [showAll, setShowAll] = useState(true);
@@ -99,6 +103,7 @@ export function CatalogChoiceField({
 
   function openAll() {
     if (unavailable()) return;
+    onOpen?.();
     setShowAll(true);
     setActiveIndex(-1);
     setOpen(true);
@@ -130,10 +135,7 @@ export function CatalogChoiceField({
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const all = open ? visible : choices;
-      if (!open) {
-        setShowAll(true);
-        setOpen(true);
-      }
+      if (!open) openAll();
       setActiveIndex((current) => {
         if (all.length === 0) return -1;
         if (!open || current < 0) return event.key === 'ArrowDown' ? 0 : all.length - 1;
@@ -295,7 +297,7 @@ export function CatalogChoiceField({
           </ul>
           {visible.length === 0 && (
             <p className="catalog-choice-empty" role="status">
-              {choices.length ? 'No hay coincidencias.' : 'No hay opciones registradas.'}
+              {emptyMessage ?? (choices.length ? 'No hay coincidencias.' : 'No hay opciones registradas.')}
               {onCreate && <span> Puedes escribir un nombre y usar {createLabel}.</span>}
             </p>
           )}

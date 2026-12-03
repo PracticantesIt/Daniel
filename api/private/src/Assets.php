@@ -759,8 +759,9 @@ function handleAssets(string $method, string $path, array $query, array $body, A
         if ($method === 'GET') { return [200,$repo->assetPage($query)]; }
         if ($method === 'POST') { return [201,$repo->saveAsset($actor,'catalogo',null,assetProfileInput('catalogo',$body,false),$requestId)]; }
     } elseif ($method === 'GET' && $path === '/assets/trace/options') {
-        queryFields($query,[]);
-        return [200,$repo->assetTraceOptions()];
+        queryFields($query,['group','q']);
+        if ($query === []) { return [200,$repo->assetTraceOptions()]; }
+        return [200,$repo->assetTraceOptionSearch(queryText($query,'group',8),queryText($query,'q'))];
     } elseif ($method === 'GET' && $path === '/assets/trace') {
         return [200,$repo->assetTracePage($query)];
     } elseif ($method === 'GET' && $path === '/assets/dashboard') {

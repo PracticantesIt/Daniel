@@ -861,6 +861,14 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     }
     $traceOptions=$data($api('GET','/assets/trace/options'));
     check(in_array('00030299',array_column($traceOptions['users']['payrolls'],'payroll'),true),'Nómina disponible para selección múltiple.');
+    $tracePeople=$data($api('GET','/assets/trace/options',[],$payrollSearch+['group'=>'users']));
+    check(array_column($tracePeople['payrolls'],'payroll')===['00030299'],'El selector de usuarios encuentra la nómina con sus ceros.');
+    $equipmentPeople=$data($api('GET','/equipment/responsibles',[],$payrollSearch));
+    check(array_column($equipmentPeople,'id')===[$alpha],'El buscador del formulario encuentra al responsable por nómina.');
+    $traceSerials=$data($api('GET','/assets/trace/options',[],['group'=>'serials','q'=>$saved['serial']]));
+    check($traceSerials['items']===[$saved['serial']] && !$traceSerials['truncated'],'El selector busca el serial en todo el registro.');
+    $traceAreas=$data($api('GET','/assets/trace/options',[],['group'=>'areas','q'=>$saved['area']]));
+    check(in_array($saved['area'],$traceAreas['items'],true),'El selector de áreas encuentra su valor por nombre.');
     $targets='/assets/licenses/targets';
     check(array_column($data($api('GET',$targets,[],$payrollSearch+['mode'=>'PERSONA'])),'id')===[$alpha],
         'Licencias encuentra a la persona por nómina.');

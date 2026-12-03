@@ -69,9 +69,16 @@ trait ReadsCatalogs
     }
     public function catalogs(): CatalogCollection
     {
+        return $this->equipmentCatalogs();
+    }
+    private function equipmentCatalogs(?EquipmentType $type = null): CatalogCollection
+    {
+        $modelSql = 'SELECT m.id, m.nombre, m.activo, m.marca_id, b.nombre AS marca, t.codigo AS tipo
+            FROM modelos m JOIN marcas b ON b.id = m.marca_id JOIN tipos_equipo t ON t.id = m.tipo_equipo_id';
+        if ($type !== null) { $modelSql .= ' WHERE t.codigo = ?'; }
         $models = array_map(static fn(array $row): CatalogModel => new CatalogModel((string) $row['id'], $row['nombre'],
             $row['marca'], (string) $row['marca_id'], EquipmentType::from($row['tipo']), (bool) $row['activo']),
-            $this->query('SELECT m.id, m.nombre, m.activo, m.marca_id, b.nombre AS marca, t.codigo AS tipo FROM modelos m JOIN marcas b ON b.id = m.marca_id JOIN tipos_equipo t ON t.id = m.tipo_equipo_id ORDER BY t.codigo, b.nombre, m.nombre')->fetchAll());
+            $this->query($modelSql.' ORDER BY t.codigo, b.nombre, m.nombre', $type === null ? [] : [$type->value])->fetchAll());
         $brands = array_map(static fn(array $row): CatalogOption => new CatalogOption((string) $row['id'], $row['nombre'], null, true),
             $this->query('SELECT id, nombre FROM marcas ORDER BY nombre')->fetchAll());
         $options = [];

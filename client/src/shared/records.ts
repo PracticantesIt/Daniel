@@ -179,6 +179,14 @@ export interface EquipmentOptions {
   responsibles: ResponsibleOption[];
   parents: LinkedEquipment[];
 }
+export function parseResponsibleOptions(value: unknown): ResponsibleOption[] {
+  return array(value, (value) => {
+    const s = object(value);
+    return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area), equipment: nullableText(s.equipment ?? null),
+      ...(s.type == null ? {} : { type: text(s.type) }),
+      ...(s.payroll == null ? {} : { payroll: text(s.payroll) }) };
+  });
+}
 export function parseEquipmentOptions(value: unknown): EquipmentOptions {
   const r = object(value);
   return {
@@ -187,12 +195,7 @@ export function parseEquipmentOptions(value: unknown): EquipmentOptions {
       const s = object(value);
       return { id: entityId(s.id), code: text(s.code), name: text(s.name) };
     }),
-    responsibles: array(r.responsibles, (value) => {
-      const s = object(value);
-      return { id: entityId(s.id), name: text(s.name), area: nullableText(s.area), equipment: nullableText(s.equipment ?? null),
-        ...(s.type == null ? {} : { type: text(s.type) }),
-        ...(s.payroll == null ? {} : { payroll: text(s.payroll) }) };
-    }),
+    responsibles: parseResponsibleOptions(r.responsibles),
     parents: array(r.parents, linked),
   };
 }

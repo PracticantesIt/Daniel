@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
-import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
+import { EmptyState, PageFooter, useOptionSearch, useResource } from '../../shared/RecordsUI';
 import { LinkButton } from '../../shared/LinkButton';
 import { downloadCsv, formatDate } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
@@ -10,7 +10,7 @@ import type { EntityId, Session } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
 import { assetHref, calendarDate, outcomeLabel, movementTypes } from './assetModel';
 import type { AssetRef, MovementType } from './assetModel';
-import { movementPeriods, parseCustodyLibrary, parseSignedCustodies, parseTrace, parseTraceOptions, traceTypes } from './operationalModel';
+import { movementPeriods, parseCustodyLibrary, parseSignedCustodies, parseTrace, parseTraceChoices, traceTypes } from './operationalModel';
 import type { MovementPeriod, TraceEntryRef } from './operationalModel';
 import { equipmentFolio, normalizeEquipmentFolio } from '../../shared/inventoryDatabase';
 
@@ -26,9 +26,9 @@ function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (
   </form>;
 }
 
-function TraceChoices({ label, values, selected, truncated, onChange }: {
-  label: string; values: { value: string; label: string }[]; selected: string[]; truncated: boolean;
-  onChange: (selected: string[]) => void;
+function TraceChoices({ group, label, selected, onChange, onExpired }: {
+  group: 'users' | 'serials' | 'areas'; label: string; selected: string[];
+  onChange: (selected: string[]) => void; onExpired: () => void;
 }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -36,8 +36,8 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
   const field = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popupId = useId();
-  const term = search.trim().toLocaleLowerCase('es-MX');
-  const visible = values.filter((option) => option.label.toLocaleLowerCase('es-MX').includes(term));
+  const options = useOptionSearch('/assets/trace/options?group=' + group, open ? search : null, parseTraceChoices, onExpired);
+  const visible = options.data?.items ?? [];
   useEffect(() => {
     if (!open) return;
     function position() {
@@ -81,17 +81,20 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
     {open && <div id={popupId} className="trace-choice-body" role="group" aria-label={'Opciones de ' + label}
       style={{ maxHeight: placement.maxHeight }}>
       <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
-        placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
+        placeholder={group === 'users' ? 'Buscar nombre o nómina' : 'Buscar opciones'}
+        maxLength={120} onChange={(event) => setSearch(event.target.value)} />
       <div className="trace-choice-list">
         {visible.map(({ value, label }) => <label key={value}>
           <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
             onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
           <span>{label}</span>
         </label>)}
-        {!visible.length && <span>Sin opciones coincidentes.</span>}
+        {!visible.length && <span role="status">{options.loading ? 'Buscando opciones…'
+          : options.error ? 'No se pudo cargar la lista. Vuelve a abrirla para reintentar.'
+          : 'Sin opciones coincidentes.'}</span>}
       </div>
       {selected.length > 0 && <button className="text-button" type="button" onClick={() => onChange([])}>Limpiar selección</button>}
-      <small>Hasta 10 valores por filtro.{truncated ? ' La lista está limitada; usa el campo de búsqueda principal para otros valores.' : ''}</small>
+      <small>Hasta 10 valores por filtro.{options.data?.truncated ? ' Escribe para encontrar más opciones.' : ''}</small>
     </div>}
   </div>;
 }
@@ -113,7 +116,6 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
   const [evidence, setEvidence] = useState(missingEvidence ? 'missing' : 'all');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<{ users: string[]; serials: string[]; areas: string[] }>({ users: [], serials: [], areas: [] });
-  const options = useResource('/assets/trace/options', parseTraceOptions, onExpired);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setFilters(Object.fromEntries(Object.entries(draft).map(([key, value]) => [key, value.trim()])) as typeof draft);
@@ -190,12 +192,11 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
             </select>
           </label>
         </div>
-        {options.data && <><p className="trace-choice-heading">Selecciona varias opciones</p><div className="trace-choices">
+        <p className="trace-choice-heading">Selecciona varias opciones</p><div className="trace-choices">
           {([['users', 'Usuarios'], ['serials', 'Seriales o IMEI'], ['areas', 'Áreas']] as const).map(([key, label]) =>
-            <TraceChoices key={key} label={label} values={options.data?.[key].items ?? []} selected={selected[key]}
-              truncated={options.data?.[key].truncated ?? false} onChange={(values) => { setSelected({ ...selected, [key]: values }); setPage(1); }} />)}
-        </div></>}
-        {options.error && <p className="field-hint">No se pudieron cargar las listas de selección. Puedes seguir filtrando por texto.</p>}
+            <TraceChoices key={key} group={key} label={label} selected={selected[key]} onExpired={onExpired}
+              onChange={(values) => { setSelected({ ...selected, [key]: values }); setPage(1); }} />)}
+        </div>
         <div className="trace-actions">
           <button className="primary-button" type="submit">Aplicar filtros</button>
           <button className="secondary-button" type="button" onClick={() => {

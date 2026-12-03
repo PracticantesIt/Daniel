@@ -17,6 +17,7 @@ interface AssetTraceRepository
 {
     public function assetTracePage(array $query): array;
     public function assetTraceOptions(): array;
+    public function assetTraceOptionSearch(string $group, string $search): array;
 }
 
 trait ReadsAssetTrace
@@ -215,18 +216,25 @@ trait ReadsAssetTrace
             fn(array $row): array => $this->assetTraceRecord($row));
     }
 
+    private function assetTraceOptionSources(): array
+    {
+        return [
+            'users'=>['responsables'=>'nombre','usuarios'=>'nombre_usuario','activos_movimientos'=>'custodio'],
+            'serials'=>['equipos'=>'CONVERT(numero_serie USING utf8mb4)','equipo_imeis'=>'CONVERT(imei USING utf8mb4)'],
+            'areas'=>['areas'=>'nombre','activos_control'=>'departamento'],
+        ];
+    }
+
     public function assetTraceOptions(): array
     {
         $this->requireAssetSchema();
-        $queries = [
-            'users'=>"SELECT nombre AS valor FROM responsables UNION SELECT nombre_usuario FROM usuarios
-                UNION SELECT custodio FROM activos_movimientos WHERE custodio IS NOT NULL",
-            'serials'=>"SELECT CONVERT(numero_serie USING utf8mb4) AS valor FROM equipos WHERE numero_serie IS NOT NULL
-                UNION SELECT CONVERT(imei USING utf8mb4) FROM equipo_imeis",
-            'areas'=>"SELECT nombre AS valor FROM areas UNION SELECT departamento FROM activos_control WHERE departamento IS NOT NULL",
-        ];
         $result=[];
-        foreach ($queries as $key=>$query) {
+        foreach ($this->assetTraceOptionSources() as $key=>$sources) {
+            $selects=[];
+            foreach ($sources as $table=>$column) {
+                $selects[]="SELECT $column AS valor FROM $table WHERE $column IS NOT NULL";
+            }
+            $query=implode(' UNION ',$selects);
             $rows=$this->query("SELECT valor FROM ($query) opciones WHERE valor IS NOT NULL AND valor<>'' ORDER BY valor LIMIT 5001")->fetchAll(\PDO::FETCH_COLUMN);
             $result[$key]=['items'=>array_slice($rows,0,5000),'truncated'=>count($rows)>5000];
         }
@@ -235,6 +243,45 @@ trait ReadsAssetTrace
                 WHERE numero_nomina IS NOT NULL ORDER BY nombre,numero_nomina LIMIT 5001')->fetchAll();
             $result['users']['payrolls'] = array_slice($people,0,5000);
             $result['users']['truncated'] = $result['users']['truncated'] || count($people)>5000;
+        }
+        return $result;
+    }
+
+    public function assetTraceOptionSearch(string $group, string $search): array
+    {
+        $this->requireAssetSchema();
+        $sources=$this->assetTraceOptionSources()[$group] ?? throw new HttpFailure(400,'Lista de trazabilidad inválida.');
+        $pattern=searchLike($search);
+        $selects=[];
+        $params=[];
+        foreach ($sources as $table=>$column) {
+            $select="SELECT $column AS valor,NULL AS nomina FROM $table WHERE $column<>''";
+            if ($search !== '') {
+                $select.=" AND $column LIKE ? ESCAPE '='";
+                $params[]=$pattern;
+            }
+            $selects[]=$select;
+        }
+        if ($group === 'users' && $this->hasIdentitySchema()) {
+            $payroll=$this->responsiblePayroll('r');
+            $select="SELECT r.nombre AS valor,$payroll AS nomina FROM responsables r WHERE r.numero_nomina IS NOT NULL";
+            if ($search !== '') {
+                $select.=" AND (r.nombre LIKE ? ESCAPE '=' OR $payroll LIKE ? ESCAPE '=')";
+                array_push($params,$pattern,$pattern);
+            }
+            $selects[]=$select;
+        }
+        $order='valor,nomina';
+        if ($search !== '') {
+            $order='(IFNULL(nomina,\'\')=?) DESC,(valor=?) DESC,'.$order;
+            array_push($params,$search,$search);
+        }
+        $union=implode(' UNION ',$selects);
+        $rows=$this->query("SELECT valor,nomina FROM ($union) opciones ORDER BY $order LIMIT 31",$params)->fetchAll();
+        $result=['items'=>[],'payrolls'=>[],'truncated'=>count($rows)>30];
+        foreach (array_slice($rows,0,30) as $row) {
+            if ($row['nomina'] === null) { $result['items'][]=$row['valor']; }
+            else { $result['payrolls'][]=['name'=>$row['valor'],'payroll'=>$row['nomina']]; }
         }
         return $result;
     }

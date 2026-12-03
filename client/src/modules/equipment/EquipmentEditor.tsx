@@ -1,16 +1,16 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Archive, FileDown } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { errorMessage, parseOptionCreated } from '../../shared/types';
 import type { CatalogModel, CatalogOption, DeviceType, EntityId, Session } from '../../shared/types';
-import type { EquipmentOptions, EquipmentRecord } from '../../shared/records';
-import { equipmentStatusChoices, equipmentStatusCode, equipmentStatusLabel, parseEquipmentSaved } from '../../shared/records';
+import type { EquipmentOptions, EquipmentRecord, ResponsibleOption } from '../../shared/records';
+import { equipmentStatusChoices, equipmentStatusCode, equipmentStatusLabel, parseEquipmentSaved, parseResponsibleOptions } from '../../shared/records';
 import { ModelEditor } from '../catalogs/ModelEditor';
 import { responsibleDestination, responsiblePickerChoices } from '../../shared/responsibles';
 import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
-import { RecordDialog } from '../../shared/RecordsUI';
+import { RecordDialog, useOptionSearch, useResource } from '../../shared/RecordsUI';
 import { displayPhoneNumber } from '../../shared/phoneNumber';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 
@@ -36,6 +36,8 @@ interface ResponsibleDraft {
   originalName: string | null;
   payroll: string;
 }
+const personQuery = (value: string) => value.trim().replace(/\s+/gu, ' ');
+
 function PayrollField({ label = 'Nómina', value, required, onChange }: {
   label?: string;
   value: string;
@@ -105,6 +107,9 @@ export function EquipmentEditor({
     name: warehouseReturner || null,
   }));
   const [warehousePayroll, setWarehousePayroll] = useState('');
+  const [responsibleSearch, setResponsibleSearch] = useState<string | null>(null);
+  const [selectedPeople, setSelectedPeople] = useState<ResponsibleOption[]>([]);
+  const matchesBySearch = useRef(new Map<string, ResponsibleOption[]>());
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -130,7 +135,24 @@ export function EquipmentEditor({
     (model) => model.type === type && (model.active || model.id === record?.modelId),
   );
   const modelChoices = models.map((model) => ({ ...model, detail: model.brand }));
-  const responsibleChoices = useMemo(() => responsiblePickerChoices(options.responsibles), [options.responsibles]);
+  const lookup = useOptionSearch('/equipment/responsibles', responsibleSearch, parseResponsibleOptions, onExpired);
+  const suggestions = lookup.data ?? options.responsibles;
+  const responsibleChoices = useMemo(() => responsiblePickerChoices(suggestions), [suggestions]);
+  const responsibleMessage = lookup.loading ? 'Buscando responsables…'
+    : lookup.error ? 'No se pudo cargar la lista. Puedes escribir un nombre y su nómina.'
+    : 'No hay responsables coincidentes.';
+  useEffect(() => {
+    if (!responsibleSearch || !lookup.data) return;
+    const matches = matchesBySearch.current;
+    matches.set(responsibleSearch, lookup.data);
+    const oldest = matches.keys().next().value;
+    if (matches.size > 50 && oldest !== undefined) matches.delete(oldest);
+  }, [responsibleSearch, lookup.data]);
+  const knownPeople = [...selectedPeople, ...options.responsibles,
+    ...(record?.responsibles ?? []).map((person) => ({ ...person, area: record?.area ?? null }))];
+  const returnerId = warehouse && warehouseIdentity.id && !knownPeople.some(({ id }) => id === warehouseIdentity.id)
+    ? warehouseIdentity.id : null;
+  const priorReturner = useResource(returnerId ? '/equipment/responsibles?id=' + returnerId : null, parseResponsibleOptions, onExpired);
   const areas = [
     ...options.catalogs.areas.filter((o) => !addedAreas.some((a) => a.id === o.id)),
     ...addedAreas,
@@ -139,11 +161,20 @@ export function EquipmentEditor({
     ...options.catalogs.locations.filter((o) => !addedLocations.some((a) => a.id === o.id)),
     ...addedLocations,
   ].filter((o) => o.active || o.id === record?.locationId);
+  function matchingPeople(value: string) {
+    const term = personQuery(value);
+    return (term === responsibleSearch ? lookup.data : null) ?? matchesBySearch.current.get(term) ?? options.responsibles;
+  }
+  function rememberResponsible(id: EntityId) {
+    const selected = suggestions.find((person) => person.id === id);
+    if (selected) setSelectedPeople((items) => [...items.filter((item) => item.id !== id), selected]);
+  }
   function selectedResponsible(value: string, id: EntityId | null) {
-    if (id) return options.responsibles.find((person) => person.id === id);
+    if (id) return knownPeople.find((person) => person.id === id) ?? priorReturner.data?.find((person) => person.id === id);
     try {
-      const destination = responsibleDestination(value, options.responsibles);
-      return options.responsibles.find((person) => person.id === destination.responsibleId);
+      const matches = matchingPeople(value);
+      const destination = responsibleDestination(value, matches);
+      return matches.find((person) => person.id === destination.responsibleId);
     } catch {
       return undefined;
     }
@@ -159,7 +190,7 @@ export function EquipmentEditor({
     }
     const destination = number && !person && !original.id
       ? { responsibleId: null, responsibleName: value.trim().replace(/\s+/gu, ' ') }
-      : responsibleDestination(value, options.responsibles, original);
+      : responsibleDestination(value, matchingPeople(value), original);
     return { ...destination, ...(number ? { payroll: number } : {}) };
   }
 
@@ -331,19 +362,22 @@ export function EquipmentEditor({
                 <div>
                   <CatalogChoiceField id={fieldPrefix + 'responsible'} label="Última persona que entregó"
                     value={warehouseReturner} onChange={(value) => {
+                      setResponsibleSearch(personQuery(value));
                       setWarehouseReturner(value);
                       if (warehouseIdentity.id && value !== warehouseIdentity.name) {
                         setWarehouseIdentity({ id: null, name: null });
                         setWarehousePayroll('');
                       }
                     }}
+                    onOpen={() => setResponsibleSearch('')}
                     onSelect={(choice) => {
+                      rememberResponsible(choice.id);
                       setWarehouseReturner(choice.name);
                       setWarehouseIdentity({ id: choice.id, name: choice.name });
                       setWarehousePayroll('');
                     }}
                     selectedChoiceId={warehouseIdentity.id} showDetails={false}
-                    choices={responsibleChoices} nameLimit={180}
+                    choices={responsibleChoices} nameLimit={180} emptyMessage={responsibleMessage}
                     placeholder="Nombre o nómina de quien entregó" />
                   {warehouseReturner.trim() && (!warehousePerson?.type || warehousePerson.type === 'PERSONA') &&
                     <PayrollField value={warehousePerson?.payroll ?? warehousePayroll}
@@ -360,17 +394,22 @@ export function EquipmentEditor({
                     <CatalogChoiceField id={fieldPrefix + 'responsible' + (index === 0 ? '' : '-' + person.key)}
                       label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
                       value={person.value}
-                      onChange={(value) => setResponsibleDrafts((items) =>
-                        items.map((item) => item.key === person.key
+                      onOpen={() => setResponsibleSearch('')}
+                      onChange={(value) => {
+                        setResponsibleSearch(personQuery(value));
+                        setResponsibleDrafts((items) => items.map((item) => item.key === person.key
                           ? { ...item, value, ...(item.originalId && value !== item.originalName
-                            ? { originalId: null, originalName: null, payroll: '' } : {}) } : item))}
-                      onSelect={(choice) => setResponsibleDrafts((items) =>
-                        items.map((item) => item.key === person.key
+                            ? { originalId: null, originalName: null, payroll: '' } : {}) } : item));
+                      }}
+                      onSelect={(choice) => {
+                        rememberResponsible(choice.id);
+                        setResponsibleDrafts((items) => items.map((item) => item.key === person.key
                           ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name,
                               payroll: item.originalId === choice.id ? item.payroll : '' }
-                          : item))}
+                          : item));
+                      }}
                       selectedChoiceId={person.originalId} showDetails={false}
-                      choices={responsibleChoices} nameLimit={180}
+                      choices={responsibleChoices} nameLimit={180} emptyMessage={responsibleMessage}
                       placeholder="Busca por nombre o nómina"
                       onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
                         nextResponsible.current += 1;

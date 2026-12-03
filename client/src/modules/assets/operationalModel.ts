@@ -106,22 +106,19 @@ export const traceTypes = {
   LICENCIA_ASIGNADA: 'Licencia asignada', LICENCIA_LIBERADA: 'Cupo liberado',
   LICENCIA_RENOVADA: 'Licencia renovada', LICENCIA_CERRADA: 'Licencia cerrada',
 } as const;
-export function parseTraceOptions(value: unknown) {
-  const row = object(value);
-  function choices(value: unknown) {
-    const group = object(value);
-    if (!Array.isArray(group.items) || typeof group.truncated !== 'boolean') return invalid();
-    const items = group.items.map((item) => { const name = text(item); return { value: name, label: name }; });
-    const payrolls = group.payrolls ?? [];
-    if (!Array.isArray(payrolls)) return invalid();
-    const people = payrolls.map((item) => {
-      const person = object(item);
-      const payroll = text(person.payroll);
-      return { value: 'nomina:' + payroll, label: text(person.name) + ' · Nómina ' + payroll };
-    });
-    return { items: [...items, ...people], truncated: group.truncated };
-  }
-  return { users: choices(row.users), serials: choices(row.serials), areas: choices(row.areas) };
+export function parseTraceChoices(value: unknown) {
+  const group = object(value);
+  if (!Array.isArray(group.items) || !Array.isArray(group.payrolls) || typeof group.truncated !== 'boolean') return invalid();
+  const items = group.items.map((item) => {
+    const name = text(item);
+    return { value: name, label: name };
+  });
+  const people = group.payrolls.map((item) => {
+    const person = object(item);
+    const payroll = text(person.payroll);
+    return { value: 'nomina:' + payroll, label: text(person.name) + ' · Nómina ' + payroll };
+  });
+  return { items: [...items, ...people], truncated: group.truncated };
 }
 export function parseTrace(value: unknown) {
   return parsePage(value, (value) => {

@@ -42,6 +42,28 @@ scenario('MariaDB módulos: lectura por roles y permisos de escritura',function(
     foreach(['/equipment','/equipment/1/retire','/knowledge','/knowledge/categories','/catalogs/areas'] as $path){check(moduleApi('POST',$path,[],'LECTOR')['status']===403,'lector protegido');}
     check(moduleApi('POST','/history')['status']===405,'histórico inmutable');
 });
+scenario('MariaDB inventario: campos por sección y búsqueda acotada de responsables',function() use ($pdo) {
+    $options=moduleData(moduleApi('GET','/equipment/options',[],'ADMIN',['type'=>'TELEFONO']));
+    check(array_unique(array_column($options['catalogs']['models'],'type'))===['TELEFONO'],'Solo modelos de teléfonos.');
+    check($options['responsibles']===[] && $options['parents']===[],'El formulario no descarga responsables ni equipos principales.');
+    check(moduleApi('GET','/equipment/options',[],'ADMIN',['type'=>'INVALIDO'])['status']===400,'Valida el tipo de equipo.');
+    $insert=$pdo->prepare("INSERT INTO responsables (codigo,tipo,nombre) VALUES (?,'PERSONA',?)");
+    try {
+        for ($index=1; $index<=40; $index++) {
+            $insert->execute(['LOOKUP-QA-'.$index,sprintf('Búsqueda acotada %02d',$index)]);
+        }
+        $lastId=(string)$pdo->lastInsertId();
+        $items=moduleData(moduleApi('GET','/equipment/responsibles',[],'ADMIN',['q'=>'busqueda acotada']));
+        check(count($items)===30,'Cada consulta de opciones devuelve como máximo 30 personas.');
+        $refined=moduleData(moduleApi('GET','/equipment/responsibles',[],'ADMIN',['q'=>'acotada 40']));
+        check(array_column($refined,'id')===[$lastId],'Encuentra personas fuera de la primera lista.');
+        $known=moduleData(moduleApi('GET','/equipment/responsibles',[],'ADMIN',['id'=>$lastId]));
+        check(array_column($known,'name')===['Búsqueda acotada 40'],'Consulta la persona vinculada antes de editar.');
+        check(moduleData(moduleApi('GET','/equipment/responsibles',[],'ADMIN',['q'=>'acotada %']))===[],'El comodín escrito se busca literalmente.');
+    } finally {
+        $pdo->exec("DELETE FROM responsables WHERE codigo LIKE 'LOOKUP-QA-%'");
+    }
+});
 scenario('MariaDB equipos: alta y reasignación automática por serial, conservando datos opcionales',function()use(&$laptop,$pdo){
     $first=moduleData(moduleApi('POST','/equipment',equipmentBody('LAPTOP',['code'=>'LAP-PRUEBA','serial'=>'SERIAL-PRUEBA-01','hostname'=>'EQUIPO-ORIGINAL','destination'=>destination('Responsable de prueba A')])),201);
     check($first['created']&&$first['reassigned'],'alta asignada');$laptop=$first['item'];

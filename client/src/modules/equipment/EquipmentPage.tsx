@@ -167,7 +167,7 @@ export function EquipmentPage({
     parseEquipmentPage,
     onExpired,
   );
-  const options = useResource('/equipment/options', parseEquipmentOptions, onExpired);
+  const options = useResource('/equipment/options?type=' + type, parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
   function selectEquipment(record: EquipmentRecord | null, reveal = false) {
     setEditor(({ revision }) => ({ record, revision: revision + 1 }));

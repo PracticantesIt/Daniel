@@ -130,7 +130,8 @@ interface EquipmentRepository
 {
     public function equipmentPage(array $query): array;
     public function equipment(EntityId $id): EquipmentRecord;
-    public function equipmentOptions(): array;
+    public function equipmentOptions(?EquipmentType $type = null): array;
+    public function equipmentResponsibles(?string $search = null, ?EntityId $id = null): array;
     public function dashboard(): array;
     public function saveEquipment(UserId $actor, ?EntityId $id, EquipmentInput $input, string $requestId): array;
     public function retireEquipment(UserId $actor, EntityId $id, array $input, string $requestId): EquipmentRecord;
@@ -225,19 +226,42 @@ trait ManagesEquipment
         $rows = $this->query($select.$order.' LIMIT 20 OFFSET '.(($page-1)*20),$rowValues)->fetchAll();
         return ['items'=>array_map([EquipmentRecord::class,'fromRow'],$rows),'total'=>$total,'page'=>$page,'pageSize'=>20];
     }
-    public function equipmentOptions(): array
+    public function equipmentOptions(?EquipmentType $type = null): array
     {
-        $catalogs = $this->catalogs();
+        $catalogs = $this->equipmentCatalogs($type);
         $states = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo'],'name'=>$r['nombre']], $this->query('SELECT id,codigo,nombre FROM estados_equipo ORDER BY nombre')->fetchAll());
+        $responsibles = $type === null ? $this->equipmentResponsibles() : [];
+        $parents = $type === null || $type === EquipmentType::Other
+            ? array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'model'=>$r['modelo'],'serial'=>$r['numero_serie']], $this->query("SELECT e.id,e.codigo_inventario,e.numero_serie,m.nombre AS modelo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id WHERE t.codigo IN ('LAPTOP','PC') AND s.codigo<>'BAJA' ORDER BY m.nombre,e.numero_serie,e.id")->fetchAll())
+            : [];
+        return ['catalogs'=>$catalogs,'states'=>$states,'responsibles'=>$responsibles,'parents'=>$parents];
+    }
+    public function equipmentResponsibles(?string $search = null, ?EntityId $id = null): array
+    {
         $payroll = $this->responsiblePayroll('r');
-        $responsibles = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area'],'equipment'=>$r['equipo'],
-            'type'=>$r['tipo'],'payroll'=>$r['nomina']], $this->query("SELECT r.id,r.nombre,r.tipo, MAX($payroll) AS nomina, MAX(ar.nombre) AS area,
+        $people = "SELECT r.id,r.nombre,r.tipo,$payroll AS nomina FROM responsables r WHERE r.activo=1";
+        $params = [];
+        if ($id !== null) {
+            $people .= ' AND r.id=?';
+            $params[] = $id->value;
+        } elseif ($search !== null) {
+            $order = 'r.nombre,r.id';
+            if ($search !== '') {
+                $pattern = searchLike($search);
+                $people .= " AND (r.nombre LIKE ? ESCAPE '=' OR $payroll LIKE ? ESCAPE '=')";
+                $params = [$pattern,$pattern,$search,$search];
+                $order = "($payroll=?) DESC,(r.nombre=?) DESC,".$order;
+            }
+            $people .= ' ORDER BY '.$order.' LIMIT 30';
+        }
+        $rows = $this->query("SELECT r.id,r.nombre,r.tipo,r.nomina,
+            (SELECT MAX(ar.nombre) FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
+                WHERE a.responsable_id=r.id AND a.vigente=1) AS area,
             (SELECT CONCAT_WS(' · ',mr.nombre,er.numero_serie) FROM asignaciones ax JOIN equipos er ON er.id=ax.equipo_id
                 JOIN modelos mr ON mr.id=er.modelo_id WHERE ax.responsable_id=r.id ORDER BY ax.vigente DESC,ax.iniciada_en DESC LIMIT 1) AS equipo
-            FROM responsables r LEFT JOIN asignaciones a ON a.responsable_id=r.id AND a.vigente=1 LEFT JOIN areas ar ON ar.id=a.area_id
-            WHERE r.activo=1 GROUP BY r.id,r.nombre,r.tipo ORDER BY r.nombre,r.id")->fetchAll());
-        $parents = array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'model'=>$r['modelo'],'serial'=>$r['numero_serie']], $this->query("SELECT e.id,e.codigo_inventario,e.numero_serie,m.nombre AS modelo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id WHERE t.codigo IN ('LAPTOP','PC') AND s.codigo<>'BAJA' ORDER BY m.nombre,e.numero_serie,e.id")->fetchAll());
-        return ['catalogs'=>$catalogs,'states'=>$states,'responsibles'=>$responsibles,'parents'=>$parents];
+            FROM ($people) r ORDER BY r.nombre,r.id",$params)->fetchAll();
+        return array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['nombre'],'area'=>$r['area'],
+            'equipment'=>$r['equipo'],'type'=>$r['tipo'],'payroll'=>$r['nomina']], $rows);
     }
     public function dashboard(): array
     {
@@ -611,7 +635,17 @@ trait ManagesEquipment
 function handleEquipment(string $method, string $path, array $query, array $body, EquipmentRepository $repo, UserId $actor, string $requestId): array
 {
     if ($method==='GET' && $path==='/dashboard') { return [200,$repo->dashboard()]; }
-    if ($method==='GET' && $path==='/equipment/options') { return [200,$repo->equipmentOptions()]; }
+    if ($method==='GET' && $path==='/equipment/options') {
+        queryFields($query,['type']);
+        $type = isset($query['type']) ? EquipmentType::tryFrom(queryText($query,'type',20)) : null;
+        if (isset($query['type']) && $type === null) { throw new HttpFailure(400,'Tipo de equipo inválido.'); }
+        return [200,$repo->equipmentOptions($type)];
+    }
+    if ($method==='GET' && $path==='/equipment/responsibles') {
+        queryFields($query,['q','id']);
+        $id = isset($query['id']) ? EntityId::parse($query['id']) : null;
+        return [200,$repo->equipmentResponsibles(queryText($query,'q',260),$id)];
+    }
     if ($method==='GET' && $path==='/equipment') { return [200,$repo->equipmentPage($query)]; }
     if ($method==='POST' && $path==='/equipment') { $result=$repo->saveEquipment($actor,null,EquipmentInput::parse($body,false),$requestId); return [$result['created']?201:200,$result]; }
     if (preg_match('#^/equipment/([^/]+)$#D',$path,$m)) {

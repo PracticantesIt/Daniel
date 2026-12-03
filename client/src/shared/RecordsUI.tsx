@@ -39,6 +39,21 @@ export function useResource<T>(endpoint: string | null, parse: (value: unknown) 
   }, [endpoint, parse, onExpired, revision]);
   return { data, setData, error, loading: endpoint !== null && loading, reload };
 }
+
+export function useOptionSearch<T>(path: string, search: string | null, parse: (value: unknown) => T, onExpired: () => void) {
+  const [settled, setSettled] = useState('');
+  const term = search?.trim() ?? '';
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(term), term ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [term]);
+  const waiting = search !== null && term !== settled;
+  const endpoint = search === null || waiting ? null
+    : path + (path.includes('?') ? '&' : '?') + new URLSearchParams({ q: term });
+  const result = useResource(endpoint, parse, onExpired);
+  const loading = waiting || result.loading;
+  return { data: endpoint === null || loading ? null : result.data, loading, error: endpoint === null ? '' : result.error };
+}
 export function RecordDialog({
   title,
   subtitle,
