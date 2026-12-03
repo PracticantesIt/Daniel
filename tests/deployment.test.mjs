@@ -72,6 +72,32 @@ test('publicacion sin secretos requiere opcion explicita y conserva la configura
   }
 });
 
+test('la contraseña inicial inválida se distingue de un fallo de PHP', () => {
+  const directory = mkdtempSync(path.join(tmpdir(), 'inventory-config-test-'));
+  try {
+    const privatePath = path.join(directory, 'dist/api/private');
+    mkdirSync(privatePath, { recursive: true });
+    writeFileSync(path.join(privatePath, '.htaccess'), 'Require all denied');
+    const env = { ...process.env, ...fixture, NEW_DB_HOST: 'localhost', NEW_DB_USER: 'otra_cuenta',
+      NEW_DB_PASS: 'contraseña de prueba', NEW_DB_NAME: 'otra_base', NEW_ADMIN_PASSWORD: 'corta' };
+    const script = path.resolve('scripts/deploy-config.mjs');
+    const config = path.join(privatePath, 'config-nueva.php');
+    const invalid = spawnSync(process.execPath, [script], { cwd: directory, env, encoding: 'utf8' });
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /NEW_ADMIN_PASSWORD debe contener entre 8 y 128/);
+    assert(!existsSync(config));
+    const valid = spawnSync(process.execPath, [script], {
+      cwd: directory, env: { ...env, NEW_ADMIN_PASSWORD: 'contraseña de prueba' }, encoding: 'utf8',
+    });
+    assert.equal(valid.status, 0, valid.stderr);
+    assert(existsSync(config));
+  } finally {
+    assert.equal(path.dirname(path.resolve(directory)), path.resolve(tmpdir()));
+    assert(path.basename(directory).startsWith('inventory-config-test-'));
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 function ftpFixture() {
   const file = name => ({ name, isFile: true, isSymbolicLink: false });
   const entries = { '.': [{ name: 'db', isDirectory: true }, { name: 'lib', isDirectory: true }, file('README.md'), file('index.html')],

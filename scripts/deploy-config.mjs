@@ -1,5 +1,6 @@
 import { writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { newDatabaseEnv, phpConfig } from './php-config.mjs';
 
 if (!existsSync('dist/api/private/.htaccess')) throw new Error('Compila primero la aplicacion con npm run build.');
@@ -20,10 +21,11 @@ if (second) {
   let admin = null;
   if (process.env.NEW_ADMIN_PASSWORD) {
     const result = spawnSync(process.env.PHP_BINARY || 'php', ['-r',
-      'define("INVENTARIO_BOOTSTRAPPED",true); require "api/private/src/Auth.php"; $password=getenv("NEW_ADMIN_PASSWORD"); if (!Inventory\\validPassword($password)) { exit(1); } echo Inventory\\createPassword($password);'],
-      { encoding:'utf8' });
+      'define("INVENTARIO_BOOTSTRAPPED",true); require "api/private/src/Auth.php"; $password=getenv("NEW_ADMIN_PASSWORD"); if (!Inventory\\validPassword($password)) { exit(2); } echo Inventory\\createPassword($password);'],
+      { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding:'utf8' });
+    if (result.status === 2) throw new Error('NEW_ADMIN_PASSWORD debe contener entre 8 y 128 caracteres válidos.');
     const hash = result.stdout?.trim();
-    if (result.status !== 0 || !hash?.startsWith('$argon2id$')) throw new Error('No se pudo preparar la cuenta inicial de Base nueva.');
+    if (result.status !== 0 || !hash?.startsWith('$argon2id$')) throw new Error('PHP no pudo generar el hash Argon2id para la cuenta inicial de Base nueva.');
     admin = { username:'admin', hash };
   }
   writeFileSync('dist/api/private/config-nueva.php',
