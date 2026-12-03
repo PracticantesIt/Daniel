@@ -211,7 +211,7 @@ export function HistoryAudit({ equipment, session, onExpired }: {
               <Search size={18} />
               <input
                 aria-label="Buscar cambios"
-                placeholder="Equipo, cuenta o texto del cambio"
+                placeholder="Equipo, usuario, nómina o texto del cambio"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 maxLength={120}

@@ -204,7 +204,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         }}>
           <label className="registry-search">
             <Search size={17} aria-hidden="true" />
-            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Persona, modelo, serie o licencia"
+            <input className="form-input" type="search" aria-label="Buscar activo" placeholder="Persona, nómina, modelo, serie o licencia"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <button className="secondary-button">Buscar</button>
@@ -234,7 +234,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         {registerView === 'people' && <>
           {people.error && <p className="message error" role="alert">{people.error}</p>}
           {!people.error && (!people.data?.items.length || people.loading) && <EmptyState loading={people.loading}
-            title="No se encontraron responsables con asignaciones" hint="Busca por persona, modelo, serie, IMEI o licencia." />}
+            title="No se encontraron responsables con asignaciones" hint="Busca por nombre, nómina, modelo, serie, IMEI o licencia." />}
           {!people.loading && !!people.data?.items.length && <div className="table-scroll">
             <table className="records-table registry-table" aria-label="Equipos y licencias por responsable">
               <thead><tr><th scope="col">Responsable</th><th scope="col">Equipos asignados</th><th scope="col">Licencias personales</th>

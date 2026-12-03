@@ -213,7 +213,7 @@ test('Trazabilidad: ofrece filtros combinables de persona, identificador y área
     assert(html.includes(label));
   assert(html.includes('Aplicar filtros') && html.includes('Limpiar filtros'));
   assert(html.includes('todas las páginas'));
-  assert(html.includes('trace-filter-heading') && html.includes('Modelo, nombre o referencia'));
+  assert(html.includes('trace-filter-heading') && html.includes('Modelo, nombre, nómina o referencia'));
   assert(!html.includes('Id o modelo'));
 });
 
@@ -352,10 +352,11 @@ test('Equipos: el panel de edición muestra modelo y serie sin mostrar el identi
     user: { id: sampleId, nombre_usuario: 'Prueba', roles: ['ADMIN'] },
     csrfToken: 'fixture',
   };
-  const render = (record: EquipmentRecord) =>
+  const render = (record: EquipmentRecord, reassign = false) =>
     renderToStaticMarkup(
       <EquipmentEditor
         record={record}
+        reassign={reassign}
         type={record.type}
         options={options}
         session={session}
@@ -400,6 +401,8 @@ test('Equipos: el panel de edición muestra modelo y serie sin mostrar el identi
   ] };
   const shared = render(sharedRecord);
   assert(shared.includes('Agregar responsable') && shared.includes('value="Segunda persona"'));
+  const requiredPayroll = render(sharedRecord, true).match(/<input[^>]*inputMode="numeric"[^>]*required=""[^>]*>/gi) ?? [];
+  assert.equal(requiredPayroll.length, 2);
   assert(shared.includes('Todas las personas registradas comparten la misma responsabilidad'));
   assert.equal(equipmentColumns('LAPTOP').find((column) => column.key === 'responsible')?.value(sharedRecord),
     'Usuario de prueba, Segunda persona');
@@ -476,6 +479,11 @@ test('Responsables: escritura libre, reutilización de personas y selección exp
   assert.deepEqual(cleanChoices[0], { id: first.id, name: 'Ana Torres' });
   assert.equal(cleanChoices[1].detail, 'IT');
   assert.equal(cleanChoices[2].detail, 'Calidad');
+  const withPayroll = { ...first, name: 'Ana Torres', payroll: '00030299' };
+  const payrollChoices = responsiblePickerChoices([withPayroll, other]);
+  assert.equal(payrollChoices[0]?.detail, undefined);
+  assert.deepEqual(filterCatalogChoices(payrollChoices, '00030299').map((choice) => choice.id), [first.id]);
+  assert.deepEqual(responsibleDestination('00030299', [withPayroll, other]), { responsibleId: first.id, responsibleName: null });
 });
 test('Captura libre: las sugerencias distinguen homónimos sin mostrar identificadores internos', () => {
   const first = { id: sampleId, name: 'Ingeniería', active: true, version: 'original', code: null };

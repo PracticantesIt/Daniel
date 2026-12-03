@@ -31,6 +31,11 @@ trait ReadsAssetTrace
         $newArea = "JSON_VALUE(a.despues,'$.areaId')";
         $legacyDate = "CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') END";
         $recorded = "COALESCE(STR_TO_DATE($legacyDate,'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en)";
+        $oldPayroll = $this->responsiblePayroll('r0');
+        $nextPayroll = $this->responsiblePayroll('r1');
+        $actorPayroll = $this->responsiblePayroll('operador');
+        $movementPayroll = $this->responsiblePayroll('custodio');
+        $licensePayroll = $this->responsiblePayroll('destino');
         return "SELECT 'auditoria' AS fuente,a.id,'equipo' AS origen,a.equipo_id AS activo_id,v.modelo AS nombre,
                     CASE
                         WHEN a.entidad='bitacora_legacy' THEN 'LEGADO'
@@ -52,10 +57,12 @@ trait ReadsAssetTrace
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id) AS imeis,
                     COALESCE(JSON_VALUE(a.antes,'$.areaName'),ar0.nombre) AS area_anterior,
                     COALESCE(JSON_VALUE(a.despues,'$.areaName'),ar1.nombre) AS area_nueva,v.area AS area_actual,
-                    e.etapa_seguimiento AS periodo,a.ocurrido_en AS capturado_en,NULL AS equipo_vinculado
+                    e.etapa_seguimiento AS periodo,a.ocurrido_en AS capturado_en,NULL AS equipo_vinculado,
+                    CONCAT_WS(',',$oldPayroll,$nextPayroll,$actorPayroll) AS nominas
                 FROM auditoria_eventos a JOIN v_inventario_actual v ON v.id=a.equipo_id
                 JOIN equipos e ON e.id=a.equipo_id
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
+                LEFT JOIN responsables operador ON operador.id=actor.responsable_id
                 LEFT JOIN responsables r0 ON r0.id=$previous LEFT JOIN responsables r1 ON r1.id=$next
                 LEFT JOIN ubicaciones l0 ON l0.id=$oldLocation LEFT JOIN ubicaciones l1 ON l1.id=$newLocation
                 LEFT JOIN areas ar0 ON ar0.id=$oldArea LEFT JOIN areas ar1 ON ar1.id=$newArea
@@ -71,12 +78,15 @@ trait ReadsAssetTrace
                     CONCAT_WS(' · ',NULLIF(m.detalle,''),NULLIF(m.proveedor,'')),m.evidencia,
                     v.numero_serie,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=v.id),
-                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento),m.creado_en,NULL
+                    ma.nombre,NULL,COALESCE(v.area,c.departamento),COALESCE(e.etapa_seguimiento,c.etapa_seguimiento),m.creado_en,NULL,
+                    CONCAT_WS(',',$movementPayroll,$actorPayroll)
                 FROM activos_movimientos m JOIN activos_control c ON c.id=m.activo_id
                 LEFT JOIN equipos e ON e.id=c.equipo_id
                 LEFT JOIN v_inventario_actual v ON v.id=c.equipo_id
                 LEFT JOIN asignaciones asignacion ON asignacion.id=m.asignacion_id
+                LEFT JOIN responsables custodio ON custodio.id=asignacion.responsable_id
                 LEFT JOIN areas ma ON ma.id=asignacion.area_id JOIN usuarios actor ON actor.id=m.actor_id
+                LEFT JOIN responsables operador ON operador.id=actor.responsable_id
                 UNION ALL
                 SELECT 'auditoria',a.id,'catalogo',c.id,c.nombre,
                     CASE WHEN a.accion='ACTIVO_CREADO' THEN 'ALTA'
@@ -90,9 +100,12 @@ trait ReadsAssetTrace
                     JSON_VALUE(a.antes,'$.location'),JSON_VALUE(a.despues,'$.location'),a.motivo,JSON_VALUE(a.despues,'$.evidence'),
                     dev.numero_serie,(SELECT GROUP_CONCAT(i.imei ORDER BY i.ranura SEPARATOR ', ') FROM equipo_imeis i WHERE i.equipo_id=dev.id),
                     JSON_VALUE(a.antes,'$.department'),JSON_VALUE(a.despues,'$.department'),c.departamento,
-                    c.etapa_seguimiento,a.ocurrido_en,dev.id
+                    c.etapa_seguimiento,a.ocurrido_en,dev.id,CONCAT_WS(',',$licensePayroll,$actorPayroll)
                 FROM activos_control c JOIN auditoria_eventos a ON a.entidad='activos_control' AND a.entidad_id=CAST(c.id AS CHAR)
                 LEFT JOIN usuarios actor ON actor.id=a.actor_usuario_id
+                LEFT JOIN responsables operador ON operador.id=actor.responsable_id
+                LEFT JOIN responsables destino ON JSON_VALUE(a.despues,'$.mode')='PERSONA'
+                    AND destino.id=JSON_VALUE(a.despues,'$.targetId')
                 LEFT JOIN equipos dev ON dev.id=a.equipo_id
                 WHERE c.equipo_id IS NULL AND a.accion IN ('ACTIVO_CREADO','ACTIVO_ACTUALIZADO',
                     'LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA')";
@@ -152,13 +165,13 @@ trait ReadsAssetTrace
         if ($type !== 'all') { $sql .= ' AND tipo=?'; $args[]=$type; }
         if ($search !== '') {
             $sql .= " AND (CAST(activo_id AS CHAR)=? OR nombre LIKE ? ESCAPE '=' OR anterior LIKE ? ESCAPE '='
-                OR actual LIKE ? ESCAPE '=' OR detalle LIKE ? ESCAPE '=' OR evidencia LIKE ? ESCAPE '=')";
-            array_push($args,$search,...array_fill(0,5,searchLike($search)));
+                OR actual LIKE ? ESCAPE '=' OR detalle LIKE ? ESCAPE '=' OR evidencia LIKE ? ESCAPE '=' OR nominas LIKE ? ESCAPE '=')";
+            array_push($args,$search,...array_fill(0,6,searchLike($search)));
         }
         if ($user !== '') {
             $sql .= " AND (CONVERT(actor USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
-                OR anterior LIKE ? ESCAPE '=' OR actual LIKE ? ESCAPE '=')";
-            array_push($args,...array_fill(0,3,searchLike($user)));
+                OR anterior LIKE ? ESCAPE '=' OR actual LIKE ? ESCAPE '=' OR nominas LIKE ? ESCAPE '=')";
+            array_push($args,...array_fill(0,4,searchLike($user)));
         }
         if ($serial !== '') {
             $sql .= " AND (CONVERT(serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
@@ -180,6 +193,11 @@ trait ReadsAssetTrace
             $conditions=[];
             foreach ($choices as $choice) {
                 $choice=dataText($choice,180);
+                if ($field === 'users' && preg_match('/^nomina:([0-9]{1,24})$/D',$choice,$match)) {
+                    $conditions[]='FIND_IN_SET(?,nominas)>0';
+                    $args[]=$match[1];
+                    continue;
+                }
                 foreach ($columns as $column) {
                     if ($column === 'imeis') {
                         $conditions[]="FIND_IN_SET(?,REPLACE(imeis,' ',''))>0";
@@ -211,6 +229,12 @@ trait ReadsAssetTrace
         foreach ($queries as $key=>$query) {
             $rows=$this->query("SELECT valor FROM ($query) opciones WHERE valor IS NOT NULL AND valor<>'' ORDER BY valor LIMIT 5001")->fetchAll(\PDO::FETCH_COLUMN);
             $result[$key]=['items'=>array_slice($rows,0,5000),'truncated'=>count($rows)>5000];
+        }
+        if ($this->hasIdentitySchema()) {
+            $people = $this->query('SELECT nombre AS name,numero_nomina AS payroll FROM responsables
+                WHERE numero_nomina IS NOT NULL ORDER BY nombre,numero_nomina LIMIT 5001')->fetchAll();
+            $result['users']['payrolls'] = array_slice($people,0,5000);
+            $result['users']['truncated'] = $result['users']['truncated'] || count($people)>5000;
         }
         return $result;
     }

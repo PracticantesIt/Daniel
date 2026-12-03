@@ -32,10 +32,10 @@ import { equipmentFolio, equipmentSearch } from '../../shared/inventoryDatabase'
 import { api } from '../../shared/api';
 
 const searchPrompts: Record<DeviceType, string> = {
-  LAPTOP: 'ID, serie, modelo o usuario',
-  PC: 'ID, serie, modelo o usuario',
-  TELEFONO: 'ID, IMEI, número, modelo o usuario',
-  OTRO: 'ID, modelo o usuario',
+  LAPTOP: 'ID, serie, modelo, usuario o nómina',
+  PC: 'ID, serie, modelo, usuario o nómina',
+  TELEFONO: 'ID, IMEI, número, modelo, usuario o nómina',
+  OTRO: 'ID, modelo, usuario o nómina',
 };
 const identificationNotes: Record<DeviceType, string> = {
   LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',

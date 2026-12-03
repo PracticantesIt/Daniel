@@ -840,9 +840,33 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
                 ['responsibleId'=>null,'responsibleName'=>'Firmante del resguardo Beta'],
             ]],
         'parentId'=>null,'version'=>null];
+    check($api('POST','/equipment',$patch)['status']===400,'Cada nueva persona debe tener nómina antes de asignar el equipo.');
+    check((int)$migration->query("SELECT COUNT(*) FROM equipos WHERE numero_serie='RESGUARDO-VINCULADO-PRUEBA'")->fetchColumn()===0,
+        'Se revierte la asignación compartida incompleta.');
+    $patch['destination']['responsibles'][1]['payroll']='00030298';
     $saved=$data($api('POST','/equipment',$patch),201)['item']->jsonSerialize();
     $equipment=new Inventory\EntityId($saved['id']);
     check($saved['responsibles'][0]['payroll']==='00030299','La nómina conserva ceros.');
+    $alpha=$saved['responsibles'][0]['id'];
+    $payrollSearch=['q'=>'00030299'];
+    $equipmentSearch = $data($api('GET','/equipment',[],$payrollSearch))['items'];
+    check(in_array($saved['id'],array_map(static fn($row)=>$row->id(),$equipmentSearch),true),'Equipos encuentra la nómina.');
+    $registry=$data($api('GET','/assets',[],$payrollSearch+['scope'=>'equipment']));
+    check($registry['total']===1,'Registro de activos encuentra la nómina asociada.');
+    $people=$data($api('GET','/assets/responsibles',[],$payrollSearch));
+    check($people['total']===1 && $people['items'][0]['id']===$alpha,'El registro de responsables muestra a la persona por nómina.');
+    foreach ([['q'=>'00030299'],['user'=>'00030299'],['users'=>'["nomina:00030299"]']] as $filter) {
+        $trace=$data($api('GET','/assets/trace',[],$filter+['equipmentId'=>$saved['id'],'period'=>'all']));
+        check($trace['total']>0,'La trazabilidad admite la nómina en cada filtro de personas.');
+    }
+    $traceOptions=$data($api('GET','/assets/trace/options'));
+    check(in_array('00030299',array_column($traceOptions['users']['payrolls'],'payroll'),true),'Nómina disponible para selección múltiple.');
+    $targets='/assets/licenses/targets';
+    check(array_column($data($api('GET',$targets,[],$payrollSearch+['mode'=>'PERSONA'])),'id')===[$alpha],
+        'Licencias encuentra a la persona por nómina.');
+    check(in_array($saved['id'],array_column($data($api('GET',$targets,[],$payrollSearch+['mode'=>'EQUIPO'])),'id'),true),
+        'Licencias encuentra el equipo por nómina de su responsable.');
+    check($data($api('GET','/history',[],$payrollSearch+['equipmentId'=>$saved['id']]))['total']>0,'El histórico encuentra la nómina.');
     $duplicate=$patch;
     $duplicate['version']=$saved['version'];
     $duplicate['destination']['responsibles'][1]['payroll']='00030299';
@@ -852,6 +876,21 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     check(is_string($origin),'Guarda área original.');
     $context=$data($api('GET','/assets/assignments/'.$saved['responsibles'][0]['assignmentId'].'/return'));
     check($context['deliveredArea']===explode(':',$origin,2)[1],'El área sale de la asignación original de la persona.');
+    $beta=$saved['responsibles'][1];
+    $migration->prepare('UPDATE responsables SET numero_nomina=NULL WHERE id=?')->execute([$beta['id']]);
+    $edit=$patch;
+    $edit['version']=$saved['version'];
+    $edit['notes']='Edición de un equipo con asignación anterior';
+    $edit['destination']['responsibles']=[
+        ['responsibleId'=>$alpha,'responsibleName'=>null],
+        ['responsibleId'=>$beta['id'],'responsibleName'=>null],
+    ];
+    $saved=$data($api('PATCH','/equipment/'.$equipment->value,$edit))['item']->jsonSerialize();
+    check($saved['responsibles'][1]['assignmentId']===$beta['assignmentId'],'Editar un equipo anterior conserva su asignación.');
+    $edit['version']=$saved['version'];
+    $edit['destination']['responsibles'][1]['payroll']='00030298';
+    $saved=$data($api('PATCH','/equipment/'.$equipment->value,$edit))['item']->jsonSerialize();
+    check($saved['responsibles'][1]['payroll']==='00030298','Permite completar la nómina anterior desde el equipo.');
 
     $fixture=custodyFixture('computo');
     $actor=new Inventory\UserId($admin['body']['user']['id']);
@@ -865,6 +904,8 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     $items=$data($api('GET',$documents))['items'];
     $entry=array_values(array_filter($items,fn(array $item): bool=>$item['kind']==='resguardo' && $item['id']===$copy->documentId))[0];
     check($entry['linked'] && $entry['signedId']===null,'El documento generado aparece pendiente en la ficha.');
+    $byPayroll=$data($api('GET',$documents,[],$payrollSearch))['items'];
+    check(count($byPayroll)===1 && $byPayroll[0]['id']===$copy->documentId,'Resguardos busca por la nómina de cada firmante.');
     check($api('GET',$documents,[],[],true)['status']===403,'La biblioteca requiere permiso de edición.');
     $submit=static fn(string $path,string $bytes,array $session): array=>callApi($repo,$path,[],$session,
         ['method'=>'POST','body'=>$bytes,'headers'=>['content-type'=>'application/pdf']]);

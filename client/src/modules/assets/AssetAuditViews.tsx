@@ -19,14 +19,15 @@ function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (
     onSearch(String(new FormData(event.currentTarget).get('search')).trim());
   }}>
     <input className="form-input" type="search" name="search" defaultValue={query} maxLength={100}
-      aria-label="Buscar por modelo o responsable" placeholder="Modelo o responsable" />
+      aria-label="Buscar por modelo, responsable o nómina" placeholder="Modelo, responsable o nómina" />
     <button className="secondary-button">Buscar</button>
     {children}
   </form>;
 }
 
 function TraceChoices({ label, values, selected, truncated, onChange }: {
-  label: string; values: string[]; selected: string[]; truncated: boolean; onChange: (selected: string[]) => void;
+  label: string; values: { value: string; label: string }[]; selected: string[]; truncated: boolean;
+  onChange: (selected: string[]) => void;
 }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
@@ -34,7 +35,8 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
   const field = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const popupId = useId();
-  const visible = values.filter((value) => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
+  const term = search.trim().toLocaleLowerCase('es-MX');
+  const visible = values.filter((option) => option.label.toLocaleLowerCase('es-MX').includes(term));
   useEffect(() => {
     if (!open) return;
     function position() {
@@ -80,10 +82,10 @@ function TraceChoices({ label, values, selected, truncated, onChange }: {
       <input className="form-input" type="search" aria-label={'Buscar opciones de ' + label} value={search}
         placeholder="Buscar en la lista" onChange={(event) => setSearch(event.target.value)} />
       <div className="trace-choice-list">
-        {visible.map((value) => <label key={value}>
+        {visible.map(({ value, label }) => <label key={value}>
           <input type="checkbox" checked={selected.includes(value)} disabled={!selected.includes(value) && selected.length >= 10}
             onChange={(event) => onChange(event.target.checked ? [...selected, value] : selected.filter((item) => item !== value))} />
-          <span>{value}</span>
+          <span>{label}</span>
         </label>)}
         {!visible.length && <span>Sin opciones coincidentes.</span>}
       </div>
@@ -144,8 +146,8 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
         </div>
         <div className="trace-fields">
           {([
-            ['q', 'Búsqueda general', 'Modelo, nombre o referencia'],
-            ['user', 'Usuario o responsable', 'Persona anterior, actual o quien registró'],
+            ['q', 'Búsqueda general', 'Modelo, nombre, nómina o referencia'],
+            ['user', 'Usuario o responsable', 'Nombre o nómina'],
             ['serial', 'Serial o IMEI', 'Escribe el identificador'],
             ['area', 'Área', 'Área registrada o actual'],
           ] as const).map(([key, label, placeholder]) => (

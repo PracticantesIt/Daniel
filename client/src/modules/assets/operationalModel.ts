@@ -111,7 +111,15 @@ export function parseTraceOptions(value: unknown) {
   function choices(value: unknown) {
     const group = object(value);
     if (!Array.isArray(group.items) || typeof group.truncated !== 'boolean') return invalid();
-    return { items: group.items.map(text), truncated: group.truncated };
+    const items = group.items.map((item) => { const name = text(item); return { value: name, label: name }; });
+    const payrolls = group.payrolls ?? [];
+    if (!Array.isArray(payrolls)) return invalid();
+    const people = payrolls.map((item) => {
+      const person = object(item);
+      const payroll = text(person.payroll);
+      return { value: 'nomina:' + payroll, label: text(person.name) + ' · Nómina ' + payroll };
+    });
+    return { items: [...items, ...people], truncated: group.truncated };
   }
   return { users: choices(row.users), serials: choices(row.serials), areas: choices(row.areas) };
 }

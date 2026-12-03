@@ -48,8 +48,8 @@ trait ManagesAssetDepartures
         $values = [];
         if ($status !== 'all') { $sql .= $status === 'open' ? ' AND s.cerrado_en IS NULL' : ' AND s.cerrado_en IS NOT NULL'; }
         if ($search !== '') {
-            $sql .= " AND (r.nombre LIKE ? ESCAPE '=' OR s.folio LIKE ? ESCAPE '=' OR CAST(s.id AS CHAR)=?)";
-            $values = [searchLike($search),searchLike($search),$search];
+            $sql .= " AND (".$this->responsibleMatches('r')." OR s.folio LIKE ? ESCAPE '=' OR CAST(s.id AS CHAR)=?)";
+            $values = [searchLike($search),searchLike($search),searchLike($search),$search];
         }
         return $this->registryPage($sql,$values,' ORDER BY s.cerrado_en IS NOT NULL,s.id DESC',queryPage($query),
             fn(array $row): array => $this->departureRecord($row));

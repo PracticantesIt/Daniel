@@ -63,12 +63,16 @@ trait ReadsHistory
         }
         if ($equipment!=='') { $where.=' AND a.equipo_id=?'; $values[]=EntityId::parse($equipment)->value; }
         if ($search!=='') {
+            $personMatch = $this->responsibleMatches('persona');
+            $actorPayroll = $this->responsiblePayroll('actor_persona');
             $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR u.nombre_usuario LIKE ? ESCAPE '='
                 OR CONVERT(e.codigo_inventario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '='
                 OR EXISTS (SELECT 1 FROM asignaciones hx JOIN responsables persona ON persona.id=hx.responsable_id
-                    WHERE hx.equipo_id=a.equipo_id AND persona.nombre LIKE ? ESCAPE '='))";
-            array_push($values,...array_fill(0,8,searchLike($search)));
+                    WHERE hx.equipo_id=a.equipo_id AND $personMatch)
+                OR EXISTS (SELECT 1 FROM responsables actor_persona WHERE actor_persona.id=u.responsable_id
+                    AND $actorPayroll LIKE ? ESCAPE '='))";
+            array_push($values,...array_fill(0,10,searchLike($search)));
         }
         $select=$this->historySelect().$where;
         $outer=' WHERE 1=1';

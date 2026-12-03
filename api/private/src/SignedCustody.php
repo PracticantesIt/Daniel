@@ -110,8 +110,8 @@ trait StoresSignedCustody
                 [$equipment->value])->fetchAll());
         }
         if ($search !== '') {
-            $sql .= " AND (CAST(a.equipo_id AS CHAR)=? OR r.nombre LIKE ? ESCAPE '=' OR v.modelo LIKE ? ESCAPE '=')";
-            array_push($values,$search,searchLike($search),searchLike($search));
+            $sql .= " AND (CAST(a.equipo_id AS CHAR)=? OR ".$this->responsibleMatches('r')." OR v.modelo LIKE ? ESCAPE '=')";
+            array_push($values,$search,...array_fill(0,3,searchLike($search)));
         }
         return $this->registryPage($sql,$values,' ORDER BY f.id DESC',queryPage($query),fn(array $row): array => $this->signedRecord($row)) + [
             'assignments'=>$assignments,
@@ -125,6 +125,7 @@ trait StoresSignedCustody
         $this->requireCustodyArchive();
         queryFields($query,['q','page']);
         $values = [];
+        $payroll = $this->responsiblePayroll('r');
         $generated = "SELECT 'resguardo' AS clase,d.id,d.equipo_id,
                 d.modelo_texto AS modelo,COALESCE(
                     (SELECT GROUP_CONCAT(r.nombre ORDER BY a.id SEPARATOR ', ') FROM resguardo_asignaciones v
@@ -134,15 +135,18 @@ trait StoresSignedCustody
                 IF(f.id IS NULL,u.nombre_usuario,w.nombre_usuario) AS actor,
                 COALESCE(f.cargado_en,d.creado_en) AS fecha,f.id AS firmado,
                 d.pdf_sha256 IS NOT NULL AS pdf,
-                EXISTS (SELECT 1 FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id) AS vinculado
+                EXISTS (SELECT 1 FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id) AS vinculado,
+                (SELECT GROUP_CONCAT($payroll SEPARATOR ',') FROM resguardo_asignaciones v
+                    JOIN asignaciones a ON a.id=v.asignacion_id JOIN responsables r ON r.id=a.responsable_id
+                    WHERE v.resguardo_id=d.id) AS nominas
             FROM resguardos d JOIN usuarios u ON u.id=d.generado_por
             LEFT JOIN resguardos_firmados f ON f.resguardo_id=d.id LEFT JOIN usuarios w ON w.id=f.cargado_por";
-        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,1
+        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,1,$payroll
             FROM resguardos_firmados f JOIN asignaciones a ON a.id=f.asignacion_id
             JOIN v_inventario_actual v ON v.id=a.equipo_id JOIN responsables r ON r.id=a.responsable_id
             JOIN usuarios u ON u.id=f.cargado_por WHERE f.resguardo_id IS NULL";
         $returns = "SELECT 'devolucion',e.movimiento_id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,
-                e.cargado_en,e.movimiento_id,0,1
+                e.cargado_en,e.movimiento_id,0,1,$payroll
             FROM activos_movimientos_evidencias e JOIN activos_devoluciones t ON t.movimiento_id=e.movimiento_id
             JOIN asignaciones a ON a.id=t.asignacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id
             JOIN responsables r ON r.id=a.responsable_id JOIN usuarios u ON u.id=e.cargado_por WHERE 1=1";
@@ -157,8 +161,8 @@ trait StoresSignedCustody
         $sql = "SELECT * FROM ($generated UNION ALL $legacy UNION ALL $returns) documentos WHERE 1=1";
         $search = queryText($query,'q');
         if ($search !== '') {
-            $sql .= " AND (CAST(equipo_id AS CHAR)=? OR modelo LIKE ? ESCAPE '=' OR responsable LIKE ? ESCAPE '=')";
-            array_push($values,$search,searchLike($search),searchLike($search));
+            $sql .= " AND (CAST(equipo_id AS CHAR)=? OR modelo LIKE ? ESCAPE '=' OR responsable LIKE ? ESCAPE '=' OR nominas LIKE ? ESCAPE '=')";
+            array_push($values,$search,...array_fill(0,3,searchLike($search)));
         }
         return $this->registryPage($sql,$values,' ORDER BY fecha DESC,id DESC,clase',queryPage($query),
             static fn(array $row): array => [

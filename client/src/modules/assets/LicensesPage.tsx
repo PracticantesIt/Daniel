@@ -95,7 +95,7 @@ export function LicensesPage({ session, onExpired }: { session: Session; onExpir
       <section className="data-panel" aria-busy={result.loading}>
         <div className="list-toolbar">
           <label className="registry-search"><Search size={17} aria-hidden="true" />
-            <input type="search" className="form-input" aria-label="Buscar licencias" placeholder="Producto, proveedor, folio o responsable"
+            <input type="search" className="form-input" aria-label="Buscar licencias" placeholder="Producto, proveedor, folio, responsable o nómina"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <select className="form-input" aria-label="Vigencia de las licencias" value={route.status}

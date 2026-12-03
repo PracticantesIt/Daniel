@@ -36,6 +36,18 @@ interface ResponsibleDraft {
   originalName: string | null;
   payroll: string;
 }
+function PayrollField({ label = 'Nómina', value, required, onChange }: {
+  label?: string;
+  value: string;
+  required: boolean;
+  onChange?: (value: string) => void;
+}) {
+  return <label className="field">
+    <span>{label}{required && onChange && <span aria-hidden="true"> *</span>}</span>
+    <input className="form-input" inputMode="numeric" pattern="[0-9]{1,24}" maxLength={24}
+      value={value} required={required} readOnly={!onChange} onChange={(event) => onChange?.(event.target.value)} />
+  </label>;
+}
 export function EquipmentEditor({
   record,
   reassign,
@@ -92,6 +104,7 @@ export function EquipmentEditor({
       : record?.responsibleId ?? null,
     name: warehouseReturner || null,
   }));
+  const [warehousePayroll, setWarehousePayroll] = useState('');
   const [parentId, setParentId] = useState<string>(record?.parentId ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -126,6 +139,34 @@ export function EquipmentEditor({
     ...options.catalogs.locations.filter((o) => !addedLocations.some((a) => a.id === o.id)),
     ...addedLocations,
   ].filter((o) => o.active || o.id === record?.locationId);
+  function selectedResponsible(value: string, id: EntityId | null) {
+    if (id) return options.responsibles.find((person) => person.id === id);
+    try {
+      const destination = responsibleDestination(value, options.responsibles);
+      return options.responsibles.find((person) => person.id === destination.responsibleId);
+    } catch {
+      return undefined;
+    }
+  }
+  const warehousePerson = warehouse ? selectedResponsible(warehouseReturner, warehouseIdentity.id) : undefined;
+
+  function personDestination(value: string, payroll: string, original: { id: EntityId | null; name: string | null }) {
+    if (!value.trim()) return { responsibleId: null, responsibleName: null };
+    const person = selectedResponsible(value, original.id);
+    const number = person?.payroll ?? payroll.trim();
+    if (!person && !original.id && /^[0-9]+$/.test(value.trim())) {
+      throw new Error('Selecciona un responsable del resultado o escribe su nombre completo.');
+    }
+    const destination = number && !person && !original.id
+      ? { responsibleId: null, responsibleName: value.trim().replace(/\s+/gu, ' ') }
+      : responsibleDestination(value, options.responsibles, original);
+    return { ...destination, ...(number ? { payroll: number } : {}) };
+  }
+
+  function keepingResponsible(id: EntityId | null) {
+    return !!id && !reassign && areaId === record?.areaId && locationId === record?.locationId &&
+      (id === record?.responsibleId || !!record?.responsibles?.some((person) => person.id === id));
+  }
   function modelName(): string {
     try {
       return resolveChoice(modelText, modelChoices, modelId || null)?.name ?? modelText.trim();
@@ -227,15 +268,9 @@ export function EquipmentEditor({
         { value: imei1.trim(), slot: 1 },
         { value: imei2.trim(), slot: 2 },
       ].filter((i) => i.value !== '');
-      const responsibles = responsibleDrafts
+      const responsibles = (warehouse || retired ? [] : responsibleDrafts)
         .filter((person) => person.value.trim() !== '')
-        .map((person) => {
-          const payroll = person.payroll.trim();
-          const destination = payroll && !person.originalId
-            ? { responsibleId: null, responsibleName: person.value.trim().replace(/\s+/gu, ' ') }
-            : responsibleDestination(person.value, options.responsibles, { id: person.originalId, name: person.originalName });
-          return { ...destination, ...(payroll ? { payroll } : {}) };
-        });
+        .map((person) => personDestination(person.value, person.payroll, { id: person.originalId, name: person.originalName }));
       if (reassign && stateCode === 'OPERATIVO' && !responsibles.length) {
         throw new Error('Selecciona a la persona que recibe el equipo disponible.');
       }
@@ -257,7 +292,7 @@ export function EquipmentEditor({
                 areaId: area?.id ?? null,
                 locationId: location?.id ?? null,
                 ...(warehouse
-                  ? responsibleDestination(warehouseReturner, options.responsibles, warehouseIdentity)
+                  ? personDestination(warehouseReturner, warehousePayroll, warehouseIdentity)
                   : { responsibleId: null, responsibleName: null, responsibles }),
               }
             : null,
@@ -293,54 +328,72 @@ export function EquipmentEditor({
           {!retired && (
             <>
               {warehouse ? (
-                <CatalogChoiceField id={fieldPrefix + 'responsible'} label="Última persona que entregó"
-                  value={warehouseReturner} onChange={setWarehouseReturner}
-                  onSelect={(choice) => {
-                    setWarehouseReturner(choice.name);
-                    setWarehouseIdentity({ id: choice.id, name: choice.name });
-                  }}
-                  selectedChoiceId={warehouseIdentity.id} showDetails={false}
-                  choices={responsibleChoices} nameLimit={180}
-                  placeholder="Nombre de quien entregó" />
-              ) : responsibleDrafts.map((person, index) => (
-                <div key={person.key}>
-                  <CatalogChoiceField id={fieldPrefix + 'responsible' + (index === 0 ? '' : '-' + person.key)}
-                    label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
-                    value={person.value}
-                    onChange={(value) => setResponsibleDrafts((items) =>
-                      items.map((item) => item.key === person.key
-                        ? { ...item, value, ...(item.originalId && value !== item.originalName
-                          ? { originalId: null, originalName: null, payroll: '' } : {}) } : item))}
-                    onSelect={(choice) => setResponsibleDrafts((items) =>
-                      items.map((item) => item.key === person.key
-                        ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name,
-                            payroll: options.responsibles.find(({ id }) => id === choice.id)?.payroll ?? '' }
-                        : item))}
-                    selectedChoiceId={person.originalId} showDetails={false}
+                <div>
+                  <CatalogChoiceField id={fieldPrefix + 'responsible'} label="Última persona que entregó"
+                    value={warehouseReturner} onChange={(value) => {
+                      setWarehouseReturner(value);
+                      if (warehouseIdentity.id && value !== warehouseIdentity.name) {
+                        setWarehouseIdentity({ id: null, name: null });
+                        setWarehousePayroll('');
+                      }
+                    }}
+                    onSelect={(choice) => {
+                      setWarehouseReturner(choice.name);
+                      setWarehouseIdentity({ id: choice.id, name: choice.name });
+                      setWarehousePayroll('');
+                    }}
+                    selectedChoiceId={warehouseIdentity.id} showDetails={false}
                     choices={responsibleChoices} nameLimit={180}
-                    placeholder="Busca o escribe un nombre"
-                    onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
-                      nextResponsible.current += 1;
-                      setResponsibleDrafts((items) => [...items, {
-                        key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null, payroll: '',
-                      }]);
-                    } : undefined}
-                    createLabel="Agregar responsable" />
-                  {person.value.trim() && <label className="field">
-                    <span>{index === 0 ? 'Nómina' : 'Nómina · responsable ' + (index + 1)} <span className="optional-label">(opcional)</span></span>
-                    <input className="form-input" inputMode="numeric" pattern="[0-9]{1,24}" maxLength={24}
-                      value={person.payroll}
-                      onChange={(event) => setResponsibleDrafts((items) => items.map((item) =>
-                        item.key === person.key ? { ...item, payroll: event.target.value } : item))} />
-                  </label>}
-                  {responsibleDrafts.length > 1 && (
-                    <button type="button" className="text-button" onClick={() =>
-                      setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>
-                      Quitar responsable {index + 1}
-                    </button>
-                  )}
+                    placeholder="Nombre o nómina de quien entregó" />
+                  {warehouseReturner.trim() && (!warehousePerson?.type || warehousePerson.type === 'PERSONA') &&
+                    <PayrollField value={warehousePerson?.payroll ?? warehousePayroll}
+                      required={!warehousePerson && !warehouseIdentity.id}
+                      onChange={warehousePerson?.payroll ? undefined : setWarehousePayroll} />}
                 </div>
-              ))}
+              ) : responsibleDrafts.map((person, index) => {
+                const selected = selectedResponsible(person.value, person.originalId);
+                const original = record?.responsibles?.find(({ id }) => id === person.originalId);
+                const type = selected?.type ?? original?.type;
+                const storedPayroll = selected?.payroll ?? original?.payroll;
+                return (
+                  <div key={person.key}>
+                    <CatalogChoiceField id={fieldPrefix + 'responsible' + (index === 0 ? '' : '-' + person.key)}
+                      label={index === 0 ? 'Responsable' : 'Responsable ' + (index + 1)}
+                      value={person.value}
+                      onChange={(value) => setResponsibleDrafts((items) =>
+                        items.map((item) => item.key === person.key
+                          ? { ...item, value, ...(item.originalId && value !== item.originalName
+                            ? { originalId: null, originalName: null, payroll: '' } : {}) } : item))}
+                      onSelect={(choice) => setResponsibleDrafts((items) =>
+                        items.map((item) => item.key === person.key
+                          ? { ...item, value: choice.name, originalId: choice.id, originalName: choice.name,
+                              payroll: item.originalId === choice.id ? item.payroll : '' }
+                          : item))}
+                      selectedChoiceId={person.originalId} showDetails={false}
+                      choices={responsibleChoices} nameLimit={180}
+                      placeholder="Busca por nombre o nómina"
+                      onCreate={index === 0 && responsibleDrafts.length < 50 ? () => {
+                        nextResponsible.current += 1;
+                        setResponsibleDrafts((items) => [...items, {
+                          key: 'nuevo-' + nextResponsible.current, value: '', originalId: null, originalName: null, payroll: '',
+                        }]);
+                      } : undefined}
+                      createLabel="Agregar responsable" />
+                    {person.value.trim() && (!type || type === 'PERSONA') &&
+                      <PayrollField label={index === 0 ? 'Nómina' : 'Nómina · responsable ' + (index + 1)}
+                        value={storedPayroll ?? person.payroll}
+                        required={!keepingResponsible(selected?.id ?? person.originalId)}
+                        onChange={storedPayroll ? undefined : (payroll) => setResponsibleDrafts((items) => items.map((item) =>
+                          item.key === person.key ? { ...item, payroll } : item))} />}
+                    {responsibleDrafts.length > 1 && (
+                      <button type="button" className="text-button" onClick={() =>
+                        setResponsibleDrafts((items) => items.filter((item) => item.key !== person.key))}>
+                        Quitar responsable {index + 1}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
               <CatalogChoiceField
                 id={fieldPrefix + 'area'}
                 label="Área"

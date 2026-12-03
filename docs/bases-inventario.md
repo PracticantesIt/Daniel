@@ -3,7 +3,8 @@
 El selector **Conectar a** determina qué base usa la pestaña. La aplicación abre una sesión propia para cada base. Al alternar entre dos sesiones activas, la aplicación carga la vista de la base elegida. La Base vieja usa el acceso que ya existía.
 
 - Los equipos de **Base vieja** tienen folios como `1-42`. Los de **Base nueva** tienen folios como `2-42`. El prefijo distingue los equipos cuando coinciden sus IDs internos. Busca el folio completo en la categoría del equipo.
-- La nómina se captura junto al responsable y conserva los ceros iniciales. El acta de devolución toma el área de la primera asignación registrada de esa persona y deja editable el nombre de quien recibe.
+- La nómina es obligatoria al registrar a un responsable o asignarle un equipo. El sistema reutiliza la nómina guardada y conserva los ceros iniciales. Los registros anteriores admiten capturar la nómina al editar el equipo. Usa el número para buscar en inventario, activos, histórico, resguardos o licencias.
+- El acta de devolución toma el área de la primera asignación registrada de esa persona y deja editable el nombre de quien recibe.
 - **Resguardos firmados** reúne las hojas generadas, los resguardos con un PDF firmado y las actas de devolución firmadas. Genera desde el equipo y luego usa **Subir PDF firmado** en la misma fila. Un resguardo compartido conserva a todos sus firmantes en el mismo registro. Los archivos se comprueban con SHA-256.
 - La impresión Zebra queda registrada en el historial del equipo. El registro conserva la referencia del equipo y el formato de etiqueta. Los datos opcionales de desbloqueo se usan únicamente al generar el QR.
 

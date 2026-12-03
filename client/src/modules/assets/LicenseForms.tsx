@@ -45,7 +45,8 @@ function TargetField({ id, label, mode, selection, onChange, required, onExpired
       <CatalogChoiceField id={id} label={label} value={selection.text} choices={visible} selectedChoiceId={selection.selected?.id}
         onChange={(text) => onChange({ text, selected: null })}
         onSelect={(selected) => onChange({ text: selected.name, selected })}
-        placeholder={mode === 'EQUIPO' ? 'Modelo, serie o IMEI' : 'Busca por nombre'}
+        placeholder={mode === 'EQUIPO' ? 'Modelo, serie, IMEI o nómina' :
+          mode === 'PERSONA' ? 'Nombre o nómina' : 'Busca por nombre'}
         nameLimit={180} required={required} />
       {result.error && <p className="field-hint" role="alert">{result.error}
         <button className="text-button" type="button" onClick={result.reload}>Reintentar</button></p>}

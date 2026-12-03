@@ -18,6 +18,7 @@ export function PersonChoiceField({
   const id = useId();
   const [value, setValue] = useState(initial?.name ?? '');
   const [selected, setSelected] = useState<Choice['id'] | null>(initial?.id ?? null);
+  const byPayroll = !selected ? choices.find((choice) => choice.searchText === 'Nómina ' + value.trim()) : undefined;
   return (
     <div>
       <CatalogChoiceField
@@ -34,14 +35,14 @@ export function PersonChoiceField({
           setValue(choice.name);
           setSelected(choice.id);
         }}
-        placeholder="Busca por nombre"
+        placeholder="Busca por nombre o nómina"
         showDetails={false}
         floating
         nameLimit={180}
         required
       />
-      <input type="hidden" name={name} value={value} />
-      {selectionName && <input type="hidden" name={selectionName} value={selected ?? ''} />}
+      <input type="hidden" name={name} value={byPayroll?.name ?? value} />
+      {selectionName && <input type="hidden" name={selectionName} value={selected ?? byPayroll?.id ?? ''} />}
     </div>
   );
 }

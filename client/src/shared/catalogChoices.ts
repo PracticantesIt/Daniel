@@ -4,6 +4,7 @@ export interface Choice {
   id: EntityId;
   name: string;
   detail?: string;
+  searchText?: string;
   active?: boolean;
 }
 

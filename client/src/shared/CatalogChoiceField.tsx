@@ -35,7 +35,12 @@ function normalized(value: string): string {
 export function filterCatalogChoices<T extends Choice>(choices: readonly T[], query: string): readonly T[] {
   const term = normalized(query);
   const labels = choiceLabels(choices);
-  return term ? choices.filter((choice) => normalized(labels.get(choice.id) ?? '').includes(term)) : choices;
+  return term ? choices.filter((choice) => matchesChoice(choice, labels.get(choice.id) ?? '', term)) : choices;
+}
+
+function matchesChoice(choice: Choice, label: string, normalizedQuery: string) {
+  return normalized(label).includes(normalizedQuery) ||
+    Boolean(choice.searchText && normalized(choice.searchText).includes(normalizedQuery));
 }
 
 export function CatalogChoiceField({
@@ -66,7 +71,8 @@ export function CatalogChoiceField({
   const listId = id + '-choices';
   const hintId = id + '-hint';
   const labels = useMemo(() => choiceLabels(choices), [choices]);
-  const visible = showAll ? choices : choices.filter((choice) => normalized(labels.get(choice.id) ?? '').includes(normalized(value)));
+  const term = normalized(value);
+  const visible = showAll ? choices : choices.filter((choice) => matchesChoice(choice, labels.get(choice.id) ?? '', term));
   const active = visible[activeIndex];
   const sameName = choices.filter((choice) => normalized(choice.name) === normalized(value));
   const selected =

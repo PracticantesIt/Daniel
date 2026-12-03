@@ -100,7 +100,7 @@ export function AssetDepartures({ session, onExpired, onChanged }: DepartureProp
       <form className="list-toolbar" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(draft.trim()); }}>
         <label className="registry-search">
           <Search size={17} aria-hidden="true" />
-          <input className="form-input" type="search" aria-label="Buscar expediente" placeholder="Persona o folio de RH"
+          <input className="form-input" type="search" aria-label="Buscar expediente" placeholder="Nombre, nómina o folio de RH"
             value={draft} maxLength={100} onChange={(event) => setDraft(event.target.value)} />
         </label>
         <button className="secondary-button">Buscar</button>
@@ -163,7 +163,7 @@ function OpenDepartureForm({ session, onExpired, onClose, onSaved }: DeparturePr
     setBusy(true);
     setError('');
     try {
-      const person = resolveChoice(name, people);
+      const person = people.find((choice) => choice.searchText === 'Nómina ' + name.trim()) ?? resolveChoice(name, people);
       if (!person) throw new Error('Selecciona a una persona del catálogo de responsables.');
       const detail = parseDepartureDetail(await api(departuresPath, {
         method: 'POST', csrf: session.csrfToken, body: { responsibleId: person.id, folio: folio.trim() },
@@ -180,7 +180,7 @@ function OpenDepartureForm({ session, onExpired, onClose, onSaved }: DeparturePr
         <fieldset className="form-grid" disabled={busy || options.loading}>
           <div className="form-span">
             <CatalogChoiceField id="departure-person" label="Responsable" value={name} onChange={setName} choices={people}
-              nameLimit={180} required hint="Confirma el área y las asignaciones cuando haya nombres iguales." />
+              placeholder="Nombre o nómina" nameLimit={180} required />
           </div>
           <div className="field form-span">
             <label htmlFor="departure-folio">Folio de RH</label>

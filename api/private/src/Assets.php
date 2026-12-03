@@ -120,10 +120,11 @@ trait ManagesAssets
             SELECT 1 FROM asignaciones a JOIN ($assets) activos ON activos.referencia=a.equipo_id
             WHERE a.responsable_id=r.id AND a.vigente=1 AND NOT ".$this->retiredAssetCondition();
         if ($search !== '') {
-            $select .= " AND (r.nombre LIKE ? ESCAPE '=' OR activos.nombre LIKE ? ESCAPE '='
+            $personMatch = $this->responsibleMatches('r');
+            $select .= " AND ($personMatch OR activos.nombre LIKE ? ESCAPE '='
                 OR CONVERT(activos.numero_serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR CONVERT(activos.imeis USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
-            array_push($values,...array_fill(0,4,searchLike($search)));
+            array_push($values,...array_fill(0,5,searchLike($search)));
         }
         $select .= ')';
         $showLicenses = $this->hasLicenseSchema();
@@ -139,9 +140,9 @@ trait ManagesAssets
             if ($area === 'none') { $select .= ' AND l.area_id IS NULL'; }
             elseif ($area !== 'all') { $select .= ' AND l.area_id=?'; $values[] = EntityId::parse($area)->value; }
             if ($search !== '') {
-                $select .= " AND (r.nombre LIKE ? ESCAPE '=' OR c.nombre LIKE ? ESCAPE '='
+                $select .= " AND ($personMatch OR c.nombre LIKE ? ESCAPE '='
                     OR CONVERT(c.codigo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=')";
-                array_push($values,...array_fill(0,3,searchLike($search)));
+                array_push($values,...array_fill(0,4,searchLike($search)));
             }
             $select .= ')';
         }
@@ -228,13 +229,14 @@ trait ManagesAssets
         if ($pending !== 'all') { $select .= ' AND (' . $conditions[$pending] . ')'; }
         $search = queryText($query,'q');
         if ($search !== '') {
+            $personMatch = $this->responsibleMatches('r');
             $select .= " AND (CONVERT(codigo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=' OR nombre LIKE ? ESCAPE '=' OR propietario LIKE ? ESCAPE '='
                 OR custodio LIKE ? ESCAPE '=' OR CONVERT(numero_serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=' OR CAST(referencia AS CHAR)=?
                 OR CONVERT(imeis USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR (origen='equipo' AND EXISTS (SELECT 1 FROM asignaciones persona JOIN responsables r ON r.id=persona.responsable_id
-                    WHERE persona.equipo_id=activos.referencia AND persona.vigente=1 AND r.nombre LIKE ? ESCAPE '=')))";
+                    WHERE persona.equipo_id=activos.referencia AND persona.vigente=1 AND $personMatch)))";
             $term = searchLike($search);
-            array_push($parameters,$term,$term,$term,$term,$term,$search,$term,$term);
+            array_push($parameters,$term,$term,$term,$term,$term,$search,$term,$term,$term);
         }
         return [$select,$parameters];
     }
@@ -526,9 +528,12 @@ trait ManagesAssets
             $parameters[] = $row['perfil'] ?? '0';
         }
         if ($search !== '') {
+            $payroll = $this->responsiblePayroll('persona');
             $select .= " AND (COALESCE(i.codigo_inventario,c.codigo) LIKE ? ESCAPE '=' OR COALESCE(i.modelo,c.nombre) LIKE ? ESCAPE '='
-                OR m.custodio LIKE ? ESCAPE '=' OR m.evidencia LIKE ? ESCAPE '=')";
-            array_push($parameters, ...array_fill(0, 4, searchLike($search)));
+                OR m.custodio LIKE ? ESCAPE '=' OR m.evidencia LIKE ? ESCAPE '='
+                OR EXISTS (SELECT 1 FROM asignaciones a JOIN responsables persona ON persona.id=a.responsable_id
+                    WHERE a.id=m.asignacion_id AND $payroll LIKE ? ESCAPE '='))";
+            array_push($parameters, ...array_fill(0, 5, searchLike($search)));
         }
         return $this->registryPage($select, $parameters, ' ORDER BY m.fecha DESC,m.id DESC', queryPage($query),
             fn(array $row): array => $this->assetMovementRecord($row));

@@ -124,7 +124,8 @@ export function parseLicenseTargets(value: unknown): LicenseTarget[] {
   if (!Array.isArray(value)) return invalid();
   return value.map((item) => {
     const row = object(item);
-    return { id: entityId(row.id), name: text(row.name), detail: nullableText(row.detail) ?? undefined };
+    return { id: entityId(row.id), name: text(row.name), detail: nullableText(row.detail) ?? undefined,
+      searchText: nullableText(row.searchText ?? null) ?? undefined };
   });
 }
 

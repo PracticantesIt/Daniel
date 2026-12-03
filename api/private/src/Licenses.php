@@ -100,12 +100,19 @@ trait ManagesLicenses
         }
         $search = queryText($query,'q');
         if ($search !== '') {
+            $managerPayroll = $this->responsiblePayroll('manager');
+            $personMatch = $this->responsibleMatches('rp');
+            $equipmentPayroll = $this->responsiblePayroll('assigned');
             $sql .= " AND (CONVERT(codigo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR nombre LIKE ? ESCAPE '=' OR edicion LIKE ? ESCAPE '=' OR gestor LIKE ? ESCAPE '='
                 OR custodio LIKE ? ESCAPE '=' OR proveedor LIKE ? ESCAPE '=' OR area LIKE ? ESCAPE '=' OR referencia LIKE ? ESCAPE '='
+                OR EXISTS (SELECT 1 FROM responsables manager WHERE manager.id=software.gestor_id AND $managerPayroll LIKE ? ESCAPE '=')
                 OR EXISTS (SELECT 1 FROM licencia_asignaciones s LEFT JOIN responsables rp ON rp.id=s.responsable_id
-                    WHERE s.licencia_id=software.id AND s.vigente=1 AND (s.destino LIKE ? ESCAPE '=' OR rp.nombre LIKE ? ESCAPE '=')))";
-            array_push($args,...array_fill(0,10,searchLike($search)));
+                    WHERE s.licencia_id=software.id AND s.vigente=1 AND
+                        (s.destino LIKE ? ESCAPE '=' OR $personMatch OR EXISTS (SELECT 1 FROM asignaciones a
+                            JOIN responsables assigned ON assigned.id=a.responsable_id WHERE a.equipo_id=s.equipo_id
+                            AND a.vigente=1 AND $equipmentPayroll LIKE ? ESCAPE '='))))";
+            array_push($args,...array_fill(0,13,searchLike($search)));
         }
         return [$sql,$args];
     }
@@ -193,16 +200,22 @@ trait ManagesLicenses
 
     private function licenseTargetSelect(string $mode): string
     {
+        $personPayroll = $this->responsiblePayroll('p');
+        $assigneePayroll = $this->responsiblePayroll('r');
         return match ($mode) {
             'PERSONA'=>"SELECT p.id,p.nombre AS name,
+                    CONCAT_WS(' · ',
                     (SELECT ar.nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
-                         WHERE a.responsable_id=p.id ORDER BY a.vigente DESC,a.id DESC LIMIT 1) AS detail
+                         WHERE a.responsable_id=p.id ORDER BY a.vigente DESC,a.id DESC LIMIT 1),
+                    CONCAT('Nómina ',$personPayroll)) AS detail,NULL AS search_text
                 FROM responsables p WHERE p.activo=1 AND p.tipo='PERSONA'",
             'EQUIPO'=>"SELECT v.id,v.modelo AS name,CONCAT_WS(' · ',v.tipo,COALESCE(v.numero_serie,
-                    (SELECT GROUP_CONCAT(i.imei ORDER BY i.ranura SEPARATOR ', ') FROM equipo_imeis i WHERE i.equipo_id=v.id)),v.area) AS detail
+                    (SELECT GROUP_CONCAT(i.imei ORDER BY i.ranura SEPARATOR ', ') FROM equipo_imeis i WHERE i.equipo_id=v.id)),v.area) AS detail,
+                    (SELECT GROUP_CONCAT($assigneePayroll SEPARATOR ' ') FROM asignaciones a
+                        JOIN responsables r ON r.id=a.responsable_id WHERE a.equipo_id=v.id AND a.vigente=1) AS search_text
                 FROM v_inventario_actual v WHERE v.estado_operativo NOT IN ('BAJA','LEGADO_3')
                     AND NOT (v.tipo='OTRO' AND v.estado_operativo='LEGADO_0')",
-            'AREA'=>"SELECT id,nombre AS name,codigo AS detail FROM areas WHERE activo=1",
+            'AREA'=>"SELECT id,nombre AS name,codigo AS detail,NULL AS search_text FROM areas WHERE activo=1",
         };
     }
 
@@ -215,10 +228,11 @@ trait ManagesLicenses
         $args = [];
         $sql = 'SELECT * FROM ('.$this->licenseTargetSelect($mode).') destinos';
         if ($search !== '') {
-            $sql .= " WHERE name LIKE ? ESCAPE '=' OR CONVERT(detail USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='";
-            $args = array_fill(0,2,searchLike($search));
+            $sql .= " WHERE name LIKE ? ESCAPE '=' OR CONVERT(detail USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
+                OR search_text LIKE ? ESCAPE '='";
+            $args = array_fill(0,3,searchLike($search));
         }
-        return array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['name'],'detail'=>$r['detail']],
+        return array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'name'=>$r['name'],'detail'=>$r['detail'],'searchText'=>$r['search_text']],
             $this->query($sql.' ORDER BY name,id LIMIT 40',$args)->fetchAll());
     }
 
