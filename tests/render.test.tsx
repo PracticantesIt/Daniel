@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Children, isValidElement } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { MarkdownContent } from '../client/src/modules/knowledge/MarkdownContent';
+import { LinkButton } from '../client/src/shared/LinkButton';
 import { EquipmentEditor } from '../client/src/modules/equipment/EquipmentEditor';
 import { LabelPrintDialog } from '../client/src/modules/equipment/LabelPrintDialog';
 import { equipmentLabel } from '../client/src/shared/equipmentLabel';
@@ -58,7 +59,19 @@ test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni 
   );
   assert(html.includes('<h2>Guía</h2>') && html.includes('<table>'));
   assert(html.includes('rel="noopener noreferrer"'));
+  assert.match(html, /<a href="https:\/\/example\.com" class="link-button" target="_blank"/);
   assert(!html.includes('<script') && !html.includes('<img') && !html.includes('href="javascript:'));
+});
+
+test('Enlaces con apariencia de botón conservan navegación y descargas nativas', () => {
+  const html = renderToStaticMarkup(<>
+    <LinkButton href="#activos">Activos</LinkButton>
+    <LinkButton href="/api/custody/1" download>Descargar Word</LinkButton>
+  </>);
+  assert.match(html, /<a href="#activos" class="link-button">/);
+  assert.match(html, /<a href="\/api\/custody\/1" class="link-button" download="">/);
+  assert.match(html, /<svg[^>]*aria-hidden="true"/);
+  assert(!html.includes('role="button"'));
 });
 
 const sampleId = entityId('9007199254740993');

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
+import { LinkButton } from '../../shared/LinkButton';
 import { errorMessage, invalid, object } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import type { AssetMovement } from './assetModel';
@@ -12,7 +13,7 @@ export function EvidenceReference({ value }: { value: string }) {
     const url = new URL(value);
     if (url.protocol === 'https:' && !url.username && !url.password) link = url;
   } catch { /* A folio can be plain text. */ }
-  return link ? <a href={link.href} target="_blank" rel="noreferrer">Abrir evidencia</a> : <span>{value}</span>;
+  return link ? <LinkButton href={link.href} target="_blank">Abrir evidencia</LinkButton> : <span>{value}</span>;
 }
 
 function parseAttachment(value: unknown): boolean {
@@ -43,7 +44,7 @@ export function MovementEvidencePdf({ movement, session, onExpired, downloadLabe
   }
   if (attachment.loading) return <p role="status">Buscando PDF de evidencia…</p>;
   if (attachment.error) return <p className="field-hint">{attachment.error}</p>;
-  if (attachment.data === true) return <a className="text-button" href={apiPath(endpoint + '?download=1')}>{downloadLabel}</a>;
+  if (attachment.data === true) return <LinkButton href={apiPath(endpoint + '?download=1')} download>{downloadLabel}</LinkButton>;
   return (
     <form className="admin-form" onSubmit={upload}>
       <label className="field">

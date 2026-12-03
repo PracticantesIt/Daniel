@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Printer, RefreshCw } from 'lucide-react';
 import { RecordDialog } from '../../shared/RecordsUI';
+import { LinkButton } from '../../shared/LinkButton';
 import { entityId, errorMessage } from '../../shared/types';
 import { labelDpis, renderEquipmentLabel } from '../../shared/equipmentLabel';
 import type { EquipmentLabel, LabelDpi } from '../../shared/equipmentLabel';
@@ -112,17 +113,10 @@ export function LabelSettingsDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="message zebra-install-note" role="note">
           <strong>Instala Zebra Browser Print antes de buscar impresoras.</strong>
-          <p>
-            Déjalo abierto en esta computadora.{' '}
-            <a
-              className="text-button"
-              href="https://www.zebra.com/la/es/support-downloads/software/printer-software/browser-print.html"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Descargar desde Zebra
-            </a>
-          </p>
+          <p>Déjalo abierto en esta computadora.</p>
+          <LinkButton href="https://www.zebra.com/la/es/support-downloads/software/printer-software/browser-print.html" target="_blank">
+            Descargar desde Zebra
+          </LinkButton>
         </div>
         <figure className="zebra-preview">
           {previewError ? (

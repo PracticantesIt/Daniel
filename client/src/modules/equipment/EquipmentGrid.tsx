@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import type { DeviceType } from '../../shared/types';
 import type { EquipmentRecord } from '../../shared/records';
 import { EmptyState } from '../../shared/RecordsUI';
@@ -140,14 +141,15 @@ export function EquipmentGrid({
                       {c.key === 'model' ? (
                         <button
                           type="button"
-                          className="grid-open-button grid-cell"
+                          className="link-button grid-open-button"
                           aria-label={openLabel + ' equipo ' + equipmentAccessibleName(record)}
                           onClick={(event) => {
                             event.stopPropagation();
                             onOpen(record);
                           }}
                         >
-                          {value}
+                          <span className="link-button-label">{value}</span>
+                          <ArrowUpRight size={13} aria-hidden="true" />
                         </button>
                       ) : c.key === 'responsible' && equipmentAvailable(record) ? (
                         <span className="status-pill active">Disponible</span>

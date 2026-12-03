@@ -1,5 +1,6 @@
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { LinkButton } from '../../shared/LinkButton';
 
 export function MarkdownContent({ content }: { content: string }) {
   return (
@@ -8,13 +9,11 @@ export function MarkdownContent({ content }: { content: string }) {
         remarkPlugins={[remarkGfm]}
         skipHtml
         disallowedElements={['img']}
-      urlTransform={(url) => (/^https?:\/\//i.test(url) ? url : '')}
+        urlTransform={(url) => (/^https?:\/\//i.test(url) ? url : '')}
         components={{
           a: ({ href, children }) =>
             href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer">
-                {children}
-              </a>
+              <LinkButton href={href} target="_blank">{children}</LinkButton>
             ) : (
               <span>{children}</span>
             ),

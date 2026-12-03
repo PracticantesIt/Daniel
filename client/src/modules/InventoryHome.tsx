@@ -2,6 +2,7 @@ import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, 
 import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
 import { parseDashboard } from '../shared/records';
+import { LinkButton } from '../shared/LinkButton';
 import type { Session } from '../shared/types';
 
 const managementCopy: Record<string, string> = {
@@ -41,7 +42,7 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
           <p>Consulta el inventario físico, la asignación y la disponibilidad de todos los equipos.</p>
           <div className="control-hero-actions">
             <a href="#telefonos" className="control-action"><Layers size={17} aria-hidden="true" /> Ver dispositivos <ArrowRight size={17} aria-hidden="true" /></a>
-            <a href="#activos" className="control-text-link">Abrir activos e histórico <ArrowUpRight size={16} aria-hidden="true" /></a>
+            <LinkButton href="#activos">Abrir activos e histórico</LinkButton>
           </div>
         </div>
         <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
@@ -49,7 +50,10 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
             <a className="control-metric" key={metric.title} href="#telefonos">
               <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
               <div><h2>{metric.title}</h2><p>{metric.detail}</p></div>
-              <strong>{metric.count === undefined || dashboard.loading ? '—' : number.format(metric.count)}</strong>
+              <span className="control-metric-reading">
+                <strong>{metric.count === undefined || dashboard.loading ? '—' : number.format(metric.count)}</strong>
+                <ArrowRight size={15} aria-hidden="true" />
+              </span>
             </a>
           ))}
         </div>

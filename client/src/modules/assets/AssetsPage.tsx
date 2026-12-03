@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Download, FileText, Plus, Search } from 'lucide-react';
+import { LinkButton } from '../../shared/LinkButton';
 import { ApiError, downloadWorkbook } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
@@ -250,7 +251,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                         : setTarget({kind:'equipo',id:item.id})}>{item.model}{item.identifier && ' · '+item.identifier}</button>
                   ))}{person.equipment.length === 0 && '—'}</div></td>
                   <td><div className="registry-person-equipment">{person.licenses.map((item) => (
-                    <a key={item.id} className="text-button" href={licenseHref(item.id)}>{item.name}</a>
+                    <LinkButton key={item.id} href={licenseHref(item.id)}>{item.name}</LinkButton>
                   ))}{person.licenses.length === 0 && '—'}</div></td>
                   {writer && <td>{person.equipment.length > 0 && <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
                     <FileText size={15} /> Generar acta
@@ -277,7 +278,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                 {assets.data.items.map((asset) => (
                   <tr key={assetPath(asset)}>
                     <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
-                      <span><strong>{asset.name}</strong>{(assetIdentifier(asset, asset.code) || asset.serial || asset.imeis) && <small>{assetIdentifier(asset, asset.code) || asset.serial || asset.imeis}</small>}</span><ArrowUpRight size={16} />
+                      <span><strong>{asset.name}</strong>{(assetIdentifier(asset, asset.code) || asset.serial || asset.imeis) && <small>{assetIdentifier(asset, asset.code) || asset.serial || asset.imeis}</small>}</span><ArrowUpRight size={16} aria-hidden="true" />
                     </button></td>
                     <td>{assetCategories[asset.category]}</td>
                     <td>{asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian || '—'}</td>

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ClipboardPlus, Link2, Pencil } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { Confirmation, EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
+import { LinkButton } from '../../shared/LinkButton';
 import { equipmentTypes, modules } from '../../shared/modules';
 import { canEdit, typeLabels } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
@@ -158,7 +159,7 @@ export function AssetDetailDialog({ target, session, onExpired, onClose, onChang
                       <div className="registry-section-heading">
                         <h3>Pendientes del activo</h3>
                         {equipmentModule && (pending.includes('status') || pending.includes('inventory')) && (
-                          <a className="text-button" href={'#' + equipmentModule.key + '?equipo=' + asset.id}>Abrir en {equipmentModule.label}</a>
+                          <LinkButton href={'#' + equipmentModule.key + '?equipo=' + asset.id}>Abrir en {equipmentModule.label}</LinkButton>
                         )}
                       </div>
                       <ul className="registry-pending-tags">{pending.map((key) => <li key={key}>{assetPendingLabels[key]}</li>)}</ul>

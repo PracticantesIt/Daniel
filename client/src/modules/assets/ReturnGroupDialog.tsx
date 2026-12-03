@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Archive, Printer } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
+import { LinkButton } from '../../shared/LinkButton';
 import { mexicoToday } from '../../shared/custody';
 import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
@@ -258,7 +259,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
             </>}
           </>}
           {closed && <div className="registry-actions">
-            <a className="secondary-button" href={apiPath('/assets/movements/'+closed+'/attachment?download=1')}>Descargar acta firmada</a>
+            <LinkButton href={apiPath('/assets/movements/'+closed+'/attachment?download=1')} download>Descargar acta firmada</LinkButton>
             <button type="button" className="primary-button" onClick={onClose}>Cerrar</button>
           </div>}
         </div>

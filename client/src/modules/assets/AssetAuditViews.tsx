@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { ArrowUpRight, ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronDown, FileText, SlidersHorizontal, Upload } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
+import { LinkButton } from '../../shared/LinkButton';
 import { downloadCsv, formatDate } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
@@ -345,18 +346,20 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
               </div>
               <p>{item.kind === 'devolucion' ? 'Acta de devolución' : 'Resguardo'} ·
                 {' '}{formatDate(item.date)} · {item.actor}</p>
-              <a className="text-button" href={assetHref({ kind:'equipo', id:equipment ?? item.equipmentId })}>
-                {item.model} · ID {equipmentFolio(equipment ?? item.equipmentId)} <ArrowUpRight size={14} />
-              </a>
+              <LinkButton className="custody-equipment-link" href={assetHref({ kind:'equipo', id:equipment ?? item.equipmentId })}>
+                {item.model} · ID {equipmentFolio(equipment ?? item.equipmentId)}
+              </LinkButton>
               <div className="registry-actions">
-                {signedPath && <a className="text-button" href={apiPath(signedPath)} target="_blank" rel="noreferrer"><FileText size={16} /> Ver PDF firmado</a>}
-                {item.originalPdf && <a className="text-button" href={apiPath('/custody/'+item.id+'/pdf')} target="_blank" rel="noreferrer">
-                  <FileText size={16} /> Abrir PDF {item.signedId ? 'original' : 'para firma'}
-                </a>}
+                {signedPath && (item.kind === 'devolucion'
+                  ? <LinkButton href={apiPath(signedPath)} download>Descargar acta firmada</LinkButton>
+                  : <LinkButton href={apiPath(signedPath)} target="_blank">Ver PDF firmado</LinkButton>)}
+                {item.originalPdf && <LinkButton href={apiPath('/custody/'+item.id+'/pdf')} target="_blank">
+                  Abrir PDF {item.signedId ? 'original' : 'para firma'}
+                </LinkButton>}
                 {item.kind === 'resguardo' && <>
                   {!item.originalPdf && <button type="button" className="text-button" disabled={busy}
-                    onClick={() => void prepareOriginal(item.id)}>Preparar PDF</button>}
-                  <a className="text-button" href={apiPath('/custody/'+item.id)}>Descargar Word</a>
+                    onClick={() => void prepareOriginal(item.id)}><FileText size={15} aria-hidden="true" /> Preparar PDF</button>}
+                  <LinkButton href={apiPath('/custody/'+item.id)} download>Descargar Word</LinkButton>
                 </>}
                 {item.kind === 'resguardo' && !item.signedId && item.linked && <button type="button" className="text-button"
                   disabled={busy} onClick={() => { setDocument(item.id); setFile(null); setError(''); }}>

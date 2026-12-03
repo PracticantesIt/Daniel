@@ -7,6 +7,7 @@ import type { Admin, Session } from './shared/types';
 import { Brand } from './shared/UI';
 import { ThemeToggle } from './shared/ThemeToggle';
 import { DatabaseSelector } from './shared/DatabaseSelector';
+import { LinkButton } from './shared/LinkButton';
 import { currentModule, equipmentTypes, modules } from './shared/modules';
 import type { ModuleKey } from './shared/modules';
 import { SectionGuide } from './shared/SectionGuide';
@@ -277,7 +278,7 @@ export function App() {
                 <section className="data-panel pending-module">
                   <h1>Acceso restringido</h1>
                   <p>Este módulo es exclusivo para administradores.</p>
-                  <a href="#home">Volver al inicio</a>
+                  <LinkButton href="#home">Volver al inicio</LinkButton>
                 </section>
               )
             ) : moduleKey === 'configuraciones' ? (

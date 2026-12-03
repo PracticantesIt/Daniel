@@ -147,12 +147,10 @@
   }
 
   :root[data-theme='dark'] :is(
-    .help summary, .workspace .text-button, .text-button, .visibility,
+    .help summary, .visibility,
     .workspace .nav-group a, .workspace .nav-group a svg,
     .workspace .workspace-avatar, .workspace .workspace-role,
-    .inventory-grid .grid-open-button, .knowledge-catalog-row-button,
-    .knowledge-content a, .audit-values summary,
-    .control-text-link, .control-site, .control-metric strong,
+    .audit-values summary, .control-site, .control-metric strong,
     .control-tile-icon, .control-tile-label strong, .control-metric-icon,
     .control-followups a, .registry-summary-card strong, .registry-summary-card svg,
     .login-heading-icon, .workspace .section-guide-clippy

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PageFooter, useResource } from '../../shared/RecordsUI';
+import { LinkButton } from '../../shared/LinkButton';
 import type { EntityId } from '../../shared/types';
 import { licenseHref, licenseStatuses, parseLicensePage } from './licenseModel';
 
@@ -13,7 +14,7 @@ export function EquipmentLicenses({ equipment, onExpired }: { equipment: EntityI
       {result.loading ? <p role="status">Cargando licencias…</p> : result.error
         ? <p role="alert">{result.error} <button type="button" className="text-button" onClick={result.reload}>Reintentar</button></p>
         : result.data?.items.length ? <ul>{result.data.items.map((item) => (
-            <li key={item.id}><a className="text-button" href={licenseHref(item.id)}>{item.name}{item.edition && ' · ' + item.edition}</a>
+            <li key={item.id}><LinkButton href={licenseHref(item.id)}>{item.name}{item.edition && ' · ' + item.edition}</LinkButton>
               <span>{licenseStatuses[item.status]}</span></li>
           ))}</ul> : <p>Sin licencias vinculadas.</p>}
       {result.data && result.data.total > result.data.pageSize && <PageFooter {...result.data} loading={result.loading} onPage={setPage} />}
