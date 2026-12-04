@@ -796,6 +796,7 @@ test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la m
   assert(!home.includes('696'));
   assert(!home.includes('href="#reasignaciones"'));
   assert.match(home, /href="\?base=vieja#home\?tab=disponibles" target="_blank" rel="noopener"/);
+  assert.match(home, /href="\?base=vieja#home\?tab=mantenimiento" target="_blank" rel="noopener"/);
   assert(!modules.some((module) => module.label === 'Reasignaciones'));
   const reader = renderToStaticMarkup(
     <InventoryHome

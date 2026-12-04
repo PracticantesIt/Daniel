@@ -6,7 +6,7 @@ import { parseDashboard } from '../shared/records';
 import { inventoryBase } from '../shared/inventoryDatabase';
 import { LinkButton } from '../shared/LinkButton';
 import type { Session } from '../shared/types';
-import { AvailableDevices } from './equipment/AvailableDevices';
+import { EquipmentLocations, maintenanceHash, warehouseHash } from './equipment/EquipmentLocations';
 
 const managementCopy: Record<string, string> = {
   activos: 'Alta, devoluciones, bajas y auditoría',
@@ -15,16 +15,19 @@ const managementCopy: Record<string, string> = {
   admins: 'Cuentas y permisos',
 };
 const number = new Intl.NumberFormat('es-MX');
-const availableHash = '#home?tab=disponibles';
-const availableLink = '?base=' + inventoryBase + availableHash;
+const availableLink = '?base=' + inventoryBase + warehouseHash;
+const maintenanceLink = '?base=' + inventoryBase + maintenanceHash;
 function subscribeToHash(notify: () => void) {
   window.addEventListener('hashchange', notify);
   return () => window.removeEventListener('hashchange', notify);
 }
 
 export function InventoryHome(props: { session: Session; onExpired: () => void }) {
-  const availability = useSyncExternalStore(subscribeToHash, () => window.location.hash === availableHash, () => false);
-  return availability ? <AvailableDevices onExpired={props.onExpired} /> : <DeviceDashboard {...props} />;
+  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => '');
+  const destination = hash === warehouseHash ? 'ALMACEN' : hash === maintenanceHash ? 'MANTENIMIENTO' : null;
+  return destination
+    ? <EquipmentLocations key={destination} destination={destination} onExpired={props.onExpired} />
+    : <DeviceDashboard {...props} />;
 }
 
 function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: () => void }) {
@@ -44,7 +47,7 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
     { title: 'Dispositivos registrados', count: deviceTotals?.total, icon: Boxes, detail: 'Laptops, PCs, teléfonos y otros equipos', href: '#telefonos' },
     { title: 'Asignados', count: deviceTotals?.assigned, icon: UserRound, detail: 'Con custodio vigente', href: '#telefonos' },
     { title: 'Disponibles', count: deviceTotals?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén', href: availableLink },
-    { title: 'Por revisar', count: deviceTotals?.review, icon: ClipboardCheck, detail: 'Dispositivos en mantenimiento', href: '#telefonos' },
+    { title: 'Por revisar', count: deviceTotals?.review, icon: ClipboardCheck, detail: 'Dispositivos en mantenimiento', href: maintenanceLink },
   ] as const;
   const admin = session.user.roles.includes('ADMIN');
   return (
@@ -61,7 +64,7 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
         </div>
         <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
           {metrics.map((metric) => {
-            const opensNewTab = metric.href === availableLink;
+            const opensNewTab = metric.href === availableLink || metric.href === maintenanceLink;
             return (
               <a className="control-metric" key={metric.title} href={metric.href}
                 target={opensNewTab ? '_blank' : undefined} rel={opensNewTab ? 'noopener' : undefined}>

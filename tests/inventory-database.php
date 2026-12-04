@@ -216,11 +216,11 @@ scenario('MariaDB equipos compartidos: responsables iguales sin duplicar la unid
     $restored=moduleData($request('POST','/equipment',$body))['item'];
     check(count($restored['responsibles'])===2 && $restored['id']===$item['id'],'se puede volver a compartir la unidad');
 });
-scenario('MariaDB Dashboard: la consulta de disponibles coincide con el contador',function()use($pdo,$actors) {
+scenario('MariaDB Dashboard: las consultas de almacén y mantenimiento coinciden con sus contadores',function()use($pdo,$actors) {
     $models=moduleData(moduleApi('GET','/equipment/options',[],'LECTOR',['type'=>'PC']))['catalogs']['models'];
-    $pdo->exec("INSERT INTO estados_equipo (codigo,nombre) VALUES ('LEGADO_1','Operativo anterior')
+    $pdo->exec("INSERT INTO estados_equipo (codigo,nombre) VALUES ('LEGADO_1','Operativo anterior'),('LEGADO_2','Mantenimiento anterior')
         ON DUPLICATE KEY UPDATE codigo=codigo");
-    $codes=['ALMACEN','LEGADO_1','MANTENIMIENTO','BAJA'];
+    $codes=['ALMACEN','LEGADO_1','MANTENIMIENTO','LEGADO_2','BAJA'];
     $insert=$pdo->prepare("INSERT INTO equipos (codigo_inventario,numero_serie,modelo_id,estado_id,creado_por)
         SELECT ?,?,?,id,? FROM estados_equipo WHERE codigo=?");
     try {
@@ -234,6 +234,12 @@ scenario('MariaDB Dashboard: la consulta de disponibles coincide con el contador
         $found=moduleData(moduleApi('GET','/equipment',[],'LECTOR',$query+['q'=>'DISP-QA-']));
         check($found['total']===2 && array_column($found['items'],'stateCode')===['LEGADO_1','ALMACEN'],
             'Consulta equipos operativos y en almacén, y excluye mantenimiento y bajas.');
+        $review=['review'=>'1','type'=>'PC'];
+        $maintenance=moduleData(moduleApi('GET','/equipment',[],'LECTOR',$review));
+        check($maintenance['total']===$counts['PC']['review'],'El contador de mantenimiento coincide con la consulta.');
+        $found=moduleData(moduleApi('GET','/equipment',[],'LECTOR',$review+['q'=>'DISP-QA-']));
+        check($found['total']===2 && array_column($found['items'],'stateCode')===['LEGADO_2','MANTENIMIENTO'],
+            'La búsqueda de mantenimiento reconoce los estados vigente y heredado.');
     } finally {
         $pdo->exec("DELETE FROM equipos WHERE codigo_inventario LIKE 'DISP-QA-%'");
     }

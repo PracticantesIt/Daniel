@@ -187,14 +187,21 @@ trait ManagesEquipment
     {
         return "s.codigo IN ('OPERATIVO','ALMACEN','LEGADO_1') AND a.responsable_id IS NULL";
     }
+    private function maintenanceEquipmentCondition(): string
+    {
+        return "s.codigo IN ('MANTENIMIENTO','LEGADO_2')";
+    }
     public function equipmentPage(array $query): array
     {
-        queryFields($query, ['id','q','type','stateId','available','page']);
+        queryFields($query, ['id','q','type','stateId','available','review','page']);
         $search = queryText($query,'q'); $type = queryText($query,'type',20,'all'); $state = queryText($query,'stateId',20,'all'); $page = queryPage($query);
         $where = ' WHERE 1=1'; $values = [];
         if (isset($query['id'])) { $where .= ' AND e.id=?'; $values[] = EntityId::parse($query['id'])->value; }
         if (assetChoice(queryText($query,'available',1,'0'),['0','1'],'Filtro de disponibilidad inválido.') === '1') {
             $where .= ' AND '.$this->availableEquipmentCondition();
+        }
+        if (assetChoice(queryText($query,'review',1,'0'),['0','1'],'Filtro de mantenimiento inválido.') === '1') {
+            $where .= ' AND '.$this->maintenanceEquipmentCondition();
         }
         if ($type !== 'all') { if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400, 'Tipo inválido.'); } $where .= ' AND t.codigo=?'; $values[]=$type; }
         if ($state !== 'all') { $where.=' AND e.estado_id=?'; $values[]=EntityId::parse($state)->value; }
@@ -270,10 +277,11 @@ trait ManagesEquipment
         $counts = [];
         foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'available'=>0,'review'=>0,'retired'=>0]; }
         $available = $this->availableEquipmentCondition();
+        $maintenance = $this->maintenanceEquipmentCondition();
         foreach ($this->query("SELECT t.codigo,COUNT(*) AS total,
                 SUM(a.responsable_id IS NOT NULL) AS assigned,
                 SUM($available) AS available,
-                SUM(s.codigo='MANTENIMIENTO') AS review,
+                SUM($maintenance) AS review,
                 SUM(s.codigo='BAJA') AS retired
             FROM equipos e
             JOIN modelos m ON m.id=e.modelo_id

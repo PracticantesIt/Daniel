@@ -4,7 +4,19 @@ import { equipmentFolio, equipmentSearch } from '../../shared/inventoryDatabase'
 import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { parseEquipmentPage, typeLabels } from '../../shared/records';
 
-export function AvailableDevices({ onExpired }: { onExpired: () => void }) {
+const locations = {
+  ALMACEN: { label: 'Almacén', hash: '#home?tab=disponibles', title: 'Dispositivos disponibles',
+    state: 'Disponible', filter: 'available', detail: 'Equipos operativos o en almacén sin custodio vigente.' },
+  MANTENIMIENTO: { label: 'Mantenimiento', hash: '#home?tab=mantenimiento', title: 'Dispositivos en mantenimiento',
+    state: 'Por revisar', filter: 'review', detail: 'Equipos registrados para mantenimiento o revisión.' },
+} as const;
+export const warehouseHash = locations.ALMACEN.hash;
+export const maintenanceHash = locations.MANTENIMIENTO.hash;
+
+export function EquipmentLocations({ destination, onExpired }: {
+  destination: keyof typeof locations; onExpired: () => void;
+}) {
+  const location = locations[destination];
   const [query, setQuery] = useState('');
   const [{ type, search, page }, setFilters] = useState({ type: 'all', search: '', page: 1 });
   const term = query.trim();
@@ -15,25 +27,32 @@ export function AvailableDevices({ onExpired }: { onExpired: () => void }) {
   }, [term, search]);
   const waiting = term !== search;
   const result = useResource(waiting ? null : '/equipment?' + new URLSearchParams({
-    type, available: '1', ...equipmentSearch(search), page: String(page),
+    type, [location.filter]: '1', ...equipmentSearch(search), page: String(page),
   }), parseEquipmentPage, onExpired);
   const loading = waiting || result.loading;
   const records = result.data?.items ?? [];
 
   return (
-    <section className="module-page available-devices-page">
+    <section className="module-page equipment-location-page">
       <header className="module-heading">
         <div>
-          <h1>Dispositivos disponibles</h1>
-          <p>Solo consulta · Equipos operativos o en almacén sin custodio vigente.</p>
+          <h1>{location.title}</h1>
+          <p>Solo consulta · {location.detail}</p>
         </div>
         <a className="link-button" href="#home"><ArrowLeft size={16} aria-hidden="true" /> Volver al inicio</a>
       </header>
-      <section className="data-panel" aria-label="Consulta de disponibilidad" aria-busy={loading}>
+      <nav className="equipment-location-links" aria-label="Ubicación operativa">
+        {Object.values(locations).map(({ hash, label }) => (
+          <a key={hash} className="link-button" href={hash} aria-current={hash === location.hash ? 'page' : undefined}>
+            {label}
+          </a>
+        ))}
+      </nav>
+      <section className="data-panel" aria-label={location.title} aria-busy={loading}>
         <div className="list-toolbar">
           <label className="search-input">
             <Search size={17} aria-hidden="true" />
-            <span className="sr-only">Buscar dispositivos disponibles</span>
+            <span className="sr-only">Buscar dispositivos</span>
             <input type="search" value={query} maxLength={100} placeholder="Modelo, ID, serie o IMEI"
               onChange={(event) => setQuery(event.target.value)} />
           </label>
@@ -53,11 +72,11 @@ export function AvailableDevices({ onExpired }: { onExpired: () => void }) {
             {result.error} <button type="button" className="text-button" onClick={result.reload}>Reintentar</button>
           </div>
         ) : records.length === 0 ? (
-          <EmptyState loading={false} title="No hay dispositivos disponibles"
-            hint={search || type !== 'all' ? 'Prueba otra búsqueda o tipo de equipo.' : 'Aquí aparecerán los equipos que queden disponibles.'} />
+          <EmptyState loading={false} title={destination === 'ALMACEN' ? 'No hay dispositivos disponibles' : 'No hay dispositivos en mantenimiento'}
+            hint={search || type !== 'all' ? 'Prueba otra búsqueda o tipo de equipo.' : 'Aquí aparecerán los equipos que lleguen a esta ubicación.'} />
         ) : (
-          <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabla de dispositivos disponibles">
-            <table className="data-table available-devices-table">
+          <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabla de dispositivos">
+            <table className="data-table equipment-location-table">
               <thead><tr>
                 <th scope="col">Dispositivo</th>
                 <th scope="col">ID</th>
@@ -72,8 +91,8 @@ export function AvailableDevices({ onExpired }: { onExpired: () => void }) {
                     <td><strong>{record.model}</strong><small>{typeLabels[record.type]}</small></td>
                     <td>{equipmentFolio(record.id)}</td>
                     <td>{identifier || '—'}</td>
-                    <td>{record.location || '—'}</td>
-                    <td>{record.stateCode === 'ALMACEN' ? 'En almacén' : 'Operativo'}</td>
+                    <td>{location.label}</td>
+                    <td>{location.state}</td>
                   </tr>;
                 })}
               </tbody>
