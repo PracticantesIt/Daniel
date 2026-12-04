@@ -339,6 +339,31 @@
 .registry-search-form { display: flex; align-items: flex-end; gap: 9px; margin-block: 12px; }
 .registry-search-form > .field { flex: 1 1 auto; margin: 0; }
 
+.workspace:has(.available-devices-page) :is(.clippy-assistant, .workspace-main > .section-guide) {
+  display: none;
+}
+
+.available-devices-table :is(th, td) {
+  text-align: left;
+  white-space: normal;
+}
+
+.available-devices-table td:first-child strong {
+  font-weight: 650;
+}
+
+.available-devices-table td:first-child small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.available-devices-table td:nth-child(3) {
+  overflow-wrap: anywhere;
+  min-width: 10em;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 1050px) {
   .control-board { grid-template-columns: 1fr; }
   .control-management { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -351,6 +376,9 @@
   .control-hero { grid-template-columns: 1fr; gap: 19px; }
   .control-hero h1 { font-size: clamp(35px, 9vw, 46px); }
   .workspace .registry-page .module-heading { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 600px) {
+  .available-devices-table { min-width: 500px; }
 }
 @media (max-width: 480px) {
   .control-management { grid-template-columns: 1fr; }

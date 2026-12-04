@@ -1,9 +1,12 @@
+import { useSyncExternalStore } from 'react';
 import { ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, Layers, PackageCheck, UserRound } from 'lucide-react';
 import { equipmentTypes, modules } from '../shared/modules';
 import { useResource } from '../shared/RecordsUI';
 import { parseDashboard } from '../shared/records';
+import { inventoryBase } from '../shared/inventoryDatabase';
 import { LinkButton } from '../shared/LinkButton';
 import type { Session } from '../shared/types';
+import { AvailableDevices } from './equipment/AvailableDevices';
 
 const managementCopy: Record<string, string> = {
   activos: 'Alta, devoluciones, bajas y auditoría',
@@ -12,8 +15,19 @@ const managementCopy: Record<string, string> = {
   admins: 'Cuentas y permisos',
 };
 const number = new Intl.NumberFormat('es-MX');
+const availableHash = '#home?tab=disponibles';
+const availableLink = '?base=' + inventoryBase + availableHash;
+function subscribeToHash(notify: () => void) {
+  window.addEventListener('hashchange', notify);
+  return () => window.removeEventListener('hashchange', notify);
+}
 
-export function InventoryHome({ session, onExpired }: { session: Session; onExpired: () => void }) {
+export function InventoryHome(props: { session: Session; onExpired: () => void }) {
+  const availability = useSyncExternalStore(subscribeToHash, () => window.location.hash === availableHash, () => false);
+  return availability ? <AvailableDevices onExpired={props.onExpired} /> : <DeviceDashboard {...props} />;
+}
+
+function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: () => void }) {
   const dashboard = useResource('/dashboard', parseDashboard, onExpired);
   const deviceTotals = dashboard.data
     ? Object.values(dashboard.data.types).reduce(
@@ -27,10 +41,10 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
       )
     : undefined;
   const metrics = [
-    { title: 'Dispositivos registrados', count: deviceTotals?.total, icon: Boxes, detail: 'Laptops, PCs, teléfonos y otros equipos' },
-    { title: 'Asignados', count: deviceTotals?.assigned, icon: UserRound, detail: 'Con custodio vigente' },
-    { title: 'Disponibles', count: deviceTotals?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén' },
-    { title: 'Por revisar', count: deviceTotals?.review, icon: ClipboardCheck, detail: 'Dispositivos en mantenimiento' },
+    { title: 'Dispositivos registrados', count: deviceTotals?.total, icon: Boxes, detail: 'Laptops, PCs, teléfonos y otros equipos', href: '#telefonos' },
+    { title: 'Asignados', count: deviceTotals?.assigned, icon: UserRound, detail: 'Con custodio vigente', href: '#telefonos' },
+    { title: 'Disponibles', count: deviceTotals?.available, icon: PackageCheck, detail: 'Sin custodio y operativos o en almacén', href: availableLink },
+    { title: 'Por revisar', count: deviceTotals?.review, icon: ClipboardCheck, detail: 'Dispositivos en mantenimiento', href: '#telefonos' },
   ] as const;
   const admin = session.user.roles.includes('ADMIN');
   return (
@@ -46,16 +60,21 @@ export function InventoryHome({ session, onExpired }: { session: Session; onExpi
           </div>
         </div>
         <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
-          {metrics.map((metric) => (
-            <a className="control-metric" key={metric.title} href="#telefonos">
-              <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
-              <div><h2>{metric.title}</h2><p>{metric.detail}</p></div>
-              <span className="control-metric-reading">
-                <strong>{metric.count === undefined || dashboard.loading ? '—' : number.format(metric.count)}</strong>
-                <ArrowRight size={15} aria-hidden="true" />
-              </span>
-            </a>
-          ))}
+          {metrics.map((metric) => {
+            const opensNewTab = metric.href === availableLink;
+            return (
+              <a className="control-metric" key={metric.title} href={metric.href}
+                target={opensNewTab ? '_blank' : undefined} rel={opensNewTab ? 'noopener' : undefined}>
+                <div className="control-metric-icon"><metric.icon size={19} aria-hidden="true" /></div>
+                <div><h2>{metric.title}</h2><p>{metric.detail}</p></div>
+                <span className="control-metric-reading">
+                  <strong>{metric.count === undefined || dashboard.loading ? '—' : number.format(metric.count)}</strong>
+                  {opensNewTab ? <ArrowUpRight size={15} aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
+                </span>
+                {opensNewTab && <span className="sr-only">Abre en una pestaña nueva</span>}
+              </a>
+            );
+          })}
         </div>
       </header>
       {dashboard.error && (

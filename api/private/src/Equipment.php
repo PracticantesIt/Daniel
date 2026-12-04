@@ -183,6 +183,10 @@ trait ManagesEquipment
         if (!$r) { throw new HttpFailure(404, 'Equipo no encontrado.'); }
         return EquipmentRecord::fromRow($r);
     }
+    private function availableEquipmentCondition(): string
+    {
+        return "s.codigo IN ('OPERATIVO','ALMACEN','LEGADO_1') AND a.responsable_id IS NULL";
+    }
     public function equipmentPage(array $query): array
     {
         queryFields($query, ['id','q','type','stateId','available','page']);
@@ -190,9 +194,7 @@ trait ManagesEquipment
         $where = ' WHERE 1=1'; $values = [];
         if (isset($query['id'])) { $where .= ' AND e.id=?'; $values[] = EntityId::parse($query['id'])->value; }
         if (assetChoice(queryText($query,'available',1,'0'),['0','1'],'Filtro de disponibilidad inválido.') === '1') {
-            $where .= " AND s.codigo IN ('OPERATIVO','ALMACEN','LEGADO_1')
-                AND NOT EXISTS (SELECT 1 FROM asignaciones usada WHERE usada.equipo_id=e.id
-                    AND usada.vigente=1 AND usada.responsable_id IS NOT NULL)";
+            $where .= ' AND '.$this->availableEquipmentCondition();
         }
         if ($type !== 'all') { if (EquipmentType::tryFrom($type) === null) { throw new HttpFailure(400, 'Tipo inválido.'); } $where .= ' AND t.codigo=?'; $values[]=$type; }
         if ($state !== 'all') { $where.=' AND e.estado_id=?'; $values[]=EntityId::parse($state)->value; }
@@ -267,9 +269,10 @@ trait ManagesEquipment
     {
         $counts = [];
         foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'available'=>0,'review'=>0,'retired'=>0]; }
+        $available = $this->availableEquipmentCondition();
         foreach ($this->query("SELECT t.codigo,COUNT(*) AS total,
                 SUM(a.responsable_id IS NOT NULL) AS assigned,
-                SUM(s.codigo IN ('OPERATIVO','ALMACEN') AND a.responsable_id IS NULL) AS available,
+                SUM($available) AS available,
                 SUM(s.codigo='MANTENIMIENTO') AS review,
                 SUM(s.codigo='BAJA') AS retired
             FROM equipos e
