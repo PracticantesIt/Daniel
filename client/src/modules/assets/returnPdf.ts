@@ -1,5 +1,5 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, TextAlignment, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName, TextAlignment, rgb } from 'pdf-lib';
 import type { PDFFont } from 'pdf-lib';
 import { base } from '../../shared/api';
 import type { EntityId } from '../../shared/types';
@@ -14,7 +14,7 @@ async function resource(path: string): Promise<ArrayBuffer> {
 }
 
 function lines(value: string, width: number, font: PDFFont, size: number, supported: Set<number>): string[] {
-  const paragraphs = Array.from(value.replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' '), (character) =>
+  const paragraphs = Array.from(value.normalize('NFC').replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0B-\x1F\x7F]/g, ' '), (character) =>
     character === '\n' || supported.has(character.codePointAt(0)!) ? character : '?').join('').split('\n');
   return paragraphs.flatMap((paragraph) => {
     const output: string[] = [];
@@ -57,28 +57,62 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
   const heading = await pdf.embedFont(bold, { subset: true });
   const logo = await pdf.embedPng(logoBytes);
   const supported = new Set(font.getCharacterSet());
-  const ink = rgb(0.08, 0.08, 0.08);
-  const line = rgb(0.35, 0.35, 0.35);
-  const left = 64, right = 548, split = 208;
+  const ink = rgb(0.09, 0.13, 0.17);
+  const labelInk = rgb(0.14, 0.23, 0.32);
+  const muted = rgb(0.31, 0.37, 0.42);
+  const divider = rgb(0.68, 0.73, 0.78);
+  const left = 56, right = 556, split = 222;
   const width = right - left;
+  const bottom = 64;
+  const compact = drafts.length > 1;
+  const size = compact ? 10 : 10.5;
+  const leading = font.heightAtSize(size) * 1.2;
+  const topPadding = compact ? 2 : 4;
+  const bottomPadding = compact ? 5 : 7;
+  const rowPadding = topPadding + bottomPadding;
+  const continuationTop = 689;
   const data = draft.checklist;
   const form = draft.movementId === null ? pdf.getForm() : null;
+  // Keep the font available when a viewer rebuilds appearances after an edit.
+  if (form) form.acroForm.dict.set(PDFName.of('DR'), pdf.context.obj({ Font: { [font.name]: font.ref } }));
   let page = pdf.addPage([612, 792]);
   let y = 0;
 
-  function centered(text: string, x: number, baseline: number, face: PDFFont, size: number) {
-    page.drawText(text,{ x:x - face.widthOfTextAtSize(text,size) / 2, y:baseline, font:face, size, color:ink });
+  function centered(text: string, x: number, baseline: number, face: PDFFont, fontSize: number) {
+    page.drawText(text,{ x:x - face.widthOfTextAtSize(text,fontSize) / 2, y:baseline, font:face, size:fontSize, color:ink });
+  }
+  function editableText(name: string, value: string, x: number, top: number, width: number, lineCount: number,
+    alignment = TextAlignment.Left, maxLength?: number) {
+    if (!form) return;
+    const input = form.createTextField(name);
+    input.enableMultiline();
+    input.disableScrolling();
+    input.setAlignment(alignment);
+    if (maxLength !== undefined) input.setMaxLength(Math.max(maxLength,value.length));
+    // Match pdf-lib's text inset and reserve room below the last baseline for descenders.
+    input.addToPage(page,{
+      x:x-1, y:top-leading*lineCount-4, width:width+2, height:leading*lineCount+5,
+      font,textColor:ink,borderWidth:0,borderColor:undefined,backgroundColor:undefined,
+    });
+    input.setText(value);
+    input.setFontSize(size);
+    for (const widget of input.acroField.getWidgets()) widget.dict.set(PDFName.of('H'),PDFName.of('N'));
   }
   function header() {
-    page.drawImage(logo, { x: 236, y: 659, width: 140, height: 140 * logo.height / logo.width });
-    page.drawText('ACTA DE DEVOLUCIÓN DE EQUIPO Y ACCESORIOS', { x:left, y:635, font:heading, size:11.5, color:ink });
+    const compactHeader = compact || pdf.getPageCount() > 1;
+    const logoWidth = compactHeader ? 75 : 112;
+    const titleY = compactHeader ? 724 : 652;
+    page.drawImage(logo, { x:compactHeader ? left : (612-logoWidth)/2, y:compactHeader ? 705 : titleY+24,
+      width:logoWidth, height:logoWidth*logo.height/logo.width });
+    const headingLeft = compactHeader ? left+logoWidth+14 : left;
+    page.drawText('ACTA DE DEVOLUCIÓN DE EQUIPO Y ACCESORIOS', { x:headingLeft, y:titleY, font:heading, size:12, color:ink });
     const date = new Intl.DateTimeFormat('es-MX',{ dateStyle:'long',timeZone:'UTC' }).format(new Date(data.date)).toUpperCase();
-    page.drawText(date,{ x:right - heading.widthOfTextAtSize(date,10), y:635, font:heading, size:10, color:ink });
-    page.drawText('IT Querétaro · Copia para Recursos Humanos', { x:left, y:618, font, size:10, color:ink });
-    y = 602;
+    page.drawText(date,{ x:right - heading.widthOfTextAtSize(date,10), y:titleY-(compactHeader ? 16 : 0), font:heading, size:10, color:ink });
+    page.drawText('IT Querétaro · Copia para Recursos Humanos', { x:headingLeft, y:titleY-18, font, size:10, color:muted });
+    y = compactHeader ? continuationTop : titleY-35;
   }
   function reserve(height: number) {
-    if (y - height < 64) { page = pdf.addPage([612, 792]); header(); }
+    if (y - height < bottom) { page = pdf.addPage([612, 792]); header(); }
   }
   function paragraph(value: string) {
     const size = 10.5;
@@ -90,36 +124,28 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
     y -= 10;
   }
   function field(label: string, value: string, editableName?: string) {
-    const size = 10;
-    const editable = Boolean(form && editableName);
-    const text = lines(value,right-split-(editable ? 18 : 12),font,size,supported);
-    const longInput = editable && text.length > 2;
-    const padding = longInput ? 10 : drafts.length > 1 ? 6 : 8;
-    const step = longInput ? 14 : drafts.length > 1 ? 11 : 12;
+    const available = right - split;
+    const text = lines(value,available-2,font,size,supported);
     const keys = lines(label,split-left-12,heading,size,supported);
+    const minimumLines = Math.max(keys.length,form && editableName ? 2 : 1);
+    const fullHeight = rowPadding + leading * Math.max(text.length,minimumLines);
+    if (fullHeight <= continuationTop-bottom) reserve(fullHeight);
     for (let offset = 0; offset < text.length;) {
-      const minimumLines = Math.max(keys.length,editable ? 2 : 1);
-      reserve(padding + step * minimumLines);
-      const fragment = text.slice(offset,offset + Math.floor((y - 64 - padding) / step));
-      const height = padding + step * Math.max(fragment.length,minimumLines);
-      page.drawRectangle({ x:left,y:y-height,width,height,borderWidth:0.5,borderColor:line });
-      page.drawLine({ start:{x:split,y},end:{x:split,y:y-height},color:line,thickness:0.5 });
-      keys.forEach((key,i)=>page.drawText(key,{ x:left+6,y:y-14-i*step,font:heading,size,color:ink }));
+      reserve(rowPadding + leading * minimumLines);
+      const capacity = Math.max(minimumLines,Math.floor((y-bottom-rowPadding)/leading));
+      const fragment = text.slice(offset,offset+capacity);
+      const rowLines = Math.max(fragment.length,minimumLines);
+      const height = rowPadding + leading * rowLines;
+      const top = y-topPadding;
+      keys.forEach((key,i)=>page.drawText(key,{ x:left,y:top-leading*(i+1),font:heading,size,color:labelInk }));
       if (form && editableName) {
-        const input = form.createTextField(editableName + (offset ? '-' + offset : ''));
-        input.enableMultiline();
-        input.disableScrolling();
-        input.addToPage(page,{
-          x:split+5,y:y-height+3,width:right-split-10,height:height-6,
-          font,textColor:ink,borderWidth:0,backgroundColor:rgb(1,1,1),
-        });
-        input.setText(fragment.join('\n'));
-        input.setFontSize(size);
+        editableText(editableName+(offset ? '-'+offset : ''),fragment.join('\n'),split,top,available,rowLines);
       } else {
-        fragment.forEach((part,i)=>page.drawText(part,{ x:split+6,y:y-14-i*step,font,size,color:ink }));
+        fragment.forEach((part,i)=>page.drawText(part,{ x:split,y:top-leading*(i+1),font,size,color:ink }));
       }
       offset += fragment.length;
       y -= height;
+      page.drawLine({ start:{x:left,y},end:{x:right,y},color:divider,thickness:0.45 });
     }
   }
 
@@ -134,7 +160,7 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
       : data.identifierLabel + ' ' + data.identifier;
     const completeness = data.completeness === 'COMPLETO' ? 'Entregados completos' : 'Entrega con faltantes';
     if (suffix) {
-      reserve(76);
+      reserve(94);
       y -= 9;
       field('Equipo ' + (index+1) + ' de ' + drafts.length,
         [data.model, data.identifierLabel === 'Id del equipo' ? identifier : 'ID ' + equipmentFolio(data.equipmentId) + ' · ' + identifier,
@@ -181,33 +207,33 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
     [left, 'Recibido por:', draft.receipt?.receivedBy ?? data.receivedBy ?? '', 'IT Querétaro'],
     [right - signatureWidth, 'Entregado por:', draft.receipt?.deliveredBy ?? data.responsible, data.deliveredArea ?? data.area],
   ] as const;
-  const nameLines = signatures.map(([, , name]) => lines(name,signatureWidth,font,10,supported));
-  const areaLines = signatures.map(([, , , area]) => lines(area,signatureWidth,heading,9,supported));
-  reserve(76 + 11 * Math.max(...nameLines.map((entry,index)=>entry.length+(areaLines[index]?.length ?? 0))));
-  y -= 20;
-  signatures.forEach(([x,title],column)=>{
+  const signatureBlocks = signatures.map(([x,title,name,area]) => ({
+    x,title,names:lines(name,signatureWidth-2,font,size,supported),
+    area:lines(area,signatureWidth,heading,9,supported),
+  }));
+  const nameRows = Math.max(form ? 2 : 1,...signatureBlocks.map(({names})=>names.length));
+  const areaRows = Math.max(...signatureBlocks.map(({area})=>area.length));
+  reserve(80 + leading*nameRows + 11*areaRows);
+  y -= 24;
+  signatureBlocks.forEach(({x,title,names,area},column)=>{
     const center = x + signatureWidth / 2;
     centered(title,center,y,heading,11);
-    page.drawLine({ start:{x,y:y-41},end:{x:x+signatureWidth,y:y-41},thickness:0.65,color:ink });
-    const names = nameLines[column] ?? [];
+    const signatureY = y-41;
+    const namesTop = signatureY-3;
+    page.drawLine({ start:{x,y:signatureY},end:{x:x+signatureWidth,y:signatureY},thickness:0.65,color:ink });
     if (column === 0 && form) {
-      const receiver = form.createTextField('Nombre de quien recibe');
-      receiver.setAlignment(TextAlignment.Center);
-      receiver.setMaxLength(180);
-      receiver.addToPage(page,{ x,y:y-58,width:signatureWidth,height:15,font,textColor:ink,
-        borderWidth:0,backgroundColor:rgb(1,1,1) });
-      receiver.setText(names.join(' '));
-      receiver.setFontSize(Math.min(10, (10 * (signatureWidth - 6)) / Math.max(1,font.widthOfTextAtSize(names.join(' '),10))));
+      editableText('Nombre de quien recibe',names.join('\n'),x,namesTop,signatureWidth,nameRows,TextAlignment.Center,180);
     } else {
-      names.forEach((text,i)=>centered(text,center,y-54-11*i,font,10));
+      names.forEach((text,i)=>centered(text,center,namesTop-leading*(i+1),font,size));
     }
-    areaLines[column]?.forEach((text,i)=>
-      centered(text,center,y-54-11*((column === 0 && form ? 1 : names.length)+i),heading,9));
+    area.forEach((text,i)=>
+      centered(text,center,namesTop-leading*nameRows-11*(i+1),heading,9));
   });
   pdf.getPages().forEach((item, index, pages) => {
-    item.drawLine({ start: { x: left, y: 49 }, end: { x: right, y: 49 }, thickness: 0.6, color: line });
-    item.drawText('Inventario IT  /  GRAMMER', { x: left, y: 32, font, size: 9, color: ink });
-    item.drawText('Página ' + (index + 1) + ' de ' + pages.length, { x: right - 67, y: 32, font, size: 9, color: ink });
+    const counter = 'Página ' + (index + 1) + ' de ' + pages.length;
+    item.drawLine({ start: { x: left, y: 49 }, end: { x: right, y: 49 }, thickness: 0.5, color: divider });
+    item.drawText('Inventario IT  /  GRAMMER', { x: left, y: 32, font, size: 9, color: muted });
+    item.drawText(counter, { x: right-font.widthOfTextAtSize(counter,9), y: 32, font, size: 9, color: muted });
   });
   form?.updateFieldAppearances(font);
   return pdf.save();

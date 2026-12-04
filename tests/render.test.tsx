@@ -41,13 +41,62 @@ import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
 import { AssetTraceView } from '../client/src/modules/assets/AssetAuditViews';
 import { verifyReturnIdentity } from '../client/src/modules/assets/returnModel';
+import type { ReturnDraft } from '../client/src/modules/assets/returnModel';
+import { renderReturnAct } from '../client/src/modules/assets/returnPdf';
 import { responsibleChoice, responsibleDestination, responsibleLabel, responsiblePickerChoices } from '../client/src/shared/responsibles';
 import { documentAmount, renderCustodyPdf } from '../client/src/shared/pdfRender';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
 import type { ComputerPdfLayout, CustodyPdfTemplate, CustodySnapshot } from '../client/src/shared/pdfTypes';
 import { parseCustodySnapshot } from '../client/src/shared/pdfTypes';
 import { parsePrice, peso } from '../client/src/shared/custody';
+
+test('Acta de devolución: campos transparentes, texto multilínea editable y acta cerrada de lectura', async (t) => {
+  const fonts = new Map([
+    ['LiberationSans-Regular.ttf', 'fonts/LiberationSans-Regular.ttf'],
+    ['LiberationSans-Bold.ttf', 'fonts/LiberationSans-Bold.ttf'],
+    ['grammer-logo.png', 'grammer-logo.png'],
+  ]);
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    const resource = fonts.get(url.split('/').at(-1) ?? '');
+    assert(resource, 'Se solicitan únicamente los recursos locales del acta.');
+    return new Response(readFileSync('client/public/' + resource));
+  });
+  const accessories = 'Cargador original\nAudífonos\nCable de alimentación';
+  const draft: ReturnDraft = {
+    version: '2026-12-04 12:00:00.000000', printed: false, movementId: null, receipt: null,
+    checklist: {
+      equipmentVersion: '2026-12-04 12:00:00.000000', equipmentId: entityId('631'),
+      model: 'Computadora de prueba', responsible: 'Persona que entrega', receivedBy: 'María Jiménez',
+      area: 'Calidad', location: 'Nave de prueba', identifierLabel: 'Número de serie', identifier: 'DEMO-631',
+      date: '2026-12-04', accessories, condition: 'BUENO', damage: 'Sin daños.', backup: null, completeness: 'COMPLETO',
+      handover: { reset: 'REALIZADO', credentialChange: 'REALIZADO', documents: 'Acuse de recepción', destination: 'ALMACEN' },
+    },
+  };
+  const pdf = await PDFDocument.load(await renderReturnAct([draft]));
+  assert.equal(pdf.getPageCount(), 1);
+  const form = pdf.getForm();
+  assert.equal(form.getTextField('Accesorios recibidos').getText(), accessories);
+  assert.equal(form.getTextField('Nombre de quien recibe').getText(), 'María Jiménez');
+  assert(form.acroForm.dict.lookup(PDFName.of('DR'), PDFDict).lookup(PDFName.of('Font'), PDFDict).keys().length);
+  for (const field of form.getFields()) {
+    for (const widget of field.acroField.getWidgets()) {
+      assert.equal(widget.getBorderStyle()?.getWidth(), 0);
+      assert.equal(widget.getAppearanceCharacteristics()?.getBorderColor(), undefined);
+      assert.equal(widget.getAppearanceCharacteristics()?.getBackgroundColor(), undefined);
+      assert(widget.getAppearances()?.normal, 'Existe una apariencia para visualizar el campo.');
+    }
+  }
+  const coverage = form.getTextField('Accesorios recibidos');
+  assert(coverage.isMultiline());
+  assert(coverage.acroField.getWidgets()[0].getRectangle().height > 40, 'Reserva altura para las tres líneas.');
+  const closed = await PDFDocument.load(await renderReturnAct([{
+    ...draft, movementId: entityId('41'),
+    receipt: { deliveredBy: 'Persona que entrega', receivedBy: 'María Jiménez', evidence: 'Acta firmada' },
+  }]));
+  assert.equal(closed.getPageCount(), 1);
+  assert.equal(closed.catalog.getAcroForm(), undefined);
+});
 
 test('Conocimiento: Markdown con tablas y enlaces seguros, sin ejecutar HTML ni cargar imágenes remotas', () => {
   const html = renderToStaticMarkup(
