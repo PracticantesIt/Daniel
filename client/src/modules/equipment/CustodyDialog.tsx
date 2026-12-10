@@ -53,7 +53,7 @@ export function CustodyDialog({
         const { downloadCustodyPdf } = await import('../../shared/pdf');
         setDocument(await downloadCustodyPdf(endpoint,session.csrfToken,body,record.type));
       }
-      setNotice('Resguardo descargado. Usa Confirmación por enlace o sube el PDF firmado en la lista.');
+      setNotice('Resguardo descargado. Selecciona Enviar para firma en la lista de resguardos.');
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));

@@ -71,16 +71,19 @@ export function CustodyLinksDialog({ id, session, onClose, onExpired }: {
   }
 
   const context = result.data;
-  return <RecordDialog title="Confirmación por enlace" subtitle={context ? context.model+' · ID '+equipmentFolio(context.equipmentId) : undefined}
+  return <RecordDialog title="Firmas del resguardo" subtitle={context ? context.model+' · ID '+equipmentFolio(context.equipmentId) : undefined}
     wide onClose={onClose} busy={busy}>
     <div className="record-body custody-confirmation-details">
       {(error || result.error) && <p className="message error" role="alert">{error || result.error}</p>}
       {notice && <p className="message success" role="status">{notice}</p>}
       {result.loading && !context && <EmptyState loading />}
       {context && <>
+        {!context.complete && context.mailReady && <p className="custody-send-guide">
+          Envía un enlace a cada responsable. Cuando todos firmen, el documento se guardará en Resguardos firmados.
+        </p>}
         <div className="registry-actions">
           <button type="button" className="secondary-button" disabled={busy || result.loading} onClick={result.reload}>
-            <RefreshCw size={16} aria-hidden="true" /> Actualizar
+            <RefreshCw size={16} aria-hidden="true" /> Actualizar estado de firmas
           </button>
           {context.complete && <button type="button" className="primary-button" disabled={busy} onClick={() => void download(context)}>
             <Download size={16} aria-hidden="true" /> Descargar resguardo con constancia
@@ -98,7 +101,7 @@ export function CustodyLinksDialog({ id, session, onClose, onExpired }: {
             {person.confirmedAt ? <p>{formatDate(person.confirmedAt)}</p> :
               person.status==='PENDIENTE' && person.expiresAt ? <p>Vence el {formatDate(person.expiresAt)}</p> : null}
             {person.status!=='CONFIRMADA' && <div className="registry-actions">
-              {person.active && context.mailReady && <button type="button" className="primary-button"
+              {person.active && context.mailReady && <button type="button" className="primary-button custody-send-button"
                 disabled={busy || result.loading} onClick={() => {
                   if (person.email) void sendEmail(person.assignmentId,null);
                   else setEmailDraft({assignmentId:person.assignmentId,address:''});
@@ -119,11 +122,11 @@ export function CustodyLinksDialog({ id, session, onClose, onExpired }: {
             {emailDraft?.assignmentId===person.assignmentId && person.status!=='CONFIRMADA' && <form className="custody-email-form"
               onSubmit={(event) => { event.preventDefault(); void sendEmail(person.assignmentId,emailDraft.address.trim()); }}>
               <label className="field"><span>Correo de {person.name}</span>
-                <input className="form-input" type="email" required maxLength={254} value={emailDraft.address} disabled={busy}
+                  <input className="form-input" type="email" autoComplete="email" required maxLength={254} value={emailDraft.address} disabled={busy}
                   onChange={(event) => setEmailDraft({assignmentId:person.assignmentId,address:event.target.value})} />
               </label>
               <div className="registry-actions">
-                <button type="submit" className="primary-button" disabled={busy}>Guardar y enviar</button>
+                <button type="submit" className="primary-button custody-send-button" disabled={busy}>Guardar correo y enviar</button>
                 <button type="button" className="secondary-button" disabled={busy} onClick={() => setEmailDraft(null)}>Cancelar</button>
               </div>
             </form>}

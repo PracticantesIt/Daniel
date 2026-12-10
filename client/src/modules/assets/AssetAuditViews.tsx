@@ -414,7 +414,7 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                 </button>}
                 {item.kind==='resguardo' && item.linked && result.data?.linkConfirmations && <button type="button"
                   className="secondary-button" disabled={busy} onClick={() => void openLinks(item.id,item.originalPdf)}>
-                  <Link2 size={16} aria-hidden="true" /> Confirmación por enlace
+                  <Link2 size={16} aria-hidden="true" /> {item.signedByLinkAt ? 'Ver firmas' : 'Enviar para firma'}
                 </button>}
               </div>
               {selectedDocument?.id === item.id && item.kind === 'resguardo' && (

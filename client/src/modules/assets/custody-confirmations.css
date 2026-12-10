@@ -5,25 +5,152 @@
   place-items: center;
 }
 .custody-confirmation-card {
-  width: min(100%, 34rem);
+  width: min(100%, 38rem);
   padding: clamp(1.15rem, 4vw, 2.4rem);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-ink);
+  box-shadow: var(--ui-shadow);
 }
 .custody-confirmation-card h1 {
   margin: .8rem 0 1.2rem;
-  font-size: clamp(1.35rem, 5vw, 1.85rem);
+  font-size: clamp(1.65rem, 6vw, 2.25rem);
+}
+.custody-confirmation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  color: var(--ui-secondary);
+  font-size: .92rem;
+  font-weight: 600;
 }
 .custody-confirmation-logo {
   width: 6.8rem;
   height: auto;
 }
+:root[data-theme='dark'] .custody-confirmation-logo { filter: brightness(0) invert(1); }
 .custody-confirmation-card form,
 .custody-confirmation-details {
   display: grid;
-  gap: 1rem;
+  gap: .9rem;
 }
-.custody-confirmation-card .message,
-.custody-confirmation-acceptance {
+.custody-confirmation-card h2 {
+  margin: .35rem 0 0;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+.custody-confirmation-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .45rem;
+  list-style: none;
+  padding: 0 0 .9rem;
+  margin: 0;
+  border-bottom: 1px solid var(--ui-border);
+}
+.custody-confirmation-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  padding: .45rem .2rem;
+  border-radius: .65rem;
+  text-align: center;
+  color: var(--ui-secondary);
+  font-size: .82rem;
+  font-weight: 600;
+}
+.custody-confirmation-steps li[aria-current='step'] {
+  color: var(--theme-link, var(--blue));
+  background: var(--ui-soft);
+}
+.custody-confirmation-steps .step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+}
+.custody-confirmation-steps li[aria-current='step'] .step-number {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+}
+.custody-confirmation-steps .step-done .step-number,
+.custody-confirmation-success > svg {
+  color: var(--theme-success-ink, #14744a);
+}
+.custody-confirmation-success {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  padding: 1rem;
+  background: var(--ui-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: .8rem;
+  line-height: 1.55;
+}
+.custody-confirmation-success > svg { flex: 0 0 auto; }
+.custody-confirmation-card .custody-payroll {
+  display: grid;
+  gap: .5rem;
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 650;
+}
+.custody-payroll .form-input {
+  min-height: 52px;
+  font-size: 1.05rem;
+  color: var(--ui-ink);
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+}
+.custody-confirmation-card .custody-step-help,
+.custody-payroll small {
+  margin: 0;
+  color: var(--ui-secondary);
+  font-size: .9rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.custody-confirmation-card .custody-step-button {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  height: auto;
+  justify-content: center;
+  gap: .65rem;
+  padding: .85rem 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.custody-confirmation-card .custody-pdf-button {
+  color: var(--theme-link, var(--blue));
+  background: var(--ui-soft);
+  border-color: var(--ui-border);
+}
+.custody-pdf-button .link-button-label { display: flex; align-items: center; gap: .55rem; font-size: inherit; }
+.custody-confirmation-card .custody-confirmation-acceptance {
+  display: flex;
   align-items: flex-start;
+  gap: .75rem;
+  padding: .85rem 1rem;
+  margin: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: .8rem;
+  font-size: .95rem;
+  color: var(--ui-ink);
+  line-height: 1.5;
+}
+.custody-confirmation-acceptance input {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: .1rem;
+  accent-color: var(--blue);
 }
 .custody-confirmation-card .message svg {
   vertical-align: text-bottom;
@@ -48,4 +175,16 @@
 }
 .custody-email-form .field {
   max-width: 28rem;
+}
+.custody-confirmation-details .custody-send-button {
+  min-height: 48px;
+  padding: .7rem 1rem;
+  white-space: normal;
+  text-align: center;
+  font-size: .94rem;
+}
+.custody-send-guide {
+  margin: 0;
+  color: var(--ui-secondary);
+  line-height: 1.55;
 }

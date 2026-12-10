@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Tag, Layers } from 'lucide-react';
+import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Tag, Layers, ChevronDown, ListChecks } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
 import { ReturnActDialog } from '../assets/ReturnGroupDialog';
 import { EquipmentLicenses } from '../assets/EquipmentLicenses';
@@ -31,6 +31,7 @@ import { assetHref, assetRetired } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
 import { equipmentFolio, equipmentSearch } from '../../shared/inventoryDatabase';
 import { api } from '../../shared/api';
+import { equipmentGuides } from '../../shared/sectionGuides';
 
 const searchPrompts: Record<DeviceType, string> = {
   LAPTOP: 'ID, serie, modelo, usuario o nómina',
@@ -240,7 +241,9 @@ export function EquipmentPage({
     if (fromAssignment) closeAssignment();
     else selectEquipment(result.item);
     setNotice(
-      result.created
+      fromAssignment
+        ? 'Asignación guardada. El siguiente paso es generar el resguardo.'
+        : result.created
         ? result.item.purchaseDate ? 'Compra registrada. El equipo está disponible en Almacén.' : 'Equipo registrado correctamente.'
         : (editor.record || fromAssignment ? 'Equipo actualizado.' : 'Se actualizó el equipo existente ' + result.item.model + '.') +
           (result.reassigned
@@ -288,24 +291,36 @@ export function EquipmentPage({
           </a>
         ))}
       </nav>
+      {writer && options.data?.purchaseIntake && <details className="data-panel equipment-procedure" open>
+        <summary>
+          <ListChecks size={20} aria-hidden="true" />
+          <strong>Guía de registro y entrega</strong>
+          <ChevronDown size={18} aria-hidden="true" />
+        </summary>
+        <ol>
+          {equipmentGuides[type].steps.map(({title,description}, index) => <li key={title}>
+            <span className="equipment-procedure-step" aria-hidden="true">{index + 1}</span>
+            <div><strong>{title}</strong><p>{description}</p></div>
+          </li>)}
+        </ol>
+      </details>}
       {notice && (
         <div className="message success" role="status">
           {notice}
           {lastSaved?.type === type && (
-            <button type="button" className="text-button" onClick={() => void openPdf(lastSaved)}>
-              <FileDown size={15} />
-              Hoja de resguardo · {lastSaved.model}
-            </button>
-          )}
-          {lastSaved?.type === type && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setDeliveryLabel(lastSaved)}
-            >
-              <Tag size={15} />
-              Etiqueta de entrega
-            </button>
+            <div className="equipment-next-actions">
+              {equipmentAvailable(lastSaved) ? (
+                <button type="button" className="primary-button" disabled={!options.data}
+                  onClick={() => startAssignment(lastSaved)}>Asignar este equipo</button>
+              ) : lastSaved.responsible && (
+                <button type="button" className="primary-button" onClick={() => openPdf(lastSaved)}>
+                  <FileDown size={17} aria-hidden="true" /> Hoja de resguardo
+                </button>
+              )}
+              <button type="button" className="secondary-button" onClick={() => setDeliveryLabel(lastSaved)}>
+                <Tag size={16} aria-hidden="true" /> Etiqueta de entrega
+              </button>
+            </div>
           )}
         </div>
       )}

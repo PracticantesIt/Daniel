@@ -180,6 +180,72 @@
 .workspace .equipment-page .module-heading { margin-bottom: 14px; }
 .workspace .equipment-page .list-toolbar { padding-block: 12px; }
 .workspace .equipment-page .inventory-grid-hint { padding-block: 7px; }
+.equipment-procedure {
+  margin-bottom: 15px;
+  padding: 0 15px;
+  background: var(--ui-surface);
+}
+.equipment-procedure summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  color: var(--ui-ink);
+  cursor: pointer;
+  list-style: none;
+}
+.equipment-procedure summary::-webkit-details-marker { display: none; }
+.equipment-procedure summary svg { flex-shrink: 0; color: var(--theme-link, var(--blue)); }
+.equipment-procedure summary svg:last-child { margin-left: auto; }
+.equipment-procedure[open] summary svg:last-child { transform: rotate(180deg); }
+.equipment-procedure ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 13px;
+  list-style: none;
+}
+.equipment-procedure li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  background: var(--ui-soft);
+  color: var(--ui-ink);
+}
+.equipment-procedure-step {
+  display: grid;
+  place-items: center;
+  flex: 0 0 26px;
+  min-height: 26px;
+  border-radius: 50%;
+  background: var(--blue);
+  color: white;
+  font-weight: 700;
+}
+.equipment-procedure li p {
+  margin-top: 3px;
+  color: var(--ui-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.equipment-next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.workspace .equipment-next-actions button,
+.workspace #equipment-assign-available {
+  min-height: 46px;
+  width: auto;
+  padding: .65rem .85rem;
+  white-space: normal;
+  text-align: center;
+}
 .workspace .equipment-capture {
   position: relative;
   z-index: 5;

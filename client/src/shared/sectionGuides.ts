@@ -7,39 +7,48 @@ export interface SectionGuideStep {
 
 export interface SectionGuideDefinition {
   readonly title: string;
-  readonly steps: readonly [SectionGuideStep, SectionGuideStep, SectionGuideStep];
+  readonly steps: readonly [SectionGuideStep, ...SectionGuideStep[]];
 }
 
 function equipmentGuide(
   title: string,
   currency: 'MXN' | 'USD',
-  searchFields: string,
+  purchaseFields: string,
 ): SectionGuideDefinition {
   return {
     title,
     steps: [
       {
-        title: 'Encuentra el equipo',
+        title: 'Registrar compra',
         description:
-          'Busca por ' +
-          searchFields +
-          '. Selecciona una fila para consultar sus datos o editarlos, según tus permisos.',
+          'Busca el equipo antes de darlo de alta. Captura '+purchaseFields+' y la fecha de compra. Se guardará en Almacén.',
       },
       {
-        title: 'Registra o asigna un equipo',
+        title: 'Asignar un equipo disponible',
         description:
-          'Para entregar una unidad registrada, usa Asignar un equipo disponible. Al agregar o actualizar un equipo, puedes buscar modelos, áreas y ubicaciones o agregar los que falten.',
+          'Elige el equipo y registra responsable, nómina, área y lugar. Pulsa Guardar asignación.',
       },
       {
-        title: 'Prepara la hoja de resguardo',
+        title: 'Hoja de resguardo',
         description:
-          'En Resguardo, revisa fecha, modelo y precio en ' +
-          currency +
-          '. Elige un precio guardado o escribe uno manual y utiliza Generar y descargar PDF.',
+          'Abre Resguardo en la fila del equipo. Revisa la fecha, el modelo y el precio en '+currency+
+          '. Pulsa Generar y descargar PDF.',
+      },
+      {
+        title: 'Enviar para firma',
+        description:
+          'Envía el enlace por correo desde la lista de resguardos. Cuando todos los responsables firmen, consulta Resguardos firmados.',
       },
     ],
   };
 }
+
+export const equipmentGuides = {
+  LAPTOP: equipmentGuide('Registro y entrega de laptops','USD','el modelo y el número de serie'),
+  PC: equipmentGuide('Registro y entrega de PCs','USD','el modelo y el número de serie'),
+  TELEFONO: equipmentGuide('Registro y entrega de teléfonos','MXN','el modelo, la serie y el IMEI'),
+  OTRO: equipmentGuide('Registro y entrega de otros dispositivos','USD','el modelo y los datos del dispositivo'),
+};
 
 const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
   home: {
@@ -62,14 +71,10 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
       },
     ],
   },
-  laptops: equipmentGuide('Trabaja con laptops', 'USD', 'Serie, modelo o responsable'),
-  pcs: equipmentGuide('Trabaja con PCs', 'USD', 'Serie, modelo o responsable'),
-  telefonos: equipmentGuide('Trabaja con teléfonos', 'MXN', 'IMEI, número, modelo o responsable'),
-  otros: equipmentGuide(
-    'Trabaja con otros dispositivos',
-    'USD',
-    'Modelo o responsable',
-  ),
+  laptops: equipmentGuides.LAPTOP,
+  pcs: equipmentGuides.PC,
+  telefonos: equipmentGuides.TELEFONO,
+  otros: equipmentGuides.OTRO,
   conocimiento: {
     title: 'Administra los datos del inventario',
     steps: [

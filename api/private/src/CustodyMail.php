@@ -26,6 +26,7 @@ function custodyMailMessage(array $delivery, string $link): array
         ."Revisa tu resguardo de equipo y firma la recepción desde este enlace personal:\r\n\r\n"
         .$link."\r\n\r\n"
         .($delivery['requiresPayroll'] ? "Ten a la mano tu número de nómina para abrir el documento.\r\n" : '')
+        ."Pulsa Abrir mi resguardo, lee el PDF y confirma con Firmar recepción.\r\n"
         ."El enlace vence el ".$local." (hora de Querétaro).\r\n\r\n"
         ."IT Querétaro · Grammer\r\n";
     return [
