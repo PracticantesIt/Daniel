@@ -31,7 +31,7 @@ import {
   saveAssistantSettings,
 } from '../client/src/shared/assistantState';
 import { InventoryHome } from '../client/src/modules/InventoryHome';
-import { moduleForHash, modules } from '../client/src/shared/modules';
+import { equipmentTypes, moduleForHash, modules } from '../client/src/shared/modules';
 import { assetTabForHash, equipmentHistoryHref, historyEquipmentForHash } from '../client/src/modules/assets/operationalModel';
 import { createPagePreloader, readTableDensity, saveTableDensity } from '../client/src/shared/experience';
 import type { DeviceType, Session } from '../client/src/shared/types';
@@ -775,7 +775,13 @@ test('Conocimiento: la fila y el botón del modelo seleccionan una vez y Elimina
 test('Interfaz: todas las secciones disponen de ayuda accesible y conservan la moneda del resguardo', () => {
   for (const module of modules) {
     const guide = getSectionGuide(module.key);
-    assert.equal(guide.steps.length, 3);
+    if (equipmentTypes[module.key]) {
+      assert.deepEqual(guide.steps.map(step => step.title), [
+        'Registrar compra', 'Asignar un equipo disponible', 'Hoja de resguardo', 'Enviar para firma',
+      ]);
+    } else {
+      assert.equal(guide.steps.length, 3);
+    }
     assert(guide.steps.every((step) => step.title.length > 0 && step.description.length > 0));
     const html = renderToStaticMarkup(<SectionGuide moduleKey={module.key} />);
     assert(html.includes('Cómo usar esta sección') && html.includes('aria-expanded="false"'));
