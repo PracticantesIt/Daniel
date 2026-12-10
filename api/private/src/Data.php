@@ -66,10 +66,10 @@ trait WritesData
         // A short, consistent mutex also covers two simultaneous upserts of a previously unknown identity.
         $this->query('SELECT id FROM tipos_equipo ORDER BY id FOR UPDATE')->fetchAll();
     }
-    private function changeAudit(string $action, string $entity, string $id, UserId $actor, mixed $before, mixed $after, string $requestId, ?string $equipmentId = null, ?string $reason = null): void
+    private function changeAudit(string $action, string $entity, string $id, ?UserId $actor, mixed $before, mixed $after, string $requestId, ?string $equipmentId = null, ?string $reason = null): void
     {
         $this->query('INSERT INTO auditoria_eventos (actor_usuario_id, equipo_id, accion, entidad, entidad_id, antes, despues, motivo, solicitud_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$actor->value, $equipmentId, $action, $entity, $id, $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
+            [$actor?->value, $equipmentId, $action, $entity, $id, $before === null ? null : json_encode($before, JSON_THROW_ON_ERROR),
                 $after === null ? null : json_encode($after, JSON_THROW_ON_ERROR), $reason, $requestId]);
     }
 }

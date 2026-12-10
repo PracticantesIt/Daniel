@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/CustodyConfirmations.php';
 
 const SIGNED_PDF_LIMIT = 8388608;
 const SIGNED_PDF_MIME = 'application/pdf';
@@ -33,10 +34,16 @@ interface SignedCustodyRepository
     public function signedCustodyPdf(EntityId $id): DocumentDownload;
     public function uploadSignedDocument(UserId $actor, EntityId $document, string $bytes, string $requestId): array;
     public function custodyLibrary(array $query, ?EntityId $equipment): array;
+    public function custodyConfirmations(EntityId $document): array;
+    public function issueCustodyLink(UserId $actor, EntityId $document, EntityId $assignment, bool $revoke, string $requestId): array;
+    public function openCustodyLink(string $token, ?string $payroll, bool $pdf): array|DocumentDownload;
+    public function acceptCustodyLink(string $token, ?string $payroll, string $hash, string $requestId): array;
 }
 
 trait StoresSignedCustody
 {
+    use ManagesCustodyConfirmations;
+
     private bool $custodyArchive = false;
 
     private function hasCustodyArchive(): bool
@@ -126,6 +133,9 @@ trait StoresSignedCustody
         queryFields($query,['q','page']);
         $values = [];
         $payroll = $this->responsiblePayroll('r');
+        $confirmations = $this->hasCustodyConfirmations();
+        $confirmed = $confirmations ? '(SELECT COUNT(*) FROM resguardo_confirmaciones c WHERE c.resguardo_id=d.id AND c.confirmada_en IS NOT NULL)' : '0';
+        $people = $confirmations ? '(SELECT COUNT(*) FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id)' : '0';
         $generated = "SELECT 'resguardo' AS clase,d.id,d.equipo_id,
                 d.modelo_texto AS modelo,COALESCE(
                     (SELECT GROUP_CONCAT(r.nombre ORDER BY a.id SEPARATOR ', ') FROM resguardo_asignaciones v
@@ -134,19 +144,19 @@ trait StoresSignedCustody
                     NULLIF(JSON_UNQUOTE(JSON_EXTRACT(d.datos_equipo,'$.recipient')),''),'Sin responsable') AS responsable,
                 IF(f.id IS NULL,u.nombre_usuario,w.nombre_usuario) AS actor,
                 COALESCE(f.cargado_en,d.creado_en) AS fecha,f.id AS firmado,
-                d.pdf_sha256 IS NOT NULL AS pdf,
+                d.pdf_sha256 IS NOT NULL AS pdf,$confirmed AS confirmadas,$people AS personas,
                 EXISTS (SELECT 1 FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id) AS vinculado,
                 (SELECT GROUP_CONCAT($payroll SEPARATOR ',') FROM resguardo_asignaciones v
                     JOIN asignaciones a ON a.id=v.asignacion_id JOIN responsables r ON r.id=a.responsable_id
                     WHERE v.resguardo_id=d.id) AS nominas
             FROM resguardos d JOIN usuarios u ON u.id=d.generado_por
             LEFT JOIN resguardos_firmados f ON f.resguardo_id=d.id LEFT JOIN usuarios w ON w.id=f.cargado_por";
-        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,1,$payroll
+        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,0,0,1,$payroll
             FROM resguardos_firmados f JOIN asignaciones a ON a.id=f.asignacion_id
             JOIN v_inventario_actual v ON v.id=a.equipo_id JOIN responsables r ON r.id=a.responsable_id
             JOIN usuarios u ON u.id=f.cargado_por WHERE f.resguardo_id IS NULL";
         $returns = "SELECT 'devolucion',e.movimiento_id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,
-                e.cargado_en,e.movimiento_id,0,1,$payroll
+                e.cargado_en,e.movimiento_id,0,0,0,1,$payroll
             FROM activos_movimientos_evidencias e JOIN activos_devoluciones t ON t.movimiento_id=e.movimiento_id
             JOIN asignaciones a ON a.id=t.asignacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id
             JOIN responsables r ON r.id=a.responsable_id JOIN usuarios u ON u.id=e.cargado_por WHERE 1=1";
@@ -170,7 +180,8 @@ trait StoresSignedCustody
                 'model'=>$row['modelo'],'responsible'=>$row['responsable'],'actor'=>$row['actor'],'date'=>$row['fecha'],
                 'signedId'=>$row['firmado'] === null ? null : (string)$row['firmado'],
                 'originalPdf'=>(bool)$row['pdf'],'linked'=>(bool)$row['vinculado'],
-            ]);
+                'confirmed'=>(int)$row['confirmadas'],'people'=>(int)$row['personas'],
+            ]) + ['linkConfirmations'=>$confirmations];
     }
 
     private function signedBytes(array $row): string

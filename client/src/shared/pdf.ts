@@ -59,7 +59,7 @@ export async function downloadCustodyPdf(
   csrf: string,
   body?: object,
   type: DeviceType = 'TELEFONO',
-  preview?: Window,
+  preview?: Window | 'archive',
 ): Promise<EntityId> {
   const existing = body ? null : parseCustodySnapshot(await api(endpoint));
   const shared = existing?.equipment?.signers?.length || (body && 'shared' in body && body.shared === true);
@@ -68,8 +68,8 @@ export async function downloadCustodyPdf(
     const snapshot = existing ?? parseCustodySnapshot(await api(endpoint + '?format=pdf', { method: 'POST', body, csrf }));
     const bytes = await render.renderSharedCustodyPdf(snapshot, resources, logo);
     if (snapshot.archiveEnabled) await api('/custody/' + snapshot.id + '/pdf', { method:'POST', body:pdfBlob(bytes), csrf });
-    if (preview) displayPdf(preview, bytes);
-    else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
+    if (preview === undefined) downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
+    else if (preview !== 'archive') displayPdf(preview, bytes);
     return snapshot.id;
   }
   const templateQuery = new URLSearchParams(existing ? { hash: existing.templateHash } : { type });
@@ -88,7 +88,11 @@ export async function downloadCustodyPdf(
       )
     : await render.renderCustodyPdf(template, snapshot, resources);
   if (snapshot.archiveEnabled) await api('/custody/' + snapshot.id + '/pdf', { method:'POST', body:pdfBlob(bytes), csrf });
-  if (preview) displayPdf(preview, bytes);
-  else downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
+  if (preview === undefined) downloadPdf(bytes, 'resguardo-' + snapshot.id + '.pdf');
+  else if (preview !== 'archive') displayPdf(preview, bytes);
   return snapshot.id;
+}
+
+export function archiveCustodyPdf(id:EntityId, csrf:string): Promise<EntityId> {
+  return downloadCustodyPdf('/custody/'+id+'/pdf-data',csrf,undefined,undefined,'archive');
 }

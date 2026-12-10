@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { App } from './App';
 import { LabelView } from './modules/equipment/LabelView';
 import { labelQrPrefix } from './shared/labelQr';
+import { custodyConfirmationPrefix } from './shared/custodyConfirmation';
 import './styles.css';
 import './workspace.css';
 import './experience.css';
@@ -15,10 +16,14 @@ import './pacman-game.css';
 import './theme.css';
 import './glass.css';
 import './modules/assets/trace-filters.css';
+import './modules/assets/custody-confirmations.css';
 import './link-buttons.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el contenedor de la aplicación.');
+const ConfirmCustodyPage = lazy(() => import('./modules/assets/ConfirmCustodyPage').then(
+  ({ ConfirmCustodyPage }) => ({default:ConfirmCustodyPage}),
+));
 
 function Application() {
   const [hash, setHash] = useState(window.location.hash);
@@ -27,6 +32,11 @@ function Application() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
+  if (hash.startsWith(custodyConfirmationPrefix)) {
+    return <Suspense fallback={<p className="inline-note" role="status">Abriendo el resguardo…</p>}>
+      <ConfirmCustodyPage key={hash} hash={hash} />
+    </Suspense>;
+  }
   return hash.startsWith(labelQrPrefix) ? <LabelView hash={hash} /> : <App />;
 }
 

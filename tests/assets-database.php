@@ -1051,3 +1051,85 @@ scenario('MariaDB licencias nominativas: tres instalaciones, un cupo y renovaci�
     $events = $data($api('GET','/assets/trace',[],['catalogId'=>$license['id'],'type'=>'LICENCIA_INSTALACIONES_ACTUALIZADAS']));
     check($events['total']===1,'Los cambios de cuenta e instalaciones quedan en el histórico.');
 });
+
+scenario('MariaDB confirmación por enlace: PDF privado, custodia exacta, caducidad y aceptación individual', function () use ($config,$admin,$reader,$data,$migration) {
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/020_confirmaciones_resguardo.sql');
+    $migration->exec($sql);
+    $migration->exec($sql);
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method, string $path, array $body = [], array $query = [], ?array $session = null): array =>
+        callApi($repo,$path,$body,$session ?? $admin,['method'=>$method,'query'=>$query]);
+    $item = $data($api('GET','/equipment',[],['q'=>'COMPRA-PRUEBA-01']))['items'][0]->jsonSerialize();
+    $unit = new Inventory\EntityId($item['id']);
+    $fixture = custodyFixture('computo');
+    try {
+        $copy = $repo->generateCustody(new Inventory\UserId($admin['body']['user']['id']),$unit,[
+            'date'=>'2026-11-30','amount'=>'100.00','model'=>'Prueba de confirmación por enlace','priceId'=>null,
+            'savePrice'=>false,'priceLabel'=>null,'version'=>$item['version'],'shared'=>true,
+        ],$fixture['template'],'confirmation-document-test');
+    } finally { removeCustodyFixture($fixture); }
+    $doc = $copy->documentId;
+    $links = '/assets/custody/'.$doc.'/confirmations';
+    $file = '/custody/'.$doc.'/pdf';
+    $original = "%PDF-1.4\n% Resguardo original de enlace\n%%EOF\n";
+    $signers = array_column($item['responsibles'],null,'payroll');
+    $first = ['assignmentId'=>$signers['00030294']['assignmentId']];
+    $second = ['assignmentId'=>$signers['00030295']['assignmentId']];
+    check($api('POST',$links,$first)['status']===409,'Exige un PDF archivado antes de compartir.');
+    check(callApi($repo,$file,[],$admin,['method'=>'POST','body'=>$original,'headers'=>['content-type'=>'application/pdf']])['status']===204,
+        'Archiva el documento que se va a revisar.');
+    check(callApi($repo,$file,[],null,['method'=>'GET'])['status']===401,'La ruta original sigue siendo privada.');
+    check($api('GET',$links,[],[],$reader)['status']===403 && $api('POST',$links,$first,[],$reader)['status']===403,
+        'Permite gestionar enlaces solo a editores.');
+    check($api('POST',$links,['assignmentId'=>'999999'])['status']===404,'No genera enlace de una asignación ajena.');
+    $public = static fn(string $action, array $body, array $override = []): array =>
+        callApi($repo,'/confirmaciones/'.$action,$body,null,$override+['method'=>'POST','ip'=>'127.0.0.199']);
+    $previous = $data($api('POST',$links,$first),201);
+    $link = $data($api('POST',$links,$first),201);
+    check($link['requiresPayroll'] && $link['token']!==$previous['token'],'El enlace nuevo reemplaza el anterior.');
+    $credentials = ['token'=>$link['token'],'payroll'=>'00030294'];
+    check($public('revisar',array_replace($credentials,['token'=>$previous['token']]))['status']===404,'Un enlace reemplazado es inválido.');
+    check($public('documento',array_replace($credentials,['payroll'=>'00030295']))['status']===403,'La otra persona no abre el PDF con su nómina.');
+    check($public('revisar',$credentials,['headers'=>['origin'=>'https://fuera.example']])['status']===403,'Exige el origen de la aplicación.');
+    $preview = $data($public('revisar',$credentials));
+    check($preview['name']===$signers['00030294']['name'] && $preview['hash']===hash('sha256',$original),'Entrega los datos de la persona y el hash exacto.');
+    $pdf = $public('documento',$credentials);
+    check($pdf['status']===200 && $pdf['body']->bytes===$original,'La revisión descarga solo el PDF vinculado.');
+    check($public('aceptar',$credentials+['hash'=>str_repeat('1',64),'accepted'=>true])['status']===409,'Impide aceptar otro contenido.');
+    check($public('aceptar',$credentials+['hash'=>$preview['hash'],'accepted'=>false])['status']===400,'Requiere una confirmación explícita.');
+    $acceptance = $credentials+['hash'=>$preview['hash'],'accepted'=>true];
+    check($data($public('aceptar',$acceptance))['confirmed'],'Confirma sin una cuenta de operador.');
+    check($data($public('aceptar',$acceptance))['confirmed'],'El reintento conserva la recepción.');
+    check($public('documento',$credentials)['status']===409 && $api('POST',$links,$first)['status']===409,
+        'El enlace usado no vuelve a abrir el PDF ni se reemplaza.');
+    check(!$data($api('GET',$links))['complete'],'Una persona pendiente mantiene abierto el resguardo compartido.');
+    $revoked = $data($api('POST',$links,$second),201);
+    $data($api('POST',$links.'/revoke',$second));
+    check($public('revisar',['token'=>$revoked['token'],'payroll'=>'00030295'])['status']===404,'Revocar impide abrir un enlace compartido.');
+    $expired = $data($api('POST',$links,$second),201);
+    $migration->prepare('UPDATE resguardo_confirmaciones SET vence_en=UTC_TIMESTAMP(6)-INTERVAL 1 MINUTE
+        WHERE resguardo_id=? AND asignacion_id=?')->execute([$doc,$second['assignmentId']]);
+    check($public('revisar',['token'=>$expired['token'],'payroll'=>'00030295'])['status']===404,'Un enlace vencido deja de funcionar.');
+    $migration->prepare('UPDATE responsables SET numero_nomina=NULL WHERE id=?')->execute([$signers['00030295']['id']]);
+    try {
+        $legacy = $data($api('POST',$links,$second),201);
+        check(!$legacy['requiresPayroll'],'Un responsable anterior sin nómina usa el enlace personal.');
+        check($data($public('aceptar',['token'=>$legacy['token'],'payroll'=>null,'hash'=>$preview['hash'],'accepted'=>true]))['confirmed'],
+            'Guarda la recepción del responsable anterior.');
+    } finally {
+        $migration->prepare('UPDATE responsables SET numero_nomina=? WHERE id=?')->execute(['00030295',$signers['00030295']['id']]);
+    }
+    $confirmed = $data($api('GET',$links));
+    check($confirmed['complete'] && array_column($confirmed['people'],'verification')===['ENLACE_NOMINA','ENLACE'],
+        'La constancia distingue cómo confirmó cada persona.');
+    $library = $data($api('GET','/assets/documents',[],['q'=>'Prueba de confirmación por enlace']));
+    check($library['linkConfirmations'] && $library['items'][0]['confirmed']===2 && $library['items'][0]['signedId']===null,
+        'La biblioteca muestra ambos responsables confirmados junto al original.');
+    $pending = $data($api('GET','/assets',[],['q'=>$item['serial'],'pending'=>'receipt','period'=>'all']));
+    check($pending['total']===0,'Los responsables confirmados salen de pendientes de resguardo.');
+    $trace = $data($api('GET','/assets/trace',[],['equipmentId'=>$unit->value,'type'=>'CONFIRMACION_RESGUARDO']));
+    check($trace['total']===2,'El histórico distingue una sola confirmación por persona.');
+    $hash = $migration->prepare('SELECT HEX(token_sha256) FROM resguardo_confirmaciones WHERE resguardo_id=? AND asignacion_id=?');
+    $hash->execute([$doc,$first['assignmentId']]);
+    check(strtolower($hash->fetchColumn())===hash('sha256',$link['token']),'El enlace se almacena solo como hash.');
+});

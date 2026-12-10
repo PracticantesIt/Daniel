@@ -100,6 +100,14 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         if ($method === 'GET' && $path === '/health') {
             $repo->ping();
             $payload = ['status' => 'ok'];
+        } elseif ($method === 'POST' && in_array($path,['/confirmaciones/revisar','/confirmaciones/documento','/confirmaciones/aceptar'],true)) {
+            if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
+            queryFields($request['query'] ?? [],[]);
+            limit($repo,$config,'custody-confirm-ip',$request['ip'] ?? 'unknown',60);
+            if (is_string($body['token'] ?? null) && strlen($body['token'])===43) {
+                limit($repo,$config,'custody-confirm-link',$body['token'],18);
+            }
+            $payload = handleCustodyLink($path,$body,$repo,$requestId);
         } elseif ($method === 'POST' && $path === '/auth/login') {
             limit($repo, $config, 'login-ip', $request['ip'] ?? 'unknown', 30);
             if (!fields($body, ['username', 'password']) || !passwordInput($body['password'])) { throw new HttpFailure(400, 'Revisa el usuario y la contraseña.'); }

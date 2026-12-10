@@ -87,15 +87,17 @@ export function parseSignedCustodies(value: unknown) {
 }
 
 export function parseCustodyLibrary(value: unknown) {
-  return parsePage(value,(value) => {
+  const page = parsePage(value,(value) => {
     const row = object(value);
     const kind = row.kind;
     if ((kind !== 'resguardo' && kind !== 'firmado' && kind !== 'devolucion') ||
         typeof row.originalPdf !== 'boolean' || typeof row.linked !== 'boolean') return invalid();
     return { kind, id:entityId(row.id), equipmentId:entityId(row.equipmentId), model:text(row.model),
       responsible:text(row.responsible), actor:text(row.actor), date:text(row.date),
-      signedId:row.signedId === null ? null : entityId(row.signedId), originalPdf:row.originalPdf, linked:row.linked };
+      signedId:row.signedId === null ? null : entityId(row.signedId), originalPdf:row.originalPdf, linked:row.linked,
+      confirmed:integer(row.confirmed ?? 0), people:integer(row.people ?? 0) };
   });
+  return {...page,linkConfirmations:object(value).linkConfirmations===true};
 }
 
 export const traceTypes = {
@@ -106,6 +108,7 @@ export const traceTypes = {
   LEGADO: 'Movimiento del programa anterior',
   LICENCIA_ASIGNADA: 'Licencia asignada', LICENCIA_LIBERADA: 'Cupo liberado',
   LICENCIA_INSTALACIONES_ACTUALIZADAS: 'Instalaciones de licencia actualizadas',
+  CONFIRMACION_RESGUARDO: 'Resguardo confirmado por enlace',
   LICENCIA_RENOVADA: 'Licencia renovada', LICENCIA_CERRADA: 'Licencia cerrada',
 } as const;
 export function parseTraceChoices(value: unknown) {

@@ -290,6 +290,8 @@ trait ManagesAssets
         $unresolved = implode(' OR ', array_map(static fn(string $key): string =>
             "COALESCE(JSON_VALUE(m.controles,'$.$key'),'PENDIENTE') NOT IN ('VERIFICADO','NO_APLICA')", ASSET_CONTROLS));
         $signed = $this->signedAssignments();
+        $confirmed = $this->hasCustodyConfirmations() ? "AND NOT EXISTS (SELECT 1 FROM resguardo_confirmaciones c
+            WHERE c.asignacion_id=persona.id AND c.confirmada_en IS NOT NULL)" : '';
         $conditions = [
             'owner'=>"NOT $retired AND propietario IS NULL",
             'inventory'=>"NOT $retired AND (departamento IS NULL OR ubicacion IS NULL OR (origen='equipo' AND
@@ -308,6 +310,7 @@ trait ManagesAssets
                 SELECT 1 FROM asignaciones persona WHERE persona.equipo_id=activos.referencia AND persona.vigente=1
                     AND persona.responsable_id IS NOT NULL $receiptSince
                     AND NOT EXISTS (SELECT 1 FROM ($signed) f WHERE f.asignacion_id=persona.id)
+                    $confirmed
                     AND NOT EXISTS (SELECT 1 FROM activos_movimientos m WHERE m.activo_id=activos.perfil AND m.asignacion_id=persona.id
                         AND m.tipo='RECEPCION' AND m.resultado='FIRMADA' AND NULLIF(TRIM(m.evidencia),'') IS NOT NULL))",
             'verification'=>"NOT $retired AND (verificado IS NULL OR DATE_ADD(verificado,INTERVAL 1 YEAR)<=UTC_DATE()
@@ -756,6 +759,18 @@ function handleAssets(string $method, string $path, array $query, array $body, A
             return [200,$repo->signedCustodyPdf(new EntityId($document[2]))];
         }
         throw new HttpFailure(404, 'Recurso no encontrado.');
+    }
+    if (preg_match('#^/assets/custody/([1-9][0-9]{0,19})/confirmations(?:/(revoke))?$#D',$path,$links)) {
+        if (!$editor) { throw new HttpFailure(403,'Los enlaces requieren permiso de edición.'); }
+        queryFields($query,[]);
+        $id = new EntityId($links[1]);
+        $revoke = isset($links[2]);
+        if ($method === 'GET' && !$revoke) { return [200,$repo->custodyConfirmations($id)]; }
+        if ($method === 'POST') {
+            exactFields($body,['assignmentId']);
+            return [$revoke ? 200 : 201,$repo->issueCustodyLink($actor,$id,EntityId::parse($body['assignmentId']),$revoke,$requestId)];
+        }
+        throw new HttpFailure(405,'Método no permitido.');
     }
     if ($method === 'GET' && ($path === '/assets/documents' || preg_match('#^/assets/equipo/([1-9][0-9]{0,19})/documents$#D',$path,$library))) {
         if (!$editor) { throw new HttpFailure(403,'Los resguardos requieren permiso de edición.'); }
