@@ -2,11 +2,14 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/CustodyMail.php';
 
 const CUSTODY_ACCEPTANCE = 'Leí el resguardo y confirmo que recibí el equipo y los accesorios descritos.';
 
 trait ManagesCustodyConfirmations
 {
+    use SendsCustodyMail;
+
     private ?bool $confirmationSchema = null;
 
     private function hasCustodyConfirmations(): bool
@@ -35,9 +38,13 @@ trait ManagesCustodyConfirmations
         $snapshot = json_decode($row['datos_equipo'] ?? '{}',true,16,JSON_THROW_ON_ERROR) ?? [];
         $stored = array_column($snapshot['signers'] ?? [],null,'assignmentId');
         $payroll = $this->responsiblePayroll('r');
+        $mailSchema = $this->hasCustodyMailSchema();
+        $contact = $mailSchema ? "r.correo,(SELECT MAX(m.enviado_en) FROM resguardo_correos m
+            WHERE m.resguardo_id=l.resguardo_id AND m.asignacion_id=l.asignacion_id AND m.token_base_sha256=c.token_sha256
+                AND m.revocado_en IS NULL) AS enviado_en" : 'NULL AS correo,NULL AS enviado_en';
         $rows = $this->query("SELECT a.id,r.nombre,ar.nombre AS area, (a.vigente=1 AND r.activo=1) AS elegible,$payroll AS nomina,
             c.nombre AS nombre_confirmacion,c.area AS area_confirmacion,c.confirmada_en,c.vence_en,c.revocada_en,c.verificacion,c.texto_aceptacion,
-            (c.vence_en <= UTC_TIMESTAMP(6)) AS vencida
+            (c.vence_en <= UTC_TIMESTAMP(6)) AS vencida,$contact
             FROM resguardo_asignaciones l JOIN asignaciones a ON a.id=l.asignacion_id AND a.equipo_id=?
             JOIN responsables r ON r.id=a.responsable_id JOIN areas ar ON ar.id=a.area_id
             LEFT JOIN resguardo_confirmaciones c ON c.resguardo_id=l.resguardo_id AND c.asignacion_id=l.asignacion_id
@@ -54,12 +61,46 @@ trait ManagesCustodyConfirmations
             };
             return ['assignmentId'=>$id,'name'=>$name,'area'=>$area,'active'=>(bool)$person['elegible'],
                 'requiresPayroll'=>$person['nomina'] !== null,'status'=>$status,'expiresAt'=>$person['vence_en'],
-                'confirmedAt'=>$person['confirmada_en'],'verification'=>$person['verificacion'],'acceptance'=>$person['texto_aceptacion']];
+                'confirmedAt'=>$person['confirmada_en'],'verification'=>$person['verificacion'],'acceptance'=>$person['texto_aceptacion'],
+                'email'=>$person['correo'],'sentAt'=>$person['enviado_en']];
         },$rows);
         $complete = $people !== [] && !array_filter($people,static fn(array $person): bool=>$person['status']!=='CONFIRMADA');
         return ['documentId'=>$document->value,'equipmentId'=>(string)$row['equipo_id'],'model'=>$row['modelo_texto'],
             'date'=>$row['fecha'],'originalHash'=>$row['pdf_sha256'] === null ? null : bin2hex($row['pdf_sha256']),
-            'acceptance'=>CUSTODY_ACCEPTANCE,'complete'=>$complete,'people'=>$people];
+            'acceptance'=>CUSTODY_ACCEPTANCE,'complete'=>$complete,'people'=>$people,'mailSchema'=>$mailSchema];
+    }
+
+    private function custodySigner(array $context, EntityId $assignment): array
+    {
+        $person = array_column($context['people'],null,'assignmentId')[$assignment->value] ?? null;
+        if ($person === null) { throw new HttpFailure(404,'Responsable no vinculado al resguardo.'); }
+        if ($person['status']==='CONFIRMADA') { throw new HttpFailure(409,'La persona ya firmó el resguardo.'); }
+        return $person;
+    }
+
+    private function editableCustodySigner(array $context, EntityId $assignment): array
+    {
+        $person = $this->custodySigner($context,$assignment);
+        if (!$person['active'] || $context['originalHash'] === null) {
+            throw new HttpFailure(409,'Prepara el PDF y verifica que la asignación siga vigente.');
+        }
+        return $person;
+    }
+
+    private function createCustodyLink(UserId $actor, EntityId $document, EntityId $assignment, array $context, array $person, string $requestId): string
+    {
+        $token = base64url(random_bytes(32));
+        $this->query('INSERT INTO resguardo_confirmaciones
+            (resguardo_id,asignacion_id,token_sha256,documento_sha256,nombre,area,texto_aceptacion,solicitado_por,vence_en)
+            VALUES (?,?,?,?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 7 DAY))
+            ON DUPLICATE KEY UPDATE token_sha256=VALUES(token_sha256),documento_sha256=VALUES(documento_sha256),
+            nombre=VALUES(nombre),area=VALUES(area),texto_aceptacion=VALUES(texto_aceptacion),solicitado_por=VALUES(solicitado_por),
+            solicitada_en=UTC_TIMESTAMP(6),vence_en=VALUES(vence_en),revocada_en=NULL',
+            [$document->value,$assignment->value,hash('sha256',$token,true),hex2bin($context['originalHash']),
+                $person['name'],$person['area'] ?: null,$context['acceptance'],$actor->value]);
+        $this->changeAudit('RESGUARDO_ENLACE_GENERADO','resguardos',$document->value,$actor,null,
+            ['assignmentId'=>$assignment->value],$requestId,$context['equipmentId']);
+        return $token;
     }
 
     public function issueCustodyLink(UserId $actor, EntityId $document, EntityId $assignment, bool $revoke, string $requestId): array
@@ -68,10 +109,8 @@ trait ManagesCustodyConfirmations
             $this->lockInventory();
             $this->lockEditor($actor);
             $context = $this->custodyConfirmations($document);
-            $person = array_column($context['people'],null,'assignmentId')[$assignment->value] ?? null;
-            if ($person === null) { throw new HttpFailure(404,'Responsable no vinculado al resguardo.'); }
-            if ($person['status']==='CONFIRMADA') { throw new HttpFailure(409,'La persona ya confirmó el resguardo.'); }
             if ($revoke) {
+                $this->custodySigner($context,$assignment);
                 $changed = $this->query('UPDATE resguardo_confirmaciones SET revocada_en=UTC_TIMESTAMP(6)
                     WHERE resguardo_id=? AND asignacion_id=? AND confirmada_en IS NULL AND revocada_en IS NULL',
                     [$document->value,$assignment->value])->rowCount();
@@ -79,20 +118,8 @@ trait ManagesCustodyConfirmations
                     ['assignmentId'=>$assignment->value],$requestId,$context['equipmentId']); }
                 return ['revoked'=>true];
             }
-            if (!$person['active'] || $context['originalHash'] === null) {
-                throw new HttpFailure(409,'Prepara el PDF y verifica que la asignación siga vigente.');
-            }
-            $token = base64url(random_bytes(32));
-            $this->query('INSERT INTO resguardo_confirmaciones
-                (resguardo_id,asignacion_id,token_sha256,documento_sha256,nombre,area,texto_aceptacion,solicitado_por,vence_en)
-                VALUES (?,?,?,?,?,?,?,?,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 7 DAY))
-                ON DUPLICATE KEY UPDATE token_sha256=VALUES(token_sha256),documento_sha256=VALUES(documento_sha256),
-                nombre=VALUES(nombre),area=VALUES(area),texto_aceptacion=VALUES(texto_aceptacion),solicitado_por=VALUES(solicitado_por),
-                solicitada_en=UTC_TIMESTAMP(6),vence_en=VALUES(vence_en),revocada_en=NULL',
-                [$document->value,$assignment->value,hash('sha256',$token,true),hex2bin($context['originalHash']),
-                    $person['name'],$person['area'] ?: null,$context['acceptance'],$actor->value]);
-            $this->changeAudit('RESGUARDO_ENLACE_GENERADO','resguardos',$document->value,$actor,null,
-                ['assignmentId'=>$assignment->value],$requestId,$context['equipmentId']);
+            $person = $this->editableCustodySigner($context,$assignment);
+            $token = $this->createCustodyLink($actor,$document,$assignment,$context,$person,$requestId);
             return ['token'=>$token,'requiresPayroll'=>$person['requiresPayroll']];
         });
     }
@@ -101,12 +128,19 @@ trait ManagesCustodyConfirmations
     {
         $this->requireCustodyConfirmations();
         $payroll = $this->responsiblePayroll('r');
+        $digest = hash('sha256',$token,true);
+        $params = [$digest];
+        $validToken = 'c.token_sha256=?';
+        if ($this->hasCustodyMailSchema()) {
+            $validToken .= ' OR EXISTS (SELECT 1 FROM resguardo_correos m WHERE m.token_sha256=? AND m.revocado_en IS NULL
+                AND m.resguardo_id=c.resguardo_id AND m.asignacion_id=c.asignacion_id AND m.token_base_sha256=c.token_sha256)';
+            $params[] = $digest;
+        }
         $row = $this->query("SELECT c.*,d.modelo_texto,d.fecha,d.equipo_id,d.pdf_sha256,a.responsable_id,a.vigente,r.activo,$payroll AS nomina,
             (c.vence_en <= UTC_TIMESTAMP(6)) AS vencida
             FROM resguardo_confirmaciones c JOIN resguardos d ON d.id=c.resguardo_id
             JOIN asignaciones a ON a.id=c.asignacion_id AND a.equipo_id=d.equipo_id
-            JOIN responsables r ON r.id=a.responsable_id WHERE c.token_sha256=?".($lock ? ' FOR UPDATE' : ''),
-            [hash('sha256',$token,true)])->fetch();
+            JOIN responsables r ON r.id=a.responsable_id WHERE ($validToken)".($lock ? ' FOR UPDATE' : ''),$params)->fetch();
         if (!$row || $row['revocada_en'] !== null || (bool)$row['vencida']
             || ($row['confirmada_en'] === null && ($row['vigente'] === null || !$row['activo']))
             || $row['pdf_sha256'] === null || !hash_equals($row['documento_sha256'],$row['pdf_sha256'])) {
@@ -154,6 +188,13 @@ trait ManagesCustodyConfirmations
                     ['assignmentId'=>(string)$row['asignacion_id'],'responsibleId'=>(string)$row['responsable_id'],
                         'custodian'=>$row['nombre'],'areaName'=>$row['area'],
                         'verification'=>$verification,'sha256'=>$hash],$requestId,(string)$row['equipo_id']);
+                if ($this->hasCustodyMailSchema()) {
+                    $this->query('UPDATE resguardos d SET firmado_por_enlace_en=UTC_TIMESTAMP(6)
+                        WHERE d.id=? AND d.firmado_por_enlace_en IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM resguardo_asignaciones a LEFT JOIN resguardo_confirmaciones c
+                            ON c.resguardo_id=a.resguardo_id AND c.asignacion_id=a.asignacion_id
+                            WHERE a.resguardo_id=d.id AND c.confirmada_en IS NULL)',[(string)$row['resguardo_id']]);
+                }
             }
             return ['confirmed'=>true];
         });

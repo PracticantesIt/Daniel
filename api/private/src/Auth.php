@@ -183,7 +183,21 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             $actor = new UserId((string)$user['id']);
             if ($path === '/assets' || str_starts_with($path, '/assets/')) {
                 if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
-                if ($signedUpload) {
+                if ($method==='POST' && preg_match('#^/assets/custody/([1-9][0-9]{0,19})/confirmations/email$#D',$path,$confirmation)) {
+                    queryFields($request['query'] ?? [],[]);
+                    exactFields($body,['assignmentId','email']);
+                    $transport = custodyMailTransport($config);
+                    if ($transport===null) { throw new HttpFailure(503,'El envío por correo no está disponible desde el servidor.'); }
+                    limit($repo,$config,'custody-mail',(string)$actor->value,16);
+                    $appOrigin = origin($config,$request);
+                    $deliver = static function (array $delivery) use ($config,$transport,$appOrigin): void {
+                        $url = custodyMailLink($appOrigin,$config['base_path'],$config['database_key'] ?? 'vieja',
+                            $delivery['token'],$delivery['requiresPayroll']);
+                        sendCustodyMail($config,$transport,$delivery,$url);
+                    };
+                    $payload = $repo->emailCustodyLink($actor,new EntityId($confirmation[1]),EntityId::parse($body['assignmentId']),
+                        $body['email']===null ? null : custodyMailAddress($body['email']),$deliver,$requestId);
+                } elseif ($signedUpload) {
                     queryFields($request['query'] ?? [],[]);
                     $assignment = new EntityId(explode('/',$path)[3]);
                     $bytes = isset($request['readUpload']) ? $request['readUpload']() : $request['body'];
@@ -204,6 +218,9 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                         : handleAssetReturns($method,$parts,$body,$repo,$actor,$requestId,$pdf);
                 } else {
                     [$status, $payload] = handleAssets($method, $path, $request['query'] ?? [], $body, $repo, $actor, $editor, $requestId);
+                    if (is_array($payload) && isset($payload['mailSchema'])) {
+                        $payload['mailReady'] = $payload['mailSchema'] && custodyMailTransport($config)!==null;
+                    }
                 }
             } elseif ($path === '/tracking' || str_starts_with($path, '/tracking/')) {
                 if (!$repo instanceof EquipmentTrackingRepository) { throw new \RuntimeException('TRACKING_REPOSITORY'); }

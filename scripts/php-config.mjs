@@ -35,8 +35,22 @@ export function phpConfig(env, initialAdmin = null) {
     db: { host: env.DB_HOST, port, user: env.DB_USER, password: env.DB_PASS, database: env.DB_NAME,
       ssl: env.DB_SSL === 'true', ssl_ca: env.DB_SSL_CA || null },
     ...(initialAdmin ? { initial_admin: initialAdmin } : {}) };
-  // Base64 evita que comillas o saltos de linea del secreto generen codigo PHP.
-  // No es cifrado: este archivo se protege con PHP, .htaccess y exclusion de Git.
+  return guardedPhpConfig(config);
+}
+
+export function custodyMailConfig(env) {
+  const user = env.CUSTODY_SMTP_USER?.trim();
+  const password = env.CUSTODY_SMTP_PASS;
+  if (!user && !password) return null;
+  if (!user || !password || user.length > 254 || !/^[^\s<>@]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(user)) {
+    throw new Error('Completa CUSTODY_SMTP_USER y CUSTODY_SMTP_PASS para el buzón de resguardos.');
+  }
+  return guardedPhpConfig({user,password});
+}
+
+function guardedPhpConfig(config) {
+  // Base64 evita que comillas o saltos de línea del secreto generen código PHP.
+  // El archivo privado se protege con PHP, .htaccess y exclusión de Git.
   const data = Buffer.from(JSON.stringify(config)).toString('base64');
   return `<?php\ndeclare(strict_types=1);\nif (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }\nreturn json_decode(base64_decode('${data}'), true, 512, JSON_THROW_ON_ERROR);\n`;
 }

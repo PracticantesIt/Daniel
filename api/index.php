@@ -16,6 +16,9 @@ try {
     $route = is_string($urlPath) && str_starts_with($urlPath, $prefix . '/') ? substr($urlPath, strlen($prefix)) : '';
     [$route,$config] = Inventory\inventoryDatabase($route,$config,static fn() =>
         is_file(__DIR__.'/private/config-nueva.php') ? require __DIR__.'/private/config-nueva.php' : null);
+    if (is_file(__DIR__.'/private/custody-mail.php')) {
+        $config['custody_mail'] = require __DIR__.'/private/custody-mail.php';
+    }
     $upload = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'
         && (Inventory\signedUploadPath($route) || Inventory\movementEvidencePath($route) || Inventory\custodyPdfUploadPath($route));
     $returnForm = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && Inventory\returnUploadPath($route)

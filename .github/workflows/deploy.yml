@@ -68,6 +68,8 @@ jobs:
           NEW_DB_NAME: ${{ secrets.NEW_DB_NAME }}
           NEW_SESSION_SECRET: ${{ secrets.NEW_SESSION_SECRET }}
           NEW_ADMIN_PASSWORD: ${{ secrets.NEW_ADMIN_PASSWORD }}
+          CUSTODY_SMTP_USER: ${{ secrets.CUSTODY_SMTP_USER }}
+          CUSTODY_SMTP_PASS: ${{ secrets.CUSTODY_SMTP_PASS }}
           APP_BASE_PATH: /Daniel/inventarioIt/
       - name: Publicar React y API PHP por FTPS
         run: node scripts/deploy-ftp.mjs

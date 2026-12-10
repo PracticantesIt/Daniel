@@ -50,7 +50,7 @@ export function ConfirmCustodyPage({ hash }: { hash:string }) {
   return <main className="custody-confirmation-page">
     <section className="data-panel custody-confirmation-card" aria-labelledby="confirmation-title" aria-busy={busy}>
       <img className="custody-confirmation-logo" src={base+'grammer-logo.png'} alt="Grammer" />
-      <h1 id="confirmation-title">{complete ? 'Recepción confirmada' : 'Confirmar resguardo'}</h1>
+      <h1 id="confirmation-title">{complete ? 'Resguardo firmado' : 'Firmar resguardo'}</h1>
       {complete ? <p className="message success" role="status">
         <CircleCheck size={18} aria-hidden="true" /> TI ya puede consultar tu confirmación.
       </p> : !valid ? <p role="alert" className="message error">El enlace está incompleto. Solicita a TI un enlace vigente.</p> :
@@ -73,7 +73,7 @@ export function ConfirmCustodyPage({ hash }: { hash:string }) {
               required maxLength={24} autoComplete="off" disabled={busy} />
           </label>}
           <button type="submit" className="primary-button" disabled={busy || (!!document && !accepted)}>
-            <FileCheck2 size={17} aria-hidden="true" /> {busy ? 'Procesando…' : document ? 'Confirmar recepción' : 'Abrir resguardo'}
+            <FileCheck2 size={17} aria-hidden="true" /> {busy ? 'Procesando…' : document ? 'Firmar recepción' : 'Abrir resguardo'}
           </button>
         </form>}
     </section>

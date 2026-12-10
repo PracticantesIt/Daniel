@@ -40,3 +40,12 @@
 .custody-confirmation-status {
   white-space: normal;
 }
+.custody-email-address {
+  overflow-wrap: anywhere;
+}
+.record-body .custody-email-form {
+  padding: .8rem 0 0;
+}
+.custody-email-form .field {
+  max-width: 28rem;
+}

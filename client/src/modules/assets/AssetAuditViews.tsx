@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { ChevronDown, FileText, Link2, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronDown, Download, FileText, Link2, SlidersHorizontal, Upload } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { EmptyState, PageFooter, useOptionSearch, useResource } from '../../shared/RecordsUI';
 import { LinkButton } from '../../shared/LinkButton';
@@ -14,6 +14,7 @@ import { movementPeriods, parseCustodyLibrary, parseSignedCustodies, parseTrace,
 import type { MovementPeriod, TraceEntryRef } from './operationalModel';
 import { equipmentFolio, normalizeEquipmentFolio } from '../../shared/inventoryDatabase';
 import { CustodyLinksDialog } from './CustodyLinksDialog';
+import { parseCustodyConfirmations } from '../../shared/custodyConfirmation';
 
 function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (q: string) => void; children?: ReactNode }) {
   return <form className="list-toolbar" onSubmit={(event) => {
@@ -265,7 +266,12 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
   const earlier = useResource(equipment && legacy ? '/assets/equipo/' + equipment + '/signed' : null, parseSignedCustodies, onExpired);
   const selected = assignment || earlier.data?.current?.assignmentId || '';
   useEffect(() => { if (focused) { setDocument(focused); setPage(1); } },[focused]);
-  const selectedDocument = result.data?.items.find((item) => item.kind === 'resguardo' && item.id === document && !item.signedId);
+  const selectedDocument = result.data?.items.find((item) => item.kind === 'resguardo' && item.id === document && !item.signedId && !item.signedByLinkAt);
+  useEffect(() => {
+    function refresh() { if (globalThis.document.visibilityState==='visible') reload(); }
+    window.addEventListener('focus',refresh);
+    return () => window.removeEventListener('focus',refresh);
+  },[reload]);
   async function openLinks(id:EntityId, prepared:boolean) {
     setError('');
     setBusy(true);
@@ -276,6 +282,19 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
         reload();
       }
       setLinks(id);
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status===401) onExpired();
+      else setError(errorMessage(failure));
+    } finally { setBusy(false); }
+  }
+  async function downloadConfirmed(id:EntityId) {
+    setError('');
+    setBusy(true);
+    try {
+      const [confirmation,{downloadCustodyConfirmation}] = await Promise.all([
+        api('/assets/custody/'+id+'/confirmations').then(parseCustodyConfirmations),import('./custodyConfirmationPdf'),
+      ]);
+      await downloadCustodyConfirmation(confirmation);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status===401) onExpired();
       else setError(errorMessage(failure));
@@ -364,7 +383,7 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                 <div className="registry-actions">
                   {item.signedId && <span className="registry-badge">Firmado</span>}
                   {item.confirmed>0 && <span className="registry-badge">{item.confirmed===item.people
-                    ? 'Confirmado por enlace' : item.confirmed+' de '+item.people+' confirmaciones'}</span>}
+                    ? 'Firmado por enlace' : item.confirmed+' de '+item.people+' firmas'}</span>}
                   {!item.signedId && !item.confirmed && <span className="registry-badge">Pendiente de firma</span>}
                 </div>
               </div>
@@ -377,15 +396,19 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                 {signedPath && (item.kind === 'devolucion'
                   ? <LinkButton href={apiPath(signedPath)} download>Descargar acta firmada</LinkButton>
                   : <LinkButton href={apiPath(signedPath)} target="_blank">Ver PDF firmado</LinkButton>)}
+                {item.kind==='resguardo' && item.signedByLinkAt && <button type="button" className="secondary-button"
+                  disabled={busy} onClick={() => void downloadConfirmed(item.id)}>
+                  <Download size={16} aria-hidden="true" /> Descargar resguardo firmado
+                </button>}
                 {item.originalPdf && <LinkButton href={apiPath('/custody/'+item.id+'/pdf')} target="_blank">
-                  Abrir PDF {item.signedId ? 'original' : 'para firma'}
+                  Abrir PDF {item.signedId || item.signedByLinkAt ? 'original' : 'para firma'}
                 </LinkButton>}
                 {item.kind === 'resguardo' && <>
                   {!item.originalPdf && <button type="button" className="text-button" disabled={busy}
                     onClick={() => void prepareOriginal(item.id)}><FileText size={15} aria-hidden="true" /> Preparar PDF</button>}
                   <LinkButton href={apiPath('/custody/'+item.id)} download>Descargar Word</LinkButton>
                 </>}
-                {item.kind === 'resguardo' && !item.signedId && item.linked && <button type="button" className="text-button"
+                {item.kind === 'resguardo' && !item.signedId && !item.signedByLinkAt && item.linked && <button type="button" className="text-button"
                   disabled={busy} onClick={() => { setDocument(item.id); setFile(null); setError(''); }}>
                   <Upload size={16} /> Subir PDF firmado
                 </button>}

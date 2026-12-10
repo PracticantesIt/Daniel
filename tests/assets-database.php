@@ -1133,3 +1133,73 @@ scenario('MariaDB confirmación por enlace: PDF privado, custodia exacta, caduci
     $hash->execute([$doc,$first['assignmentId']]);
     check(strtolower($hash->fetchColumn())===hash('sha256',$link['token']),'El enlace se almacena solo como hash.');
 });
+
+scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y archiva la última firma', function () use ($config,$admin,$reader,$data,$migration) {
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/021_envio_resguardos.sql');
+    for ($attempt=0; $attempt<2; $attempt++) {
+        $statement=$migration->query($sql);
+        while ($statement->nextRowset()) {}
+        $statement->closeCursor();
+    }
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method, string $path, array $body = [], array $query = [], ?array $session = null): array =>
+        callApi($repo,$path,$body,$session ?? $admin,['method'=>$method,'query'=>$query]);
+    $item = $data($api('GET','/equipment',[],['q'=>'COMPRA-PRUEBA-01']))['items'][0]->jsonSerialize();
+    $unit = new Inventory\EntityId($item['id']);
+    $actor = new Inventory\UserId($admin['body']['user']['id']);
+    $fixture = custodyFixture('computo');
+    try {
+        $copy = $repo->generateCustody($actor,$unit,[
+            'date'=>'2026-11-30','amount'=>'100.00','model'=>'Prueba de resguardo por correo','priceId'=>null,
+            'savePrice'=>false,'priceLabel'=>null,'version'=>$item['version'],'shared'=>true,
+        ],$fixture['template'],'email-document-test');
+    } finally { removeCustodyFixture($fixture); }
+    $doc = new Inventory\EntityId($copy->documentId);
+    $links = '/assets/custody/'.$doc->value.'/confirmations';
+    $original = "%PDF-1.4\n% Resguardo por correo de prueba\n%%EOF\n";
+    check(callApi($repo,'/custody/'.$doc->value.'/pdf',[],$admin,
+        ['method'=>'POST','body'=>$original,'headers'=>['content-type'=>'application/pdf']])['status']===204,'Archiva el PDF original.');
+    $signers = array_column($item['responsibles'],null,'payroll');
+    $first = new Inventory\EntityId($signers['00030294']['assignmentId']);
+    $second = new Inventory\EntityId($signers['00030295']['assignmentId']);
+    $older = $data($api('GET','/assets/documents',[],['q'=>'Prueba de confirmación por enlace']))['items'][0];
+    check($older['signedByLinkAt']!==null,'El esquema reconoce los resguardos confirmados antes del cambio.');
+    $intent = ['assignmentId'=>$first->value,'email'=>'recipient-a@example.test'];
+    check($api('POST',$links.'/email',$intent,[],$reader)['status']===403,'Un lector no puede enviar correos.');
+    $manual = $data($api('POST',$links,['assignmentId'=>$first->value]),201);
+    $public = static fn(string $action, array $body): array =>
+        callApi($repo,'/confirmaciones/'.$action,$body,null,['method'=>'POST','ip'=>'127.0.0.198']);
+    try {
+        $repo->emailCustodyLink($actor,$doc,$first,$intent['email'],static function (): void {
+            throw new Inventory\HttpFailure(502,'Fallo de correo simulado.');
+        },'simulated-smtp-failure');
+        throw new RuntimeException('Debía reportar el error de transporte.');
+    } catch (Inventory\HttpFailure $failure) { check($failure->status===502,'Se informa el error de envío.'); }
+    check($public('revisar',['token'=>$manual['token'],'payroll'=>'00030294'])['status']===200,'Un error de correo conserva el enlace compartido.');
+    $captured = [];
+    $deliver = static function (array $delivery) use (&$captured): void {
+        $captured[]=$delivery;
+    };
+    $sent = $repo->emailCustodyLink($actor,$doc,$first,$intent['email'],$deliver,'mock-smtp-first');
+    $again = $repo->emailCustodyLink($actor,$doc,$first,null,$deliver,'mock-smtp-retry');
+    check($sent===$again && count($captured)===1 && $sent['email']===$intent['email'],'El reintento inmediato reutiliza el envío ya aceptado.');
+    $firstDelivery = $captured[0];
+    check($firstDelivery['token']!==$manual['token'],'El envío usa un enlace personal independiente del enlace copiado.');
+    $url = Inventory\custodyMailLink('https://inventario.example','/Daniel/inventarioIt/','nueva',$firstDelivery['token'],true);
+    $message = Inventory\custodyMailMessage($firstDelivery,$url);
+    check(str_contains(base64_decode($message['content']),$url) && str_contains($url,'?base=nueva#confirmar-resguardo?'),
+        'El correo lleva un enlace a la base del resguardo.');
+    check($data($api('GET',$links))['people'][0]['email']===$intent['email'],'Una entrega exitosa guarda el correo en el responsable.');
+    $firstLink = ['token'=>$firstDelivery['token'],'payroll'=>'00030294','hash'=>hash('sha256',$original),'accepted'=>true];
+    check($public('aceptar',array_replace($firstLink,['payroll'=>'00030295']))['status']===403,'La nómina de otro responsable no autoriza la firma.');
+    check($data($public('aceptar',$firstLink))['confirmed'],'Firma desde el enlace enviado.');
+    check($data($api('GET','/assets/documents',[],['q'=>'Prueba de resguardo por correo']))['items'][0]['signedByLinkAt']===null,
+        'El resguardo compartido sigue abierto con una firma pendiente.');
+    $repo->emailCustodyLink($actor,$doc,$second,'recipient-b@example.test',$deliver,'mock-smtp-second');
+    check(count($captured)===2 && $captured[1]['email']!==$captured[0]['email'],'Envía cada enlace a su propio responsable.');
+    $secondLink = array_replace($firstLink,['token'=>$captured[1]['token'],'payroll'=>'00030295']);
+    check($data($public('aceptar',$secondLink))['confirmed'],'Cierra la segunda firma.');
+    $archived = $data($api('GET','/assets/documents',[],['q'=>'Prueba de resguardo por correo']))['items'][0];
+    check($archived['signedByLinkAt']!==null && $archived['confirmed']===2 && $archived['signedId']===null,
+        'Archiva el resguardo firmado por enlace sin exigir un PDF subido.');
+});

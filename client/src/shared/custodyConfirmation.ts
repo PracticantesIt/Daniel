@@ -29,10 +29,11 @@ export function parseCustodyConfirmations(value: unknown) {
       status:text(person.status), active:person.active===true, requiresPayroll:person.requiresPayroll===true,
       expiresAt:nullableText(person.expiresAt), confirmedAt:nullableText(person.confirmedAt),
       verification:nullableText(person.verification), acceptance:nullableText(person.acceptance),
+      email:nullableText(person.email ?? null), sentAt:nullableText(person.sentAt ?? null),
     };
   });
   return {documentId:entityId(row.documentId),equipmentId:entityId(row.equipmentId),model:text(row.model),
-    date:text(row.date),originalHash:nullableText(row.originalHash),complete:row.complete===true,people};
+    date:text(row.date),originalHash:nullableText(row.originalHash),complete:row.complete===true,mailReady:row.mailReady===true,people};
 }
 
 export type CustodyConfirmations = ReturnType<typeof parseCustodyConfirmations>;

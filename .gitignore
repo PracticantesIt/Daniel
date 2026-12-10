@@ -10,6 +10,7 @@ coverage/
 *.zip
 api/private/config.php
 api/private/config-nueva.php
+api/private/custody-mail.php
 api/private/documentos-firmados/
 api/private/documentos-firmados-nueva/
 api/private/templates/*.docx

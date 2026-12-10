@@ -1,7 +1,7 @@
 import { writeFileSync, existsSync, appendFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { newDatabaseEnv, phpConfig } from './php-config.mjs';
+import { custodyMailConfig, newDatabaseEnv, phpConfig } from './php-config.mjs';
 
 if (!existsSync('dist/api/private/.htaccess')) throw new Error('Compila primero la aplicacion con npm run build.');
 const missing = ['DB_HOST', 'DB_USER', 'DB_PASS', 'DB_NAME'].filter(key => !process.env[key]);
@@ -32,3 +32,6 @@ if (second) {
     phpConfig(second,admin), { mode: 0o600 });
   console.log('Configuración privada de Base nueva generada.');
 }
+
+const mail = custodyMailConfig(process.env);
+if (mail) writeFileSync('dist/api/private/custody-mail.php',mail,{mode:0o600});
