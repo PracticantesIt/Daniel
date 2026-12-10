@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Layers } from 'lucide-react';
+import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Tag, Layers } from 'lucide-react';
 import { equipmentHistoryHref } from '../assets/operationalModel';
 import { ReturnActDialog } from '../assets/ReturnGroupDialog';
 import { EquipmentLicenses } from '../assets/EquipmentLicenses';
@@ -22,6 +22,7 @@ import { EquipmentGrid, equipmentAccessibleName, equipmentColumns } from './Equi
 import { SecureDisposalDialog } from './SecureDisposalDialog';
 import { CustodyDialog } from './CustodyDialog';
 import { LabelPrintDialog } from './LabelPrintDialog';
+import { DeliveryLabelDialog } from './DeliveryLabelDialog';
 import { LabelSettingsDialog } from './LabelSettingsDialog';
 import { readZebraSettings } from '../../shared/zebraPrint';
 import type { ZebraSettings } from '../../shared/zebraPrint';
@@ -154,6 +155,7 @@ export function EquipmentPage({
   const [retiring, setRetiring] = useState<EquipmentRecord | null>(null);
   const [custody, setCustody] = useState<EquipmentRecord | null>(null);
   const [returnAct, setReturnAct] = useState<EquipmentRecord | null>(null);
+  const [deliveryLabel, setDeliveryLabel] = useState<EquipmentRecord | null>(null);
   const [notice, setNotice] = useState('');
   const [lastSaved, setLastSaved] = useState<EquipmentRecord | null>(null);
   const [labelSettings, setLabelSettings] = useState(false);
@@ -239,7 +241,7 @@ export function EquipmentPage({
     else selectEquipment(result.item);
     setNotice(
       result.created
-        ? 'Equipo registrado correctamente.'
+        ? result.item.purchaseDate ? 'Compra registrada. El equipo está disponible en Almacén.' : 'Equipo registrado correctamente.'
         : (editor.record || fromAssignment ? 'Equipo actualizado.' : 'Se actualizó el equipo existente ' + result.item.model + '.') +
           (result.reassigned
             ? result.item.stateCode === 'ALMACEN'
@@ -276,6 +278,8 @@ export function EquipmentPage({
     <section className="module-page equipment-page">
       <header className="module-heading">
         <h1>{typeLabels[type]}</h1>
+        {type === 'TELEFONO' && <a className="link-button" href="#activos?tab=reports&report=phones">Directorio de celulares</a>}
+        {type === 'LAPTOP' && <a className="link-button" href="#activos?tab=reports">Reporte de compras</a>}
       </header>
       <nav className="equipment-tabs" aria-label="Tipos de equipo">
         {modules.filter((module) => module.group === 'Equipos').map((module) => (
@@ -297,10 +301,10 @@ export function EquipmentPage({
             <button
               type="button"
               className="text-button"
-              onClick={() => printLabel(lastSaved)}
+              onClick={() => setDeliveryLabel(lastSaved)}
             >
-              <Printer size={15} />
-              Imprimir etiqueta
+              <Tag size={15} />
+              Etiqueta de entrega
             </button>
           )}
         </div>
@@ -442,11 +446,11 @@ export function EquipmentPage({
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={'Imprimir etiqueta del equipo ' + equipmentAccessibleName(record)}
-                    title="Imprimir etiqueta"
-                    onClick={() => printLabel(record)}
+                    aria-label={'Etiqueta de entrega del equipo ' + equipmentAccessibleName(record)}
+                    title="Etiqueta de entrega"
+                    onClick={() => setDeliveryLabel(record)}
                   >
-                    <Printer size={15} />
+                    <Tag size={15} />
                   </button>
                   <button
                     className="icon-button"
@@ -596,6 +600,9 @@ export function EquipmentPage({
         />
       )}
       {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
+      {deliveryLabel && <DeliveryLabelDialog
+        equipmentId={deliveryLabel.id} onClose={() => setDeliveryLabel(null)} onExpired={onExpired}
+        onPrint={() => { setDeliveryLabel(null); printLabel(deliveryLabel); }} />}
       {returnAct && <ReturnActDialog name={returnAct.model} people={returnAct.responsibles ?? []}
         session={session} onExpired={onExpired} onClose={() => setReturnAct(null)} onSaved={() => {
           list.reload();

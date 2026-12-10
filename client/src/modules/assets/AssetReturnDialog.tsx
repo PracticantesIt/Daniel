@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleAlert, CircleCheck, Clock, Printer, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Printer, Tag, Upload } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
@@ -12,6 +12,7 @@ import type { Choice } from '../../shared/catalogChoices';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
+import { DeliveryLabelDialog } from '../equipment/DeliveryLabelDialog';
 import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
 import { checklistInput, handoverResults, parseReturnDetail, physicalConditions } from './returnModel';
 import type { ReturnDetail, ReturnDraft } from './returnModel';
@@ -27,6 +28,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [signedFile, setSignedFile] = useState<File | null>(null);
+  const [showLabel, setShowLabel] = useState(false);
   const data = result.data;
   const people = responsiblePickerChoices(options.data?.responsibles ?? []);
   if (data && !people.some(({ id }) => id === data.responsibleId)) {
@@ -115,7 +117,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const closed = !!draft?.movementId;
   const current = !!draft?.checklist.handover && draft.checklist.equipmentVersion === data?.equipmentVersion;
   const issue = draft?.checklist.condition === 'DANADO' || draft?.checklist.completeness === 'INCOMPLETO';
-  return (
+  return <>
     <RecordDialog title={closed ? 'Devolución registrada' : 'Devolver equipo'}
       subtitle={data ? data.model + ' · ' + data.responsible : undefined}
       onClose={onClose} busy={busy} wide>
@@ -159,6 +161,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
               </dl>
               {draft.movementId && <MovementEvidencePdf movement={draft.movementId} session={session} onExpired={onExpired}
                 downloadLabel="Descargar acta firmada" />}
+              {closed && <button className="secondary-button" type="button" onClick={() => setShowLabel(true)}>
+                <Tag size={16} aria-hidden="true" /> Etiqueta de entrega
+              </button>}
               </>
             ) : draft.printed ? (
               <form className="return-form" onSubmit={complete}>
@@ -189,7 +194,9 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         )}
       </div>
     </RecordDialog>
-  );
+    {showLabel && data && <DeliveryLabelDialog equipmentId={data.equipmentId} assignmentId={assignment}
+      onExpired={onExpired} onClose={() => setShowLabel(false)} />}
+  </>;
 }
 
 function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {

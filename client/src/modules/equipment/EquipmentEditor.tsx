@@ -12,6 +12,7 @@ import { CatalogChoiceField } from '../../shared/CatalogChoiceField';
 import { choiceLabel, resolveChoice } from '../../shared/catalogChoices';
 import { RecordDialog, useOptionSearch, useResource } from '../../shared/RecordsUI';
 import { displayPhoneNumber } from '../../shared/phoneNumber';
+import { mexicoToday } from '../../shared/custody';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 
 interface Props {
@@ -66,11 +67,14 @@ export function EquipmentEditor({
   onAssignAvailable,
 }: Props) {
   const fieldPrefix = reassign ? 'assignment-' : 'equipment-';
+  const intake = !record && options.purchaseIntake === true;
+  const purchaseLocked = !!record?.purchaseDate;
+  const [purchaseDate, setPurchaseDate] = useState('');
   const [serial, setSerial] = useState(record?.serial ?? '');
   const [modelId, setModelId] = useState(record?.modelId ?? null);
   const [modelText, setModelText] = useState(record?.model ?? '');
   const [stateId, setStateId] = useState<EntityId | null>(
-    (reassign ? null : record?.stateId) ?? options.states.find((state) => state.code === 'OPERATIVO')?.id ?? null,
+    (reassign ? null : record?.stateId) ?? options.states.find((state) => state.code === (intake ? 'ALMACEN' : 'OPERATIVO'))?.id ?? null,
   );
   const [hostname] = useState(record?.hostname ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
@@ -282,7 +286,8 @@ export function EquipmentEditor({
     setBusy(true);
     setError('');
     try {
-      const model = resolveChoice(modelText, modelChoices, modelId || null);
+      const model = purchaseLocked ? modelChoices.find((item) => item.id === record?.modelId)
+        : resolveChoice(modelText, modelChoices, modelId);
       if (!model) throw new Error('Selecciona un modelo sugerido o agrégalo con Nuevo modelo.');
       if (!stateId) throw new Error('Selecciona un estatus para el equipo.');
       const area = assign ? resolveChoice(areaText, areas, areaId || null) : null;
@@ -308,6 +313,7 @@ export function EquipmentEditor({
       const body = {
         type,
         code: null,
+        ...(intake ? { purchaseDate } : {}),
         serial: serial.trim() || null,
         modelId: model.id,
         stateId: warehouse ? displayStateId ?? stateId : stateId,
@@ -318,7 +324,7 @@ export function EquipmentEditor({
         line: line.trim() || null,
         parentId: type === 'OTRO' && parentId ? parentId : null,
         destination:
-          (area && location) || warehouse
+          !intake && ((area && location) || warehouse)
             ? {
                 areaId: area?.id ?? null,
                 locationId: location?.id ?? null,
@@ -349,14 +355,16 @@ export function EquipmentEditor({
   const storedImei = reassign && type === 'TELEFONO' ? record?.imeis[0]?.value : null;
   const subtitle = record
     ? record.model + ' · ID ' + equipmentFolio(record.id) + (storedImei ? ' · IMEI ' + storedImei : record.serial ? ' · Serie ' + record.serial : '')
-    : identifier
+    : intake
+      ? 'El equipo ingresará a Almacén y quedará disponible para asignación.'
+      : identifier
       ? 'Si el ' + identifier + ' ya existe, se actualiza el mismo equipo.'
       : 'Captura los datos para registrar el equipo.';
   const form = (
     <form onSubmit={save}>
       <fieldset disabled={locked}>
         <div className="form-grid">
-          {!retired && (
+          {!intake && !retired && (
             <>
               {warehouse ? (
                 <div>
@@ -455,7 +463,13 @@ export function EquipmentEditor({
               />
             </>
           )}
-          <div className="field">
+          {(intake || purchaseLocked) && <label className="field">
+            <span>Fecha de compra</span>
+            <input className="form-input" type="date" min="1900-01-01" max={mexicoToday()} required={intake}
+              readOnly={purchaseLocked} value={record?.purchaseDate ?? purchaseDate}
+              onChange={(event) => setPurchaseDate(event.target.value)} />
+          </label>}
+          {!intake && <div className="field">
             <label htmlFor={fieldPrefix + 'status'}>Estatus</label>
             <select
               className="form-input"
@@ -485,8 +499,8 @@ export function EquipmentEditor({
                 <option key={option.id} value={option.id}>{option.label}</option>
               ))}
             </select>
-          </div>
-          {computer && (
+          </div>}
+          {(computer || intake || purchaseLocked || (type === 'TELEFONO' && options.purchaseIntake)) && (
             <div className="field">
               <label htmlFor={fieldPrefix + 'serial'}>Número de serie</label>
               <input
@@ -496,10 +510,14 @@ export function EquipmentEditor({
                 onChange={(e) => setSerial(e.target.value)}
                 maxLength={100}
                 autoComplete="off"
+                readOnly={purchaseLocked}
+                required={intake && type !== 'OTRO'}
               />
             </div>
           )}
-          <CatalogChoiceField
+          {purchaseLocked ? <label className="field"><span>Modelo</span>
+            <input className="form-input" value={modelText} readOnly />
+          </label> : <CatalogChoiceField
             id={fieldPrefix + 'model'}
             label="Modelo"
             value={modelText}
@@ -512,7 +530,7 @@ export function EquipmentEditor({
               setAddingModel(true);
             }}
             createLabel="Nuevo modelo"
-          />
+          />}
           {(computer || type === 'OTRO') && (
             <div className="field">
               <label htmlFor={fieldPrefix + 'description'}>
@@ -540,6 +558,8 @@ export function EquipmentEditor({
                   minLength={15}
                   maxLength={15}
                   placeholder="15 dígitos"
+                  required={intake}
+                  readOnly={purchaseLocked}
                 />
               </div>
               <div className="field">
@@ -554,9 +574,10 @@ export function EquipmentEditor({
                   inputMode="numeric"
                   minLength={15}
                   maxLength={15}
+                  readOnly={purchaseLocked}
                 />
               </div>
-              <div className="field">
+              {!intake && <div className="field">
                 <label htmlFor={fieldPrefix + 'line'}>Número telefónico</label>
                 <input
                   className="form-input"
@@ -567,10 +588,10 @@ export function EquipmentEditor({
                   maxLength={16}
                   placeholder="4421234567"
                 />
-              </div>
+              </div>}
             </>
           )}
-          {type === 'OTRO' && (
+          {!intake && type === 'OTRO' && (
             <div className="field">
               <label htmlFor={fieldPrefix + 'parent'}>
                 Equipo principal <span className="optional-label">(opcional)</span>
@@ -606,7 +627,7 @@ export function EquipmentEditor({
           </div>
         </div>
       </fieldset>
-      {warehouse && (
+      {warehouse && !intake && (
         <p className="inline-note">Registra quién entregó el equipo a almacén, sin asignarlo como custodio actual. El nombre es opcional.</p>
       )}
       {!warehouse && responsibleDrafts.length > 1 && (
@@ -643,12 +664,12 @@ export function EquipmentEditor({
           </button>
         )}
         <button className="primary-button" disabled={locked}>
-          {locked ? 'Guardando…' : reassign ? 'Guardar asignación' : record ? 'Actualizar equipo' : 'Guardar equipo'}
+          {locked ? 'Guardando…' : intake ? 'Registrar compra' : reassign ? 'Guardar asignación' : record ? 'Actualizar equipo' : 'Guardar equipo'}
         </button>
-        <button type="submit" name="action" value="pdf" className="secondary-button" disabled={locked}>
+        {!intake && <button type="submit" name="action" value="pdf" className="secondary-button" disabled={locked}>
           <FileDown size={16} />
           {reassign ? 'Asignar y generar PDF' : record ? 'Actualizar y PDF' : 'Guardar y PDF'}
-        </button>
+        </button>}
       </div>
     </form>
   );
@@ -662,7 +683,7 @@ export function EquipmentEditor({
         <section className="data-panel equipment-capture" aria-labelledby="equipment-capture-title" data-equipment-type={type}>
           <div className="equipment-capture-heading">
             <div>
-              <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : 'Agregar equipo'}</h2>
+              <h2 id="equipment-capture-title" tabIndex={-1}>{record ? 'Editar equipo' : intake ? 'Ingresar equipo a Almacén' : 'Agregar equipo'}</h2>
               <p>{subtitle}</p>
             </div>
             <div className="equipment-capture-actions">

@@ -10,6 +10,7 @@ const TRACE_TYPES = [
     'SEGURIDAD'=>'Revisión de seguridad', 'CAMBIO'=>'Cambio técnico', 'CUSTODIA_CERRADA'=>'Custodia cerrada',
     'LEGADO'=>'Movimiento del programa anterior',
     'LICENCIA_ASIGNADA'=>'Licencia asignada', 'LICENCIA_LIBERADA'=>'Cupo liberado',
+    'LICENCIA_INSTALACIONES_ACTUALIZADAS'=>'Instalaciones de licencia actualizadas',
     'LICENCIA_RENOVADA'=>'Licencia renovada', 'LICENCIA_CERRADA'=>'Licencia cerrada',
 ];
 
@@ -91,7 +92,8 @@ trait ReadsAssetTrace
                 UNION ALL
                 SELECT 'auditoria',a.id,'catalogo',c.id,c.nombre,
                     CASE WHEN a.accion='ACTIVO_CREADO' THEN 'ALTA'
-                         WHEN a.accion IN ('LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA') THEN a.accion
+                         WHEN a.accion IN ('LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA',
+                             'LICENCIA_INSTALACIONES_ACTUALIZADAS') THEN a.accion
                          WHEN JSON_VALUE(a.despues,'$.status')='BAJA' AND JSON_VALUE(a.antes,'$.status')<>'BAJA' THEN 'BAJA'
                          WHEN NOT (JSON_VALUE(a.antes,'$.department') <=> JSON_VALUE(a.despues,'$.department')) THEN 'AREA'
                          WHEN NOT (JSON_VALUE(a.antes,'$.location') <=> JSON_VALUE(a.despues,'$.location')) THEN 'UBICACION'
@@ -109,7 +111,7 @@ trait ReadsAssetTrace
                     AND destino.id=JSON_VALUE(a.despues,'$.targetId')
                 LEFT JOIN equipos dev ON dev.id=a.equipo_id
                 WHERE c.equipo_id IS NULL AND a.accion IN ('ACTIVO_CREADO','ACTIVO_ACTUALIZADO',
-                    'LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA')";
+                    'LICENCIA_ASIGNADA','LICENCIA_LIBERADA','LICENCIA_RENOVADA','LICENCIA_CERRADA','LICENCIA_INSTALACIONES_ACTUALIZADAS')";
     }
 
     private function assetTraceRecord(array $row): array
@@ -131,7 +133,7 @@ trait ReadsAssetTrace
         queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page',
             'equipmentId','catalogId','from','to','period','evidence']);
         $search = queryText($query,'q',100);
-        $type = assetChoice(queryText($query,'type',24,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
+        $type = assetChoice(queryText($query,'type',40,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
         $user = queryText($query,'user',100);
         $serial = queryText($query,'serial',100);
         $area = queryText($query,'area',100);

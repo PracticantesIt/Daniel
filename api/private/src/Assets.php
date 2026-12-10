@@ -53,13 +53,15 @@ trait ManagesAssets
 
     private function assetSelect(?string $kind = null): string
     {
+        $purchase = $this->hasEquipmentPurchaseSchema() ? 'e.fecha_compra' : 'NULL';
         $verification = "(SELECT MAX(v.fecha) FROM activos_movimientos v
             WHERE v.activo_id=c.id AND v.tipo='VERIFICACION' AND v.resultado='PRESENTE' AND v.fecha<=UTC_DATE())";
         $equipment = "SELECT 'equipo' AS origen,i.id AS referencia,c.id AS perfil,i.codigo_inventario AS codigo,i.modelo AS nombre,
                     COALESCE(c.categoria,'HARDWARE') AS categoria,i.tipo,i.marca,i.numero_serie,i.estado_operativo AS estado,
                     (SELECT GROUP_CONCAT(imei ORDER BY ranura SEPARATOR ', ') FROM equipo_imeis WHERE equipo_id=i.id) AS imeis,
                     i.asignacion_id,i.responsable_id,i.area_id,i.responsable AS custodio,i.area AS departamento,i.ubicacion,
-                    c.propietario,c.fecha_compra,c.fecha_llegada,c.proveedor,c.vigencia_desde,c.vigencia_hasta,c.referencia_contrato,
+                    c.propietario,COALESCE($purchase,c.fecha_compra) AS fecha_compra,($purchase IS NOT NULL) AS compra_fija,
+                    c.fecha_llegada,c.proveedor,c.vigencia_desde,c.vigencia_hasta,c.referencia_contrato,
                     c.clasificacion,c.confidencialidad,c.integridad,c.disponibilidad,c.descripcion,
                     COALESCE(c.actualizado_en,i.actualizado_en) AS version,$verification AS verificado,
                     e.etapa_seguimiento AS periodo,e.creado_en AS registrado_en,
@@ -68,7 +70,7 @@ trait ManagesAssets
                 FROM v_inventario_actual i JOIN equipos e ON e.id=i.id LEFT JOIN activos_control c ON c.equipo_id=i.id";
         $catalog = "SELECT 'catalogo' AS origen,c.id AS referencia,c.id AS perfil,c.codigo,c.nombre,c.categoria,
                     NULL AS tipo,NULL AS marca,NULL AS numero_serie,c.estado,NULL AS imeis,NULL AS asignacion_id,NULL AS responsable_id,NULL AS area_id,c.custodio,
-                    c.departamento,c.ubicacion,c.propietario,c.fecha_compra,c.fecha_llegada,c.proveedor,c.vigencia_desde,c.vigencia_hasta,
+                    c.departamento,c.ubicacion,c.propietario,c.fecha_compra,0 AS compra_fija,c.fecha_llegada,c.proveedor,c.vigencia_desde,c.vigencia_hasta,
                     c.referencia_contrato,c.clasificacion,c.confidencialidad,c.integridad,c.disponibilidad,c.descripcion,
                     c.actualizado_en AS version,$verification AS verificado,c.etapa_seguimiento AS periodo,c.creado_en AS registrado_en,
                     NULL AS responsables
@@ -88,7 +90,8 @@ trait ManagesAssets
             'imeis'=>$row['imeis'], 'status'=>$row['estado'], 'assignmentId'=>$row['asignacion_id'] === null ? null : (string)$row['asignacion_id'],
             'custodian'=>$row['custodio'], 'department'=>$row['departamento'], 'location'=>$row['ubicacion'],
             'responsibles'=>json_decode($row['responsables'] ?? '[]',true,8,JSON_THROW_ON_ERROR),
-            'owner'=>$row['propietario'], 'purchaseDate'=>$row['fecha_compra'], 'classification'=>$row['clasificacion'],
+            'owner'=>$row['propietario'], 'purchaseDate'=>$row['fecha_compra'], 'purchaseLocked'=>(bool)$row['compra_fija'],
+            'classification'=>$row['clasificacion'],
             'arrivalDate'=>$row['fecha_llegada'], 'provider'=>$row['proveedor'],
             'licenseStart'=>$row['vigencia_desde'], 'licenseEnd'=>$row['vigencia_hasta'],
             'contractReference'=>$row['referencia_contrato'], 'registeredAt'=>$row['registrado_en'],
@@ -434,6 +437,12 @@ trait ManagesAssets
                 throw new HttpFailure(409, 'El activo cambió. Vuelve a abrir su ficha.');
             }
             $values = $input['columns'];
+            if ($kind === 'equipo' && !empty($before['compra_fija'])) {
+                if ($values['fecha_compra'] !== null && $values['fecha_compra'] !== $before['fecha_compra']) {
+                    throw new HttpFailure(409,'La fecha de compra del equipo queda fija después del alta.');
+                }
+                unset($values['fecha_compra']);
+            }
             $profile = $before['perfil'] ?? null;
             if ($kind === 'catalogo' && ($values['categoria'] === 'SOFTWARE' || ($before['categoria'] ?? null) === 'SOFTWARE')
                 && $this->hasLicenseSchema()) {

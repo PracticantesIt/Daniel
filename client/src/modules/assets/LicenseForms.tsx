@@ -33,21 +33,24 @@ function TargetField({ id, label, mode, selection, onChange, required, onExpired
   required?: boolean; onExpired: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(selection.selected ? '' : selection.text.trim().slice(0,100)), 220);
     return () => window.clearTimeout(timer);
   }, [selection.selected, selection.text]);
-  const result = useResource('/assets/licenses/targets?' + new URLSearchParams({ mode, q: search }), parseLicenseTargets, onExpired);
+  const result = useResource(opened ? '/assets/licenses/targets?' + new URLSearchParams({ mode, q: search }) : null,
+    parseLicenseTargets, onExpired);
   const choices = result.data ?? [];
   const visible = selection.selected && !choices.some((item) => item.id === selection.selected?.id) ? [selection.selected, ...choices] : choices;
   return (
     <div>
       <CatalogChoiceField id={id} label={label} value={selection.text} choices={visible} selectedChoiceId={selection.selected?.id}
+        onOpen={() => setOpened(true)} floating
         onChange={(text) => onChange({ text, selected: null })}
         onSelect={(selected) => onChange({ text: selected.name, selected })}
         placeholder={mode === 'EQUIPO' ? 'Modelo, serie, IMEI o nómina' :
           mode === 'PERSONA' ? 'Nombre o nómina' : 'Busca por nombre'}
-        nameLimit={180} required={required} />
+        nameLimit={180} required={required} emptyMessage={result.loading ? 'Buscando…' : undefined} />
       {result.error && <p className="field-hint" role="alert">{result.error}
         <button className="text-button" type="button" onClick={result.reload}>Reintentar</button></p>}
     </div>
@@ -186,12 +189,14 @@ export function LicenseEditor({ license, ...props }: FormProps & { license?: Lic
   );
 }
 
-export type LicenseAction = { action: 'assign' | 'renew' | 'close' } | { action: 'release'; assignment: LicenseAssignment };
+export type LicenseAction = { action: 'assign' | 'renew' | 'close' }
+  | { action: 'release' | 'installations'; assignment: LicenseAssignment };
 const actions = {
   assign: ['Asignar cupo','Confirmar asignación'],
   renew: ['Renovar licencia','Registrar renovación'],
   close: ['Cerrar licencia','Confirmar cierre'],
   release: ['Liberar cupo','Confirmar liberación'],
+  installations: ['Cuenta e instalaciones','Guardar instalaciones'],
 } as const;
 
 export function LicenseOperation({ license, operation, ...props }: FormProps & { license: LicenseDetail; operation: LicenseAction }) {
@@ -199,22 +204,33 @@ export function LicenseOperation({ license, operation, ...props }: FormProps & {
   const { busy, error, submit } = useLicenseWrite(props);
   const [target, setTarget] = useState<Selection>(emptySelection);
   const targetMode = license.mode === 'EQUIPO' ? 'EQUIPO' : 'PERSONA';
-  const path = '/assets/licenses/' + license.id + '/' + (operation.action === 'release' ? 'assignments/' + operation.assignment.id + '/release' : action);
+  const assignment = 'assignment' in operation ? operation.assignment : undefined;
+  const recordsInstallations = action === 'installations' || (action === 'assign' && targetMode === 'PERSONA' && license.supportsInstallations);
+  const [devices, setDevices] = useState<Selection[]>(() => Array.from({length:3},(_,index) => {
+    const item = assignment?.installations[index];
+    return item ? { text:item.name, selected:item } : emptySelection;
+  }));
+  const path = '/assets/licenses/' + license.id + '/' + (assignment ? 'assignments/' + assignment.id + '/' + action : action);
   return (
-    <RecordDialog title={actions[action][0]} subtitle={operation.action === 'release' ? operation.assignment.target : license.name}
-      onClose={props.onClose} busy={busy} wide={action === 'renew'}>
-      <form onSubmit={(event) => void submit(event, path, 'POST', (form) => {
+    <RecordDialog title={actions[action][0]} subtitle={assignment?.target ?? license.name}
+      onClose={props.onClose} busy={busy} wide={action === 'renew' || recordsInstallations}>
+      <form onSubmit={(event) => void submit(event, path, action === 'installations' ? 'PATCH' : 'POST', (form) => {
         if (action === 'renew') return { version: license.version, period: readPeriod(form, license.mode === 'SITIO') };
+        const installations = recordsInstallations
+          ? { account:fieldText(form,'account'), equipmentIds:devices.map((device,index) => selectedId(device,'el equipo '+(index+1)))
+              .filter((id) => id !== null) }
+          : {};
+        if (action === 'installations') return { ...installations,version:license.version };
         const reference = fieldText(form, 'reference');
         if (action === 'assign') {
           const targetId = selectedId(target, targetMode === 'EQUIPO' ? 'el equipo' : 'la persona');
           if (!targetId) throw new Error('Selecciona un destino.');
-          return { targetId, mode: targetMode, reference };
+          return { targetId, mode: targetMode, reference, ...installations };
         }
         if (action === 'close') return { version: license.version, reason: fieldText(form, 'reason'), reference };
         return { reference };
       })}>
-        <fieldset disabled={busy} className={action === 'renew' ? 'form-grid' : undefined}>
+        <fieldset disabled={busy} className={action === 'renew' || recordsInstallations ? 'form-grid' : undefined}>
           {action === 'renew' ? <PeriodFields initial={license.periods[0]} site={license.mode === 'SITIO'} renew /> : <>
             {action === 'assign' && (
               <TargetField id="license-assignment-target" label={targetMode === 'EQUIPO' ? 'Equipo' : 'Persona'}
@@ -224,9 +240,18 @@ export function LicenseOperation({ license, operation, ...props }: FormProps & {
             {action === 'close' && <label className="field"><span>Motivo del cierre</span>
               <input name="reason" className="form-input" maxLength={220} required />
             </label>}
-            <label className="field"><span>Ticket, folio o referencia de confirmación</span>
+            {recordsInstallations && <>
+              <label className="field"><span>Usuario o correo de la cuenta</span>
+                <input name="account" className="form-input" defaultValue={assignment?.account ?? ''} maxLength={180} required />
+              </label>
+              <p className="field-hint form-span">La cuenta pertenece a una persona y ocupa un cupo. Registra hasta tres equipos donde esté instalada.</p>
+              {devices.map((device,index) => <TargetField key={index} id={'license-installation-'+index} label={'Equipo '+(index+1)}
+                mode="EQUIPO" selection={device} onChange={(value) => setDevices((items) => items.map((item,i) => i === index ? value : item))}
+                onExpired={props.onExpired} />)}
+            </>}
+            {action !== 'installations' && <label className="field"><span>Ticket, folio o referencia de confirmación</span>
               <input name="reference" className="form-input" maxLength={500} required />
-            </label>
+            </label>}
           </>}
         </fieldset>
         {error && <p className="message error" role="alert">{error}</p>}

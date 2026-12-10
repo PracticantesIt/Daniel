@@ -125,7 +125,7 @@ export function AssetProfileForm({ asset, session, onExpired, onClose, onSaved, 
           <div className="field">
             <label htmlFor="asset-purchase">Fecha de compra</label>
             <input id="asset-purchase" className="form-input" type="date" min="1900-01-01" max="2099-12-31"
-              value={draft.purchaseDate} onChange={(event) => change('purchaseDate', event.target.value)} />
+              value={draft.purchaseDate} readOnly={asset?.purchaseLocked} onChange={(event) => change('purchaseDate', event.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="asset-arrival">Fecha real de llegada (si se conoce)</label>

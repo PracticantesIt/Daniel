@@ -690,6 +690,13 @@ scenario('MariaDB acta conjunta: agrupa equipos, cierra en una transacción y co
     $available=$data($api('GET','/equipment',[],['available'=>'1','q'=>'ACTA-CONJUNTA']));
     check($available['total']===2 && $data($api('GET',$route))['items'][0]['equipmentId']===$created[2]['id'],
         'Los devueltos quedan disponibles y el excluido conserva su custodia.');
+    $labelQuery = ['assignmentId'=>$checks[0]['assignmentId']];
+    $label = $data($api('GET','/equipment/'.$created[0]['id'].'/delivery-label',[],$labelQuery));
+    check($label['deliveredBy']==='Persona del acta conjunta' && $label['receivedBy']==='Recepción TI'
+        && $label['equipment']->jsonSerialize()['serial']===$firstSerial && $label['area']===$catalogs->areas[0]->name,
+        'La etiqueta usa la serie del activo y los participantes de su devolución.');
+    check($api('GET','/equipment/'.$created[1]['id'].'/delivery-label',[],$labelQuery)['status']===404,
+        'La devolución de un equipo no se puede usar para la etiqueta de otro.');
     $tracking=['mode'=>'reassignments','q'=>$firstSerial];
     check($data($api('GET','/tracking',[],$tracking+['includeAvailable'=>'0']))['total']===0
         && $data($api('GET','/tracking',[],$tracking+['includeAvailable'=>'1']))['total']===1,
@@ -937,4 +944,110 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     check(count(array_filter($all,static fn(array $item): bool=>$item['kind']==='devolucion'))>0,'El acta de devolución firmada está en la biblioteca.');
     check($api('POST','/equipment/'.$equipment->value.'/label',['kind'=>'inventory','responsibleId'=>null,
         'line'=>null,'serial'=>null])['status']===204,'Registra la etiqueta en la auditoría del equipo.');
+});
+
+scenario('MariaDB compras y directorio: fecha e identidad fijas, altas disponibles y reportes', function () use ($config,$admin,$reader,$data,$migration,$profile) {
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/019_compras_instalaciones.sql');
+    for ($i=0; $i<2; $i++) {
+        $result = $migration->query($sql);
+        while ($result->nextRowset()) {}
+        $result->closeCursor();
+    }
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method, string $path, array $body = [], array $query = [], bool $readOnly = false): array =>
+        callApi($repo,$path,$body,$readOnly ? $reader : $admin,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.106']);
+    $options = $repo->equipmentOptions();
+    check($options['purchaseIntake'] === true,'La migración habilita las altas de compra.');
+    $catalogs = $options['catalogs'];
+    $models = array_values(array_filter($catalogs->models,static fn($m) => $m->type->value==='LAPTOP' && $m->active));
+    $phones = array_values(array_filter($catalogs->models,static fn($m) => $m->type->value==='TELEFONO' && $m->active));
+    $states = array_column($options['states'],'id','code');
+    $stock = ['type'=>'LAPTOP','code'=>null,'serial'=>'COMPRA-PRUEBA-01','modelId'=>$models[0]->id,'stateId'=>$states['ALMACEN'],
+        'hostname'=>null,'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,'version'=>null,'parentId'=>null,'destination'=>null];
+    $assignment = ['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+        'responsibleId'=>null,'responsibleName'=>null,'responsibles'=>[
+            ['responsibleId'=>null,'responsibleName'=>'Titular de compra Alfa','payroll'=>'00030294'],
+            ['responsibleId'=>null,'responsibleName'=>'Titular de compra Beta','payroll'=>'00030295'],
+        ]];
+    $endpoint = '/equipment';
+    check($api('POST',$endpoint,$stock)['status']===400,'Una compra requiere fecha.');
+    $future = (new DateTimeImmutable(Inventory\licenseToday()))->modify('+1 day')->format('Y-m-d');
+    check($api('POST',$endpoint,$stock+['purchaseDate'=>$future])['status']===400,'Rechaza fecha de compra futura.');
+    $intake = $stock+['purchaseDate'=>'2021-06-18'];
+    check($api('POST',$endpoint,array_replace($intake,['destination'=>$assignment]))['status']===400,'El alta es separada de la entrega.');
+    $purchased = $data($api('POST',$endpoint,$intake),201)['item']->jsonSerialize();
+    check($purchased['purchaseDate']==='2021-06-18' && $purchased['stateCode']==='ALMACEN' && $purchased['responsibles']===[],
+        'Alta en Almacén con fecha de compra, sin custodia.');
+    check($api('POST',$endpoint,$intake)['status']===409,'Una compra duplicada no altera el equipo.');
+    $available = $data($api('GET',$endpoint,[],['available'=>'1','q'=>$stock['serial']],true));
+    check($available['total']===1,'El equipo nuevo se puede seleccionar entre los disponibles.');
+    $device = $endpoint.'/'.$purchased['id'];
+    $edit = array_replace($stock,['version'=>$purchased['version']]);
+    check($api('PATCH',$device,$edit+['purchaseDate'=>'2021-06-19'])['status']===409,'Bloquea cambios a la fecha de compra.');
+    check($api('PATCH',$device,array_replace($edit,['serial'=>'COMPRA-SERIE-FALSA']))['status']===409,'Bloquea cambios al serial comprado.');
+    $assetPath = '/assets/equipo/'.$purchased['id'];
+    $asset = $data($api('GET',$assetPath))['asset'];
+    check($asset['purchaseLocked'] && $asset['purchaseDate']==='2021-06-18','La ficha de auditoría muestra la fecha fija.');
+    check($api('PATCH',$assetPath,array_replace($profile,['category'=>'HARDWARE','purchaseDate'=>'2021-06-19',
+        'version'=>$asset['version']]))['status']===409,'El perfil de activos tampoco cambia la fecha fija.');
+    $assigned = $data($api('PATCH',$device,array_replace($edit,['stateId'=>$states['OPERATIVO'],'destination'=>$assignment])))['item']->jsonSerialize();
+    check(count($assigned['responsibles'])===2,'La compra se puede asignar a dos personas después del alta.');
+    $purchases = $data($api('GET','/equipment/reports/purchases',[],
+        ['type'=>'LAPTOP','from'=>'2021-06-01','to'=>'2021-06-30','q'=>'00030294','export'=>'1'],true));
+    check($purchases['total']===1 && $purchases['items'][0]['id']===$purchased['id']
+        && $purchases['items'][0]['purchaseDate']==='2021-06-18','El reporte filtra el equipo comprado por nómina y fecha.');
+    check($data($api('GET','/equipment/reports/purchases',[],['from'=>'2021-06-19','q'=>'00030294']))['total']===0,
+        'El filtro excluye compras fuera del periodo.');
+    $phone = array_replace($stock,['type'=>'TELEFONO','modelId'=>$phones[0]->id,'serial'=>'COMPRA-TELEFONO-01',
+        'imeis'=>[['value'=>'123400000009876','slot'=>1]]]);
+    $cell = $data($api('POST',$endpoint,$phone+['purchaseDate'=>'2021-06-21']),201)['item']->jsonSerialize();
+    $data($api('PATCH',$endpoint.'/'.$cell['id'],array_replace($phone,['version'=>$cell['version'],'stateId'=>$states['OPERATIVO'],
+        'line'=>'4429918844','destination'=>$assignment])));
+    $directory = $data($api('GET','/equipment/reports/phones',[],['q'=>'4429918844'],true));
+    check($directory['total']===2 && array_column($directory['items'],'payroll')===['00030294','00030295']
+        && $directory['items'][0]['phone']==='+524429918844','Un teléfono compartido aparece para ambas personas con línea vigente.');
+});
+
+scenario('MariaDB licencias nominativas: tres instalaciones, un cupo y renovación', function () use ($config,$admin,$data) {
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method, string $path, array $body = [], array $query = []): array =>
+        callApi($repo,$path,$body,$admin,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.106']);
+    $endpoint = '/assets/licenses';
+    $people = array_column($data($api('GET',$endpoint.'/targets',[],['mode'=>'PERSONA','q'=>'Titular de compra'])),'id');
+    $devices = array_column($data($api('GET',$endpoint.'/targets',[],['mode'=>'EQUIPO','q'=>'ACTA-CONJUNTA'])),'id');
+    check(count($people)===2 && count($devices)===3,'Titulares y equipos de prueba disponibles.');
+    $date = new DateTimeImmutable(Inventory\licenseToday());
+    $period = ['term'=>'TEMPORAL','start'=>$date->modify('-10 days')->format('Y-m-d'),'end'=>$date->modify('+20 days')->format('Y-m-d'),
+        'seats'=>2,'provider'=>'Proveedor ficticio','reference'=>'Compra de prueba 019'];
+    $license = $data($api('POST',$endpoint,['code'=>'CUENTA-PRUEBA-019','name'=>'Licencia por cuenta de prueba','edition'=>null,
+        'mode'=>'PERSONA','managerId'=>$people[0],'areaId'=>null,'coverage'=>null,'owner'=>'IT','classification'=>'INTERNA',
+        'notes'=>null,'period'=>$period,'version'=>null]),201);
+    $path = $endpoint.'/'.$license['id'];
+    $assign = ['mode'=>'PERSONA','targetId'=>$people[0],'reference'=>'Folio nominativo'];
+    check($license['supportsInstallations'] && $api('POST',$path.'/assign',$assign)['status']===400,'Se pide una cuenta para un titular nuevo.');
+    $installation = ['account'=>'alfa@example.test','equipmentIds'=>$devices];
+    check($api('POST',$path.'/assign',$assign+array_replace($installation,['equipmentIds'=>[...$devices,'999899']]))['status']===400,
+        'La API limita la cuenta a tres equipos.');
+    $assigned = $data($api('POST',$path.'/assign',$assign+$installation),201);
+    check($assigned['assigned']===1 && $assigned['available']===1 && $assigned['holders']===['Titular de compra Alfa'],
+        'Tres instalaciones de un titular ocupan un cupo.');
+    check($api('POST',$path.'/assign',array_replace($assign,['targetId'=>$people[1]])+$installation)['status']===409,
+        'La misma cuenta no se asigna a otra persona.');
+    $assignment = $data($api('GET',$path.'/assignments'))['items'][0];
+    check($assignment['account']===$installation['account'] && array_column($assignment['installations'],'id')===$devices,
+        'La ficha devuelve la cuenta y sus tres equipos en orden.');
+    check($data($api('GET',$endpoint,[],['q'=>$installation['account']]))['items'][0]['id']===$license['id'],
+        'Busca licencias por cuenta.');
+    $linked = static fn(string $id): array => array_column($data($api('GET',$endpoint,[],['equipmentId'=>$id]))['items'],'id');
+    check(in_array($license['id'],$linked($devices[2]),true),'El equipo muestra su licencia instalada.');
+    $changes = ['account'=>'cuenta-auditada@example.test','equipmentIds'=>array_slice($devices,0,2),'version'=>$assigned['version']];
+    $changePath = $path.'/assignments/'.$assignment['id'].'/installations';
+    $updated = $data($api('PATCH',$changePath,$changes));
+    check($updated['assigned']===1 && !in_array($license['id'],$linked($devices[2]),true),'Editar instalaciones no altera el cupo y retira el vínculo.');
+    check($api('PATCH',$changePath,$changes)['status']===409,'Rechaza una actualización con la versión anterior.');
+    $next = array_replace($period,['start'=>$date->modify('+21 days')->format('Y-m-d'),'end'=>$date->modify('+1 year')->format('Y-m-d')]);
+    $renewed = $data($api('POST',$path.'/renew',['version'=>$updated['version'],'period'=>$next]));
+    check($renewed['end']===$period['end'] && $renewed['scheduledRenewal']===$next['start'],'Distingue la fecha de vencimiento de la renovación registrada.');
+    $events = $data($api('GET','/assets/trace',[],['catalogId'=>$license['id'],'type'=>'LICENCIA_INSTALACIONES_ACTUALIZADAS']));
+    check($events['total']===1,'Los cambios de cuenta e instalaciones quedan en el histórico.');
 });

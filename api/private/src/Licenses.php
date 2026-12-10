@@ -11,7 +11,8 @@ interface LicenseRepository
     public function licenseAssignments(EntityId $id, array $query): array;
     public function licenseTargets(array $query): array;
     public function saveLicense(UserId $actor, ?EntityId $id, array $input, string $requestId): array;
-    public function assignLicense(UserId $actor, EntityId $id, EntityId $target, string $mode, string $reference, string $requestId): array;
+    public function assignLicense(UserId $actor, EntityId $id, EntityId $target, string $mode, string $reference, string $requestId, ?array $installation = null): array;
+    public function updateLicenseInstallation(UserId $actor, EntityId $id, EntityId $assignment, string $version, array $installation, string $requestId): array;
     public function releaseLicense(UserId $actor, EntityId $id, EntityId $assignment, string $reference, string $requestId): array;
     public function renewLicense(UserId $actor, EntityId $id, string $version, array $period, string $requestId): array;
     public function closeLicense(UserId $actor, EntityId $id, string $version, string $reason, string $reference, string $requestId): array;
@@ -20,6 +21,14 @@ interface LicenseRepository
 trait ManagesLicenses
 {
     private bool $licenseSchemaReady = false;
+    private ?bool $licenseInstallationSchema = null;
+
+    private function hasLicenseInstallationSchema(): bool
+    {
+        return $this->licenseInstallationSchema ??= (bool)$this->query("SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='licencia_asignaciones' AND COLUMN_NAME='cuenta'
+            AND EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='licencia_instalaciones')")->fetchColumn();
+    }
 
     private function hasLicenseSchema(): bool
     {
@@ -49,7 +58,12 @@ trait ManagesLicenses
                 l.edicion,l.modalidad,l.gestor_id,l.area_id,l.cobertura,r.nombre AS gestor,a.nombre AS area,
                 p.id AS periodo_id,p.regimen,p.inicio,p.fin,p.cupos,p.proveedor,p.referencia,
                 (SELECT COUNT(*) FROM licencia_asignaciones AS s WHERE s.licencia_id=c.id AND s.vigente=1) AS asignados,
+                (SELECT JSON_ARRAYAGG(COALESCE(persona.nombre,s.destino) ORDER BY s.id LIMIT 3)
+                    FROM licencia_asignaciones s LEFT JOIN responsables persona ON persona.id=s.responsable_id
+                    WHERE s.licencia_id=c.id AND s.vigente=1) AS titulares,
                 (SELECT MIN(f.cupos) FROM licencia_periodos f WHERE f.licencia_id=c.id AND f.inicio>'$today') AS cupos_programados,
+                (SELECT MIN(f.inicio) FROM licencia_periodos f WHERE f.licencia_id=c.id AND f.inicio>'$today'
+                    AND f.inicio>p.inicio) AS renovacion_programada,
                 CASE WHEN c.estado='BAJA' THEN 'CERRADA'
                      WHEN p.fin<'$today' THEN 'VENCIDA'
                      WHEN NOT COALESCE(($complete),0) THEN 'PENDIENTE'
@@ -79,7 +93,9 @@ trait ManagesLicenses
             'coverage'=>$row['cobertura'],'owner'=>$row['propietario'],'classification'=>$row['clasificacion'],'notes'=>$row['descripcion'],
             'periodId'=>$row['periodo_id'] === null ? null : (string)$row['periodo_id'],'term'=>$row['regimen'],
             'start'=>$row['inicio'],'end'=>$row['fin'],'provider'=>$row['proveedor'],'reference'=>$row['referencia'],
+            'scheduledRenewal'=>$row['renovacion_programada'],'supportsInstallations'=>$this->hasLicenseInstallationSchema(),
             'seats'=>$seats,'assigned'=>$usage,'scheduledSeats'=>$scheduled,
+            'holders'=>json_decode($row['titulares'] ?? '[]',true,8,JSON_THROW_ON_ERROR),
             'available'=>$seats === null ? null : ($active ? max(0,min($seats,$scheduled ?? $seats)-$usage) : 0),
             'followup'=>$row['etapa_seguimiento'] === 'NUEVO' ? 'nuevo' : 'anterior','registered'=>$row['registered'],'version'=>$row['version'],
         ];
@@ -95,24 +111,32 @@ trait ManagesLicenses
             if ($period === 'actual') { $sql .= ' AND registered>=?'; $args[] = ASSET_TRACKING_STARTED_UTC; }
         }
         if (isset($query['equipmentId'])) {
-            $sql .= ' AND EXISTS (SELECT 1 FROM licencia_asignaciones s WHERE s.licencia_id=software.id AND s.equipo_id=? AND s.vigente=1)';
-            $args[] = EntityId::parse($query['equipmentId'])->value;
+            $equipment = EntityId::parse($query['equipmentId'])->value;
+            $linked = '';
+            $args[] = $equipment;
+            if ($this->hasLicenseInstallationSchema()) {
+                $linked = ' OR EXISTS (SELECT 1 FROM licencia_instalaciones i WHERE i.asignacion_id=s.id AND i.equipo_id=?)';
+                $args[] = $equipment;
+            }
+            $sql .= " AND EXISTS (SELECT 1 FROM licencia_asignaciones s WHERE s.licencia_id=software.id AND s.vigente=1
+                AND (s.equipo_id=?$linked))";
         }
         $search = queryText($query,'q');
         if ($search !== '') {
             $managerPayroll = $this->responsiblePayroll('manager');
             $personMatch = $this->responsibleMatches('rp');
             $equipmentPayroll = $this->responsiblePayroll('assigned');
+            $account = $this->hasLicenseInstallationSchema() ? " OR s.cuenta LIKE ? ESCAPE '='" : '';
             $sql .= " AND (CONVERT(codigo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR nombre LIKE ? ESCAPE '=' OR edicion LIKE ? ESCAPE '=' OR gestor LIKE ? ESCAPE '='
                 OR custodio LIKE ? ESCAPE '=' OR proveedor LIKE ? ESCAPE '=' OR area LIKE ? ESCAPE '=' OR referencia LIKE ? ESCAPE '='
                 OR EXISTS (SELECT 1 FROM responsables manager WHERE manager.id=software.gestor_id AND $managerPayroll LIKE ? ESCAPE '=')
                 OR EXISTS (SELECT 1 FROM licencia_asignaciones s LEFT JOIN responsables rp ON rp.id=s.responsable_id
                     WHERE s.licencia_id=software.id AND s.vigente=1 AND
-                        (s.destino LIKE ? ESCAPE '=' OR $personMatch OR EXISTS (SELECT 1 FROM asignaciones a
+                        (s.destino LIKE ? ESCAPE '=' OR $personMatch$account OR EXISTS (SELECT 1 FROM asignaciones a
                             JOIN responsables assigned ON assigned.id=a.responsable_id WHERE a.equipo_id=s.equipo_id
                             AND a.vigente=1 AND $equipmentPayroll LIKE ? ESCAPE '='))))";
-            array_push($args,...array_fill(0,13,searchLike($search)));
+            array_push($args,...array_fill(0,13+($account === '' ? 0 : 1),searchLike($search)));
         }
         return [$sql,$args];
     }
@@ -168,7 +192,11 @@ trait ManagesLicenses
 
     private function licenseAssignmentSelect(): string
     {
-        return "SELECT s.*,c.codigo,c.nombre,
+        $devices = $this->hasLicenseInstallationSchema() ? "(SELECT JSON_ARRAYAGG(
+                JSON_OBJECT('id',CAST(dispositivo.id AS CHAR),'name',m.nombre,'detail',dispositivo.numero_serie) ORDER BY i.ranura)
+                FROM licencia_instalaciones i JOIN equipos dispositivo ON dispositivo.id=i.equipo_id
+                JOIN modelos m ON m.id=dispositivo.modelo_id WHERE i.asignacion_id=s.id)" : 'NULL';
+        return "SELECT s.*,c.codigo,c.nombre,$devices AS instalaciones,
                 COALESCE(p.nombre,s.destino) AS nombre_destino,
                 IF(s.responsable_id IS NOT NULL,p.activo=1,
                     e.estado_operativo NOT IN ('BAJA','LEGADO_3') AND NOT (e.tipo='OTRO' AND e.estado_operativo='LEGADO_0')) AS destino_activo,
@@ -184,7 +212,8 @@ trait ManagesLicenses
             'targetId'=>(string)($row['responsable_id'] ?? $row['equipo_id']),'targetMode'=>$row['responsable_id'] === null ? 'EQUIPO' : 'PERSONA',
             'target'=>$row['nombre_destino'],'targetActive'=>(bool)$row['destino_activo'],
             'assignedAt'=>$row['asignada_en'],'assignedBy'=>$row['asignador'],'assignReference'=>$row['referencia_asignacion'],
-            'releasedAt'=>$row['liberada_en'],'releasedBy'=>$row['liberador'],'releaseReference'=>$row['referencia_liberacion']];
+            'releasedAt'=>$row['liberada_en'],'releasedBy'=>$row['liberador'],'releaseReference'=>$row['referencia_liberacion'],
+            'account'=>$row['cuenta'] ?? null,'installations'=>json_decode($row['instalaciones'] ?? '[]',true,8,JSON_THROW_ON_ERROR)];
     }
 
     public function licenseAssignments(EntityId $id, array $query): array
@@ -338,10 +367,10 @@ trait ManagesLicenses
         return $license + ['custodian'=>$license['manager'],'department'=>$license['area']];
     }
 
-    public function assignLicense(UserId $actor, EntityId $id, EntityId $target, string $mode, string $reference, string $requestId): array
+    public function assignLicense(UserId $actor, EntityId $id, EntityId $target, string $mode, string $reference, string $requestId, ?array $installation = null): array
     {
         $this->requireLicenseSchema();
-        return $this->transaction(function () use ($actor,$id,$target,$mode,$reference,$requestId): array {
+        return $this->transaction(function () use ($actor,$id,$target,$mode,$reference,$requestId,$installation): array {
             $row = $this->lockLicense($actor,$id);
             if ($row['modalidad'] !== $mode || !in_array($mode,['PERSONA','EQUIPO'],true)
                 || !in_array($row['vigencia'],['VIGENTE','POR_VENCER'],true)) {
@@ -362,10 +391,61 @@ trait ManagesLicenses
             $this->query("INSERT INTO licencia_asignaciones (licencia_id,$column,destino,asignada_por,referencia_asignacion) VALUES (?,?,?,?,?)",
                 [$id->value,$target->value,$label,$actor->value,$reference]);
             $assignment = $this->connection()->lastInsertId();
+            if ($installation !== null) {
+                if ($mode !== 'PERSONA') { throw new HttpFailure(400,'Registra cuentas únicamente en licencias por persona.'); }
+                $this->writeLicenseInstallations($id,$assignment,$installation);
+            } elseif ($mode === 'PERSONA' && $this->hasLicenseInstallationSchema()) {
+                throw new HttpFailure(400,'Indica el usuario o correo de la cuenta de la licencia.');
+            }
             $this->touchLicense($id);
             $this->changeAudit('LICENCIA_ASIGNADA','activos_control',$id->value,$actor,null,
                 ['assignmentId'=>$assignment,'targetId'=>$target->value,'mode'=>$mode,'custodian'=>$label,'evidence'=>$reference,
-                    'department'=>$row['area']],$requestId,$mode === 'EQUIPO' ? $target->value : null,'Asignación de cupo.');
+                    'department'=>$row['area']]+($installation ?? []),$requestId,$mode === 'EQUIPO' ? $target->value : null,'Asignación de cupo.');
+            return $this->licenseRecord($this->licenseRow($id));
+        });
+    }
+
+    private function writeLicenseInstallations(EntityId $license, string $assignment, array $installation): void
+    {
+        if (!$this->hasLicenseInstallationSchema()) {
+            throw new HttpFailure(503,'Aplica 019_compras_instalaciones.sql para registrar las instalaciones.');
+        }
+        if ($this->query('SELECT 1 FROM licencia_asignaciones WHERE licencia_id=? AND id<>? AND cuenta=? AND vigente=1',
+            [$license->value,$assignment,$installation['account']])->fetchColumn()) {
+            throw new HttpFailure(409,'Esta cuenta ya está asignada a otra persona de la licencia.');
+        }
+        $ids = $installation['equipmentIds'];
+        if ($ids !== []) {
+            $slots = implode(',',array_fill(0,count($ids),'?'));
+            $registered = $this->query("SELECT COUNT(DISTINCT id) FROM v_inventario_actual WHERE id IN ($slots)
+                AND estado_operativo NOT IN ('BAJA','LEGADO_3') AND NOT (tipo='OTRO' AND estado_operativo='LEGADO_0')",$ids)->fetchColumn();
+            if ((int)$registered !== count($ids)) { throw new HttpFailure(409,'Selecciona equipos vigentes para las instalaciones.'); }
+        }
+        $this->query('UPDATE licencia_asignaciones SET cuenta=? WHERE id=?',[$installation['account'],$assignment]);
+        $this->query('DELETE FROM licencia_instalaciones WHERE asignacion_id=?',[$assignment]);
+        foreach ($ids as $index=>$equipment) {
+            $this->query('INSERT INTO licencia_instalaciones (asignacion_id,ranura,equipo_id) VALUES (?,?,?)',
+                [$assignment,$index+1,$equipment]);
+        }
+    }
+
+    public function updateLicenseInstallation(UserId $actor, EntityId $id, EntityId $assignment, string $version, array $installation, string $requestId): array
+    {
+        $this->requireLicenseSchema();
+        return $this->transaction(function () use ($actor,$id,$assignment,$version,$installation,$requestId): array {
+            $row = $this->lockLicense($actor,$id,$version);
+            $current = $this->query($this->licenseAssignmentSelect().' WHERE s.id=? AND s.licencia_id=? AND s.vigente=1',
+                [$assignment->value,$id->value])->fetch();
+            if (!$current || $current['responsable_id'] === null || $row['modalidad'] !== 'PERSONA') {
+                throw new HttpFailure(404,'Asignación vigente por persona no encontrada.');
+            }
+            $before = $this->licenseAssignmentRecord($current);
+            $this->writeLicenseInstallations($id,$assignment->value,$installation);
+            $this->touchLicense($id);
+            $context = ['assignmentId'=>$assignment->value,'custodian'=>$before['target'],'department'=>$row['area']];
+            $this->changeAudit('LICENCIA_INSTALACIONES_ACTUALIZADAS','activos_control',$id->value,$actor,
+                $context+['account'=>$before['account'],'equipmentIds'=>array_column($before['installations'],'id')],
+                $context+$installation,$requestId,null,'Actualización de la cuenta y sus equipos.');
             return $this->licenseRecord($this->licenseRow($id));
         });
     }

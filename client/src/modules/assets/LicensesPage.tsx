@@ -4,7 +4,8 @@ import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/
 import { canEdit, formatDate } from '../../shared/records';
 import { entityId } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
-import { calendarDate } from './assetModel';
+import { assetHref, calendarDate } from './assetModel';
+import { LinkButton } from '../../shared/LinkButton';
 import { EvidenceReference } from './AssetEvidence';
 import { LicenseEditor, LicenseOperation } from './LicenseForms';
 import type { LicenseAction } from './LicenseForms';
@@ -95,7 +96,7 @@ export function LicensesPage({ session, onExpired }: { session: Session; onExpir
       <section className="data-panel" aria-busy={result.loading}>
         <div className="list-toolbar">
           <label className="registry-search"><Search size={17} aria-hidden="true" />
-            <input type="search" className="form-input" aria-label="Buscar licencias" placeholder="Producto, proveedor, folio, responsable o nómina"
+            <input type="search" className="form-input" aria-label="Buscar licencias" placeholder="Producto, cuenta, responsable o nómina"
               value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <select className="form-input" aria-label="Vigencia de las licencias" value={route.status}
@@ -112,7 +113,7 @@ export function LicensesPage({ session, onExpired }: { session: Session; onExpir
         </p> : result.loading || !result.data?.items.length
           ? <EmptyState loading={result.loading} title="No se encontraron licencias" hint="Agrega una licencia o ajusta la búsqueda." />
           : <div className="table-scroll"><table className="records-table registry-table">
-            <thead><tr>{['Licencia','Gestor','Modalidad','Cupos','Vencimiento','Vigencia'].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+            <thead><tr>{['Licencia','Gestor','Modalidad','Titulares','Cupos','Fecha para renovar','Vigencia'].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{result.data.items.map((license) => <tr key={license.id}>
               <td><button type="button" className="text-button registry-item-link" onClick={() => navigate({ ...route, id:license.id })}>
                 <span><strong>{license.name}</strong>{license.edition && <small>{license.edition}</small>}</span>
@@ -120,9 +121,16 @@ export function LicensesPage({ session, onExpired }: { session: Session; onExpir
               </button></td>
               <td>{license.manager ?? 'Por confirmar'}{license.area && <small className="license-secondary">{license.area}</small>}</td>
               <td>{license.mode ? licenseModes[license.mode] : 'Por confirmar'}</td>
+              <td>{license.holders.length ? license.holders.map((name,index) => <div key={index}>{name}</div>)
+                : license.mode === 'SITIO' ? 'Por cobertura' : '—'}
+                {license.holders.length > 0 && license.assigned > license.holders.length
+                  && <small className="license-secondary">+{license.assigned-license.holders.length} en Asignaciones</small>}
+              </td>
               <td>{license.mode === 'SITIO' ? 'Por cobertura' : license.seats === null ? '—' : <>{license.assigned} de {license.seats}
                 <small className="license-secondary">{license.available} disponibles</small></>}</td>
-              <td>{license.term === 'PERPETUA' ? 'Perpetua' : calendarDate(license.end)}</td>
+              <td>{license.term === 'PERPETUA' ? 'Perpetua' : calendarDate(license.end)}
+                {license.scheduledRenewal && <small className="license-secondary">Programada para {calendarDate(license.scheduledRenewal)}</small>}
+              </td>
               <td><Status license={license} /></td>
             </tr>)}</tbody>
           </table></div>}
@@ -149,7 +157,7 @@ function LicenseDetails({ id, session, onExpired, onClose, onChanged }: {
   const last = license?.periods[0];
   function changed() {
     setOperation(null); setEditing(false); result.reload(); onChanged();
-    if (operation?.action === 'assign' || operation?.action === 'release') setSection('assignments');
+    if (operation?.action === 'assign' || operation?.action === 'release' || operation?.action === 'installations') setSection('assignments');
   }
   return <>
     <RecordDialog title={license?.name ?? 'Detalle de licencia'} subtitle={license?.edition ?? undefined} onClose={onClose} wide>
@@ -178,6 +186,8 @@ function LicenseDetails({ id, session, onExpired, onClose, onChanged }: {
           </div>}
           {section === 'summary' && <LicenseSummary license={license} />}
           {section === 'assignments' && <Assignments key={license.version} license={license} onExpired={onExpired}
+            onInstallations={writer && license.supportsInstallations && license.status !== 'CERRADA'
+              ? (assignment) => setOperation({action:'installations',assignment}) : undefined}
             onRelease={writer && license.status !== 'CERRADA' ? (assignment) => setOperation({action:'release',assignment}) : undefined} />}
           {section === 'history' && <LicenseHistory key={license.version} id={id} onExpired={onExpired} />}
         </>}
@@ -194,6 +204,8 @@ function LicenseSummary({ license }: { license: LicenseDetail }) {
     ['Gestor',license.manager],['Área',license.area],['Propietario',license.owner],
     ['Modalidad',license.mode && licenseModes[license.mode]],['Proveedor',license.provider],['Cobertura',license.coverage],
     ['Cupos adquiridos',license.seats],['Asignados',license.mode === 'SITIO' ? null : license.assigned],['Disponibles',license.available],
+    ['Fecha para renovar',license.end ? calendarDate(license.end) : null],
+    ['Renovación programada',license.scheduledRenewal ? calendarDate(license.scheduledRenewal) : null],
   ] as const;
   return <div className="license-detail">
     <dl className="registry-facts">{facts.filter(([,value]) => value !== null).map(([label,value]) => (
@@ -219,8 +231,9 @@ function LicenseSummary({ license }: { license: LicenseDetail }) {
   </div>;
 }
 
-function Assignments({ license, onExpired, onRelease }: {
+function Assignments({ license, onExpired, onRelease, onInstallations }: {
   license: License; onExpired: () => void; onRelease?: (assignment: LicenseAssignment) => void;
+  onInstallations?: (assignment: LicenseAssignment) => void;
 }) {
   const [state,setState] = useState('active');
   const [page,setPage] = useState(1);
@@ -241,8 +254,20 @@ function Assignments({ license, onExpired, onRelease }: {
           <div className="registry-event-heading">
             <strong>{assignment.target}</strong>
             {!assignment.releasedAt && !assignment.targetActive && <span className="license-status" data-status="VENCIDA">Revisar destino</span>}
-            {!assignment.releasedAt && onRelease && <button type="button" className="text-button" onClick={() => onRelease(assignment)}>Liberar cupo</button>}
+            {!assignment.releasedAt && <div className="registry-actions">
+              {assignment.mode === 'PERSONA' && onInstallations && <button type="button" className="text-button"
+                onClick={() => onInstallations(assignment)}>Cuenta e instalaciones</button>}
+              {onRelease && <button type="button" className="text-button" onClick={() => onRelease(assignment)}>Liberar cupo</button>}
+            </div>}
           </div>
+          {assignment.mode === 'PERSONA' && license.supportsInstallations && <>
+            <p>{assignment.account ?? 'Cuenta por registrar'} · {assignment.installations.length} de 3 equipos instalados</p>
+            {assignment.installations.length > 0 && <div className="registry-actions">
+              {assignment.installations.map((device) => <LinkButton key={device.id} href={assetHref({kind:'equipo',id:device.id})}>
+                {device.name}{device.detail && ' · ' + device.detail}
+              </LinkButton>)}
+            </div>}
+          </>}
           <p>{formatDate(assignment.assignedAt)} · {assignment.assignedBy} · <EvidenceReference value={assignment.assignReference} /></p>
           {assignment.releasedAt && <p>Liberada el {formatDate(assignment.releasedAt)} · {assignment.releasedBy}
             {assignment.releaseReference && <> · <EvidenceReference value={assignment.releaseReference} /></>}</p>}

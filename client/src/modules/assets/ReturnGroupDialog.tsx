@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, Printer } from 'lucide-react';
+import { Archive, Printer, Tag } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { LinkButton } from '../../shared/LinkButton';
@@ -9,6 +9,7 @@ import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
+import { DeliveryLabelDialog } from '../equipment/DeliveryLabelDialog';
 import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
 import { ReturnChecklistFields } from './AssetReturnDialog';
 import { checklistInput, parseReturnGroup, parseReturnGroupItems } from './returnModel';
@@ -71,6 +72,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
   const [items, setItems] = useState<ReturnDetail[] | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [retiring, setRetiring] = useState<ReturnDetail | null>(null);
+  const [label, setLabel] = useState<ReturnDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const activeSelection = equipment.filter(({ assignmentId }) => selected.includes(assignmentId));
@@ -260,10 +262,14 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
           </>}
           {closed && <div className="registry-actions">
             <LinkButton href={apiPath('/assets/movements/'+closed+'/attachment?download=1')} download>Descargar acta firmada</LinkButton>
+            {included.map((item) => <button key={item.assignmentId} type="button" className="secondary-button"
+              onClick={() => setLabel(item)}><Tag size={16} aria-hidden="true" /> Etiqueta · {item.model}</button>)}
             <button type="button" className="primary-button" onClick={onClose}>Cerrar</button>
           </div>}
         </div>
       </RecordDialog>
+      {label && <DeliveryLabelDialog equipmentId={label.equipmentId} assignmentId={label.assignmentId}
+        onExpired={onExpired} onClose={() => setLabel(null)} />}
       {retiring && <SecureDisposalDialog id={retiring.equipmentId} session={session} onExpired={onExpired}
         onClose={() => setRetiring(null)} onSaved={() => {
           setSelected(selected.filter(id => id!==retiring.assignmentId));

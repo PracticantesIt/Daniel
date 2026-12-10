@@ -16,7 +16,7 @@ export type FollowupPeriod = keyof typeof followupPeriods;
 export const currentTrackingLabel = 'Desde el reinicio (30/11/2026)';
 export const movementPeriods = { actual: currentTrackingLabel, all: 'Todos los movimientos', nuevo: 'De activos nuevos', anterior: 'De activos anteriores' } as const;
 export type MovementPeriod = keyof typeof movementPeriods;
-export type AssetTab = 'register' | 'history' | 'pending' | 'signed';
+export type AssetTab = 'register' | 'history' | 'pending' | 'signed' | 'reports';
 export type TraceEntryRef = { id: EntityId; source: 'auditoria' | 'movimiento' };
 
 export function assetTabForHash(hash: string, writer: boolean): AssetTab {
@@ -25,6 +25,7 @@ export function assetTabForHash(hash: string, writer: boolean): AssetTab {
   if (section === '#historico' || section === '#reasignaciones' || tab === 'history' || tab === 'trace' || tab === 'movements')
     return 'history';
   if (tab === 'pending') return 'pending';
+  if (tab === 'reports') return 'reports';
   return tab === 'signed' && writer ? 'signed' : 'register';
 }
 
@@ -104,6 +105,7 @@ export const traceTypes = {
   SEGURIDAD: 'Revisión de seguridad', CAMBIO: 'Cambio técnico', CUSTODIA_CERRADA: 'Custodia cerrada',
   LEGADO: 'Movimiento del programa anterior',
   LICENCIA_ASIGNADA: 'Licencia asignada', LICENCIA_LIBERADA: 'Cupo liberado',
+  LICENCIA_INSTALACIONES_ACTUALIZADAS: 'Instalaciones de licencia actualizadas',
   LICENCIA_RENOVADA: 'Licencia renovada', LICENCIA_CERRADA: 'Licencia cerrada',
 } as const;
 export function parseTraceChoices(value: unknown) {

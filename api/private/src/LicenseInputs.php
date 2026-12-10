@@ -51,6 +51,17 @@ function licenseProfileInput(array $body, bool $editing): array
     ];
 }
 
+function licenseInstallationInput(array $body): array
+{
+    $devices = $body['equipmentIds'];
+    if (!is_array($devices) || !array_is_list($devices) || count($devices) > 3) {
+        throw new HttpFailure(400,'Una cuenta admite hasta tres equipos.');
+    }
+    $ids = array_map(static fn(mixed $id): string => EntityId::parse($id)->value,$devices);
+    if (count(array_unique($ids)) !== count($ids)) { throw new HttpFailure(400,'Selecciona equipos distintos.'); }
+    return ['account'=>dataText($body['account'],180),'equipmentIds'=>$ids];
+}
+
 function handleLicenses(string $method, string $path, array $query, array $body, LicenseRepository $repo, UserId $actor, string $requestId): array
 {
     if ($path === '/assets/licenses') {
@@ -64,6 +75,13 @@ function handleLicenses(string $method, string $path, array $query, array $body,
     if ($method === 'GET' && preg_match('#^/assets/licenses/([1-9][0-9]{0,19})/assignments$#D',$path,$match)) {
         return [200,$repo->licenseAssignments(new EntityId($match[1]),$query)];
     }
+    if (preg_match('#^/assets/licenses/([1-9][0-9]{0,19})/assignments/([1-9][0-9]{0,19})/installations$#D',$path,$match)
+        && $method === 'PATCH') {
+        queryFields($query,[]);
+        exactFields($body,['account','equipmentIds','version']);
+        return [200,$repo->updateLicenseInstallation($actor,new EntityId($match[1]),new EntityId($match[2]),
+            dataVersion($body['version']),licenseInstallationInput($body),$requestId)];
+    }
     if (preg_match('#^/assets/licenses/([1-9][0-9]{0,19})(?:/(assign|renew|close|assignments/([1-9][0-9]{0,19})/release))?$#D',$path,$match)) {
         queryFields($query,[]);
         $license = new EntityId($match[1]);
@@ -74,9 +92,11 @@ function handleLicenses(string $method, string $path, array $query, array $body,
         }
         if ($method === 'POST' && $action !== '') {
             if ($action === 'assign') {
-                exactFields($body,['targetId','mode','reference']);
+                $hasInstallation = array_key_exists('account',$body) || array_key_exists('equipmentIds',$body);
+                exactFields($body,['targetId','mode','reference',...($hasInstallation ? ['account','equipmentIds'] : [])]);
                 $mode = assetChoice($body['mode'],['PERSONA','EQUIPO'],'Selecciona el tipo de destino.');
-                return [201,$repo->assignLicense($actor,$license,EntityId::parse($body['targetId']),$mode,dataText($body['reference'],500),$requestId)];
+                return [201,$repo->assignLicense($actor,$license,EntityId::parse($body['targetId']),$mode,dataText($body['reference'],500),
+                    $requestId,$hasInstallation ? licenseInstallationInput($body) : null)];
             }
             if ($action === 'renew') {
                 exactFields($body,['version','period']);

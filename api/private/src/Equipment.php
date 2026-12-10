@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/EquipmentReports.php';
 
 final class Destination
 {
@@ -58,10 +59,12 @@ final class EquipmentInput
     public function __construct(public readonly EquipmentType $type, public readonly ?string $code, public readonly ?string $serial,
         public readonly EntityId $modelId, public readonly EntityId $stateId, public readonly ?string $hostname,
         public readonly ?string $description, public readonly ?string $notes, public readonly array $imeis,
-        public readonly ?string $line, public readonly ?Destination $destination, public readonly ?EntityId $parentId, public readonly ?string $version) {}
+        public readonly ?string $line, public readonly ?Destination $destination, public readonly ?EntityId $parentId,
+        public readonly ?string $version, public readonly ?string $purchaseDate = null) {}
     public static function parse(array $body, bool $editing): self
     {
-        exactFields($body, ['type','code','serial','modelId','stateId','hostname','description','notes','imeis','line','destination','parentId','version']);
+        exactFields($body, ['type','code','serial','modelId','stateId','hostname','description','notes','imeis','line','destination','parentId','version',
+            ...(array_key_exists('purchaseDate',$body) ? ['purchaseDate'] : [])]);
         $type = is_string($body['type']) ? EquipmentType::tryFrom($body['type']) : null;
         if ($type === null) { throw new HttpFailure(400, 'Tipo de equipo inválido.'); }
         $code = optionalText($body['code'], 50);
@@ -91,7 +94,8 @@ final class EquipmentInput
         $parent = EntityId::optional($body['parentId']);
         if ($parent !== null && $type !== EquipmentType::Other) { throw new HttpFailure(400, 'Solo Otros dispositivos se vincula como accesorio de un equipo principal.'); }
         return new self($type, $code, $serial, EntityId::parse($body['modelId']), EntityId::parse($body['stateId']), optionalText($body['hostname'],100),
-            optionalText($body['description'],255), optionalText($body['notes'],10000,true), $imeis, $line, Destination::parse($body['destination']), $parent, $editing ? dataVersion($body['version']) : null);
+            optionalText($body['description'],255), optionalText($body['notes'],10000,true), $imeis, $line, Destination::parse($body['destination']),
+            $parent, $editing ? dataVersion($body['version']) : null, isset($body['purchaseDate']) ? assetDate($body['purchaseDate']) : null);
     }
 }
 final class EquipmentRecord implements \JsonSerializable
@@ -120,13 +124,13 @@ final class EquipmentRecord implements \JsonSerializable
             'imeis'=>json_decode($r['imeis'] ?? '[]', true, 8, JSON_THROW_ON_ERROR),'line'=>$r['linea'],
             'parentId'=>$r['padre_id']===null?null:(string)$r['padre_id'],'parentCode'=>$r['padre_codigo'],
             'components'=>json_decode($r['componentes'] ?? '[]', true, 8, JSON_THROW_ON_ERROR),
-            'createdAt'=>$r['creado_en'],'version'=>$r['actualizado_en']]);
+            'purchaseDate'=>$r['fecha_compra'] ?? null,'createdAt'=>$r['creado_en'],'version'=>$r['actualizado_en']]);
     }
     public function jsonSerialize(): array { return $this->data; }
     public function id(): string { return $this->data['id']; }
     public function version(): string { return $this->data['version']; }
 }
-interface EquipmentRepository
+interface EquipmentRepository extends EquipmentReportRepository
 {
     public function equipmentPage(array $query): array;
     public function equipment(EntityId $id): EquipmentRecord;
@@ -139,7 +143,16 @@ interface EquipmentRepository
 }
 trait ManagesEquipment
 {
+    use ReadsEquipmentReports;
+
     private bool $identitySchema = false;
+    private ?bool $equipmentPurchaseSchema = null;
+
+    private function hasEquipmentPurchaseSchema(): bool
+    {
+        return $this->equipmentPurchaseSchema ??= (bool)$this->query("SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='equipos' AND COLUMN_NAME='fecha_compra'")->fetchColumn();
+    }
 
     private function hasIdentitySchema(): bool
     {
@@ -243,7 +256,8 @@ trait ManagesEquipment
         $parents = $type === null || $type === EquipmentType::Other
             ? array_map(static fn(array $r): array => ['id'=>(string)$r['id'],'code'=>$r['codigo_inventario'],'model'=>$r['modelo'],'serial'=>$r['numero_serie']], $this->query("SELECT e.id,e.codigo_inventario,e.numero_serie,m.nombre AS modelo FROM equipos e JOIN modelos m ON m.id=e.modelo_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id JOIN estados_equipo s ON s.id=e.estado_id WHERE t.codigo IN ('LAPTOP','PC') AND s.codigo<>'BAJA' ORDER BY m.nombre,e.numero_serie,e.id")->fetchAll())
             : [];
-        return ['catalogs'=>$catalogs,'states'=>$states,'responsibles'=>$responsibles,'parents'=>$parents];
+        return ['catalogs'=>$catalogs,'states'=>$states,'responsibles'=>$responsibles,'parents'=>$parents,
+            'purchaseIntake'=>$this->hasEquipmentPurchaseSchema()];
     }
     public function equipmentResponsibles(?string $search = null, ?EntityId $id = null): array
     {
@@ -522,10 +536,43 @@ trait ManagesEquipment
             if ($target!==null) { $before=$this->equipment($target); if ($before->version()!==$input->version) { throw new HttpFailure(409,'El equipo cambió. Recarga la lista antes de guardar.'); } }
             $id=$this->matchingEquipment($input,$target); $created=$id===null;
             $before=$id===null?null:$this->equipment(new EntityId($id)); $old=$before?->jsonSerialize();
+            $isIntake = $created && $this->hasEquipmentPurchaseSchema();
+            if ($input->purchaseDate !== null && !$this->hasEquipmentPurchaseSchema()) {
+                throw new HttpFailure(503,'Aplica 019_compras_instalaciones.sql para registrar la compra.');
+            }
+            if (!$created && $target === null && ($input->purchaseDate !== null || ($old['purchaseDate'] ?? null) !== null)) {
+                throw new HttpFailure(409,'El serial o IMEI ya está registrado. Busca el equipo para trabajar con su ficha.');
+            }
+            if (!$created && $input->purchaseDate !== null && $input->purchaseDate !== ($old['purchaseDate'] ?? null)) {
+                throw new HttpFailure(409,'La fecha de compra del equipo queda fija después del alta.');
+            }
             $model=$this->query('SELECT m.activo,t.codigo FROM modelos m JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE m.id=?',[$input->modelId->value])->fetch();
             if (!$model || $model['codigo']!==$input->type->value || !$model['activo'] && ($old['modelId']??null)!==$input->modelId->value) { throw new HttpFailure(400,'Selecciona un modelo activo del tipo de equipo actual.'); }
             $state=$this->query('SELECT codigo FROM estados_equipo WHERE id=?',[$input->stateId->value])->fetchColumn();
             if ($state===false) { throw new HttpFailure(400,'Estado no disponible.'); }
+            if ($isIntake) {
+                $today = (new \DateTimeImmutable('today',new \DateTimeZone('America/Mexico_City')))->format('Y-m-d');
+                if ($input->purchaseDate === null || $input->purchaseDate > $today) {
+                    throw new HttpFailure(400,'Captura una fecha de compra válida que no sea posterior a hoy.');
+                }
+                if ($state !== 'ALMACEN' || $input->destination !== null || $input->parentId !== null || $input->line !== null) {
+                    throw new HttpFailure(400,'Registra la compra en Almacén y asigna el equipo después del alta.');
+                }
+                if ($input->type !== EquipmentType::Other && $input->serial === null) {
+                    throw new HttpFailure(400,'Captura el número de serie del fabricante.');
+                }
+                if ($input->type === EquipmentType::Phone && $input->imeis === []) {
+                    throw new HttpFailure(400,'Captura el IMEI del teléfono.');
+                }
+            }
+            $purchaseLocked = ($old['purchaseDate'] ?? null) !== null;
+            if ($purchaseLocked && (
+                $input->modelId->value !== $old['modelId'] || $input->serial !== $old['serial']
+                || ($input->code !== null && $input->code !== $old['code'])
+                || array_column($input->imeis,'value','slot') != array_column($old['imeis'],'value','slot')
+            )) {
+                throw new HttpFailure(409,'El modelo, el código, el serial y los IMEI quedan fijos después del alta de compra.');
+            }
             if ($state==='BAJA' && ($old['stateCode'] ?? null)!=='BAJA') {
                 throw new HttpFailure(409,'Usa Baja segura para registrar autorización, manejo de información y disposición.');
             }
@@ -541,8 +588,11 @@ trait ManagesEquipment
                     throw new HttpFailure(503,'Aplica 011_seguimiento_licencias.sql antes de registrar equipos nuevos.');
                 }
                 $code=$input->code??'INV-'.strtoupper(bin2hex(random_bytes(8)));
-                $this->query("INSERT INTO equipos (codigo_inventario,numero_serie,modelo_id,estado_id,nombre_equipo,descripcion,observaciones,creado_por,etapa_seguimiento)
-                    VALUES (?,?,?,?,?,?,?,?,'NUEVO')",[$code,$serial,$input->modelId->value,$input->stateId->value,$hostname,$description,$notes,$actor->value]);
+                $purchaseColumn = $isIntake ? ',fecha_compra' : '';
+                $purchaseValue = $isIntake ? ',?' : '';
+                $this->query("INSERT INTO equipos (codigo_inventario,numero_serie,modelo_id,estado_id,nombre_equipo,descripcion,observaciones,creado_por,etapa_seguimiento$purchaseColumn)
+                    VALUES (?,?,?,?,?,?,?,?,'NUEVO'$purchaseValue)",[$code,$serial,$input->modelId->value,$input->stateId->value,
+                        $hostname,$description,$notes,$actor->value,...($isIntake ? [$input->purchaseDate] : [])]);
                 $id=$this->connection()->lastInsertId();
             } else {
                 $code=$target===null?$old['code']:($input->code??$old['code']);
@@ -557,8 +607,10 @@ trait ManagesEquipment
                 $slots=array_column($imeis,'slot'); $values=array_column($imeis,'value');
                 foreach ($old['imeis'] as $imei) { if (!in_array($imei['slot'],$slots,true) && !in_array($imei['value'],$values,true)) { $imeis[]=$imei; } }
             }
-            $this->query('DELETE FROM equipo_imeis WHERE equipo_id=?',[$id]);
-            foreach ($imeis as $imei) { $this->query('INSERT INTO equipo_imeis (imei,equipo_id,ranura) VALUES (?,?,?)',[$imei['value'],$id,$imei['slot']]); }
+            if (!$purchaseLocked) {
+                $this->query('DELETE FROM equipo_imeis WHERE equipo_id=?',[$id]);
+                foreach ($imeis as $imei) { $this->query('INSERT INTO equipo_imeis (imei,equipo_id,ranura) VALUES (?,?,?)',[$imei['value'],$id,$imei['slot']]); }
+            }
             $destination=$input->destination;
             $returner = null;
             if ($destination !== null && (($destination->areaId === null) !== ($destination->locationId === null))) {
@@ -658,6 +710,13 @@ function handleEquipment(string $method, string $path, array $query, array $body
         return [200,$repo->equipmentResponsibles(queryText($query,'q',260),$id)];
     }
     if ($method==='GET' && $path==='/equipment') { return [200,$repo->equipmentPage($query)]; }
+    if ($method==='GET' && preg_match('#^/equipment/reports/(purchases|phones)$#D',$path,$report)) {
+        return [200,$repo->equipmentReport($report[1],$query)];
+    }
+    if ($method==='GET' && preg_match('#^/equipment/([1-9][0-9]{0,19})/delivery-label$#D',$path,$label)) {
+        queryFields($query,['assignmentId']);
+        return [200,$repo->equipmentLabelDelivery(new EntityId($label[1]),EntityId::optional($query['assignmentId'] ?? null))];
+    }
     if ($method==='POST' && $path==='/equipment') { $result=$repo->saveEquipment($actor,null,EquipmentInput::parse($body,false),$requestId); return [$result['created']?201:200,$result]; }
     if (preg_match('#^/equipment/([^/]+)$#D',$path,$m)) {
         $id=new EntityId($m[1]);

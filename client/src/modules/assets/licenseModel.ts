@@ -52,6 +52,9 @@ export interface License extends LicenseTerms {
   assigned: number;
   available: number | null;
   scheduledSeats: number | null;
+  scheduledRenewal: string | null;
+  supportsInstallations: boolean;
+  holders: string[];
   version: string;
 }
 
@@ -81,6 +84,8 @@ export function parseLicense(value: unknown): License {
     notes: nullableText(row.notes), periodId: row.periodId === null ? null : entityId(row.periodId),
     assigned: integer(row.assigned), available: row.available === null ? null : integer(row.available),
     scheduledSeats: row.scheduledSeats === null ? null : integer(row.scheduledSeats), version: text(row.version),
+    scheduledRenewal: nullableText(row.scheduledRenewal ?? null), supportsInstallations: row.supportsInstallations === true,
+    holders: Array.isArray(row.holders) ? row.holders.map(text) : [],
   };
 }
 
@@ -116,6 +121,7 @@ export function parseLicenseAssignments(value: unknown) {
       targetActive: row.targetActive, assignedAt: text(row.assignedAt), assignedBy: text(row.assignedBy),
       assignReference: text(row.assignReference), releasedAt: nullableText(row.releasedAt), releasedBy: nullableText(row.releasedBy),
       releaseReference: nullableText(row.releaseReference),
+      account: nullableText(row.account ?? null), installations: parseLicenseTargets(row.installations ?? []),
     };
   });
 }

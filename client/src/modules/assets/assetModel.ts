@@ -103,6 +103,7 @@ export interface AssetRecord extends AssetRef {
   location: string | null;
   owner: string | null;
   purchaseDate: string | null;
+  purchaseLocked?: boolean;
   arrivalDate: string | null;
   registeredAt: string;
   followup: 'nuevo' | 'anterior';
@@ -206,7 +207,7 @@ export function parseAsset(value: unknown): AssetRecord {
     assignmentId: nullableId(row.assignmentId), custodian: nullableText(row.custodian),
     responsibles: parseEquipmentResponsibles(row.responsibles ?? []),
     department: nullableText(row.department), location: nullableText(row.location), owner: nullableText(row.owner),
-    purchaseDate: nullableText(row.purchaseDate), arrivalDate: nullableText(row.arrivalDate),
+    purchaseDate: nullableText(row.purchaseDate), purchaseLocked: row.purchaseLocked === true, arrivalDate: nullableText(row.arrivalDate),
     registeredAt: text(row.registeredAt), followup: row.followup,
     provider: nullableText(row.provider), licenseStart: nullableText(row.licenseStart), licenseEnd: nullableText(row.licenseEnd),
     contractReference: nullableText(row.contractReference), classification: optionalKey(row.classification, assetClasses),

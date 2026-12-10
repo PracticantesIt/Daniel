@@ -29,7 +29,7 @@ export function parsePage<T>(value: unknown, parse: (value: unknown) => T): Page
 function nullableId(value: unknown): EntityId | null {
   return value === null ? null : entityId(value);
 }
-function deviceType(value: unknown): DeviceType {
+export function deviceType(value: unknown): DeviceType {
   return value === 'LAPTOP' || value === 'PC' || value === 'TELEFONO' || value === 'OTRO' ? value : invalid();
 }
 export interface EquipmentImei {
@@ -87,6 +87,7 @@ export interface EquipmentRecord {
   parentCode: string | null;
   components: LinkedEquipment[];
   createdAt: string;
+  purchaseDate?: string | null;
   version: string;
 }
 export const equipmentStatusChoices = [
@@ -156,6 +157,7 @@ export function parseEquipment(value: unknown): EquipmentRecord {
     parentCode: nullableText(r.parentCode),
     components: array(r.components, linked),
     createdAt: text(r.createdAt),
+    purchaseDate: nullableText(r.purchaseDate ?? null),
     version: text(r.version),
   };
 }
@@ -178,6 +180,7 @@ export interface EquipmentOptions {
   states: StateOption[];
   responsibles: ResponsibleOption[];
   parents: LinkedEquipment[];
+  purchaseIntake?: boolean;
 }
 export function parseResponsibleOptions(value: unknown): ResponsibleOption[] {
   return array(value, (value) => {
@@ -197,6 +200,7 @@ export function parseEquipmentOptions(value: unknown): EquipmentOptions {
     }),
     responsibles: parseResponsibleOptions(r.responsibles),
     parents: array(r.parents, linked),
+    purchaseIntake: r.purchaseIntake === true,
   };
 }
 export function parseEquipmentSaved(value: unknown): {
