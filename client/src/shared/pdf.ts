@@ -54,6 +54,15 @@ export function downloadPdf(bytes: Uint8Array, filename: string): void {
   anchor.click();
   anchor.remove();
 }
+
+export function showOrDownloadPdf(bytes: Uint8Array, filename: string, tab: Window | null): void {
+  if (tab && !tab.closed) {
+    try { displayPdf(tab,bytes); return; }
+    catch { tab.close(); }
+  }
+  downloadPdf(bytes,filename);
+}
+
 export async function downloadCustodyPdf(
   endpoint: string,
   csrf: string,

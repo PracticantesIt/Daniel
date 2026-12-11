@@ -202,6 +202,41 @@ function monochromeGraphic(ctx: CanvasRenderingContext2D, width: number, height:
   return { stride, bitmap };
 }
 
+function zebraLabelSize(dpi: LabelDpi) {
+  return { width:Math.round(40.64*dotsPerMm[dpi]),height:Math.round(30.48*dotsPerMm[dpi]) };
+}
+
+function zebraGraphic(ctx: CanvasRenderingContext2D) {
+  const { width,height } = ctx.canvas;
+  const { stride,bitmap } = monochromeGraphic(ctx,width,height);
+  const hex = Array.from(bitmap,(byte) => byte.toString(16).padStart(2,'0')).join('').toUpperCase();
+  return [
+    '^XA',
+    '^PW'+width,
+    '^LL'+height,
+    '^FO0,0^GFA,'+bitmap.length+','+bitmap.length+','+stride+','+hex+'^FS',
+    '^PQ1',
+    '^XZ',
+  ].join('\n');
+}
+
+export function zebraImageLabel(image: HTMLCanvasElement, dpi: LabelDpi): string {
+  const { width,height } = zebraLabelSize(dpi);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('El navegador no pudo preparar la impresión.');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0,0,width,height);
+  const margin = Math.round(dotsPerMm[dpi]);
+  const scale = Math.min((width-2*margin)/image.width,(height-2*margin)/image.height);
+  const w = Math.round(image.width*scale), h = Math.round(image.height*scale);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image,Math.floor((width-w)/2),Math.floor((height-h)/2),w,h);
+  return zebraGraphic(ctx);
+}
+
 export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   const logo = new Image();
   logo.src = base + 'grammer-logo.png';
@@ -209,8 +244,9 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   const density = dotsPerMm[dpi];
   const dot = (value: number) => Math.round((value * density) / 8);
   const canvas = document.createElement('canvas');
-  const width = (canvas.width = Math.round(40.64 * density));
-  const height = (canvas.height = Math.round(30.48 * density));
+  const { width,height } = zebraLabelSize(dpi);
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('El navegador no pudo preparar la etiqueta.');
 
@@ -248,17 +284,5 @@ export async function renderEquipmentLabel(label: ZebraLabel, dpi: LabelDpi) {
   fitText(ctx, 'ID ' + equipmentFolio(label.id), bodyX, dot(194), bodyWidth, dot(16), dot(10));
   fitText(ctx, label.model, margin, top + qrBox + dot(2), width - 2 * margin, dot(27), dot(17));
 
-  const { stride, bitmap } = monochromeGraphic(ctx, width, height);
-  const hex = Array.from(bitmap, (byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase();
-  const zpl = [
-    '^XA',
-    '^PW' + width,
-    '^LL' + height,
-    '^FO0,0^GFA,' + bitmap.length + ',' + bitmap.length + ',' + stride + ',' + hex + '^FS',
-    '^PQ1',
-    '^XZ',
-  ].join('\n');
-  return { canvas, zpl };
+  return { canvas, zpl:zebraGraphic(ctx) };
 }

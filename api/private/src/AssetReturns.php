@@ -127,7 +127,7 @@ trait ManagesAssetReturns
 
     private function finishReturn(UserId $actor, EntityId $assignment, array $context, array $draft, array $input, string $requestId, ?string $sharedAttachment = null): string
     {
-        if (!$draft['printed']) { throw new HttpFailure(409,'Abre el comprobante de esta revisión para imprimirlo antes de registrar la recepción.'); }
+        if (!$draft['printed']) { throw new HttpFailure(409,'Genera el acta de esta revisión antes de registrar la recepción.'); }
         $checklist = $draft['checklist'];
         $receipt = ['deliveredBy'=>$input['deliveredBy'],'receivedBy'=>$input['receivedBy'],'evidence'=>$input['evidence']];
         $movement = $this->recordAssetMovement($actor,'equipo',new EntityId($context['equipmentId']),[
@@ -392,7 +392,7 @@ function returnPrepareInput(array $body): array
 function returnReceiptInput(array $body, ?string $pdf, bool $group = false): array
 {
     exactFields($body,['printed','deliveredBy','receivedBy',...($group ? [] : ['version']),...($pdf === null ? ['evidence'] : [])]);
-    if ($body['printed'] !== true) { throw new HttpFailure(400,'Confirma que imprimiste el comprobante.'); }
+    if ($body['printed'] !== true) { throw new HttpFailure(400,'Confirma la entrega y las firmas del acta.'); }
     $input = ['deliveredBy'=>dataText($body['deliveredBy'],180),
         'receivedBy'=>dataText($body['receivedBy'],180),
         'evidence'=>$pdf === null ? dataText($body['evidence'],500) : 'Acta de devolución firmada (PDF)'];

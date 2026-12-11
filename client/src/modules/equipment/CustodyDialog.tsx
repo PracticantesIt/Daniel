@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Download, FileText } from 'lucide-react';
+import { Download, FileText, Send } from 'lucide-react';
 import { ApiError, downloadDocx } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { mexicoToday, parsePrices, peso } from '../../shared/custody';
 import { SignedCustodySection } from '../assets/AssetAuditViews';
+import { CustodyLinksDialog } from '../assets/CustodyLinksDialog';
 import { errorMessage } from '../../shared/types';
 import type { CatalogModel, EntityId, Session } from '../../shared/types';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
@@ -26,6 +27,7 @@ export function CustodyDialog({
   const prices = useResource('/prices?modelId=' + record.modelId, parsePrices, onExpired);
   const [archiveRevision, setArchiveRevision] = useState(0);
   const [document, setDocument] = useState<EntityId | null>(null);
+  const [digital, setDigital] = useState<EntityId | null>(null);
   const [date, setDate] = useState(mexicoToday);
   const [model, setModel] = useState(record.model);
   const [priceId, setPriceId] = useState('manual');
@@ -41,7 +43,7 @@ export function CustodyDialog({
   const availablePrices = prices.data?.filter((p) => p.currency === currency) ?? [];
   const selected = availablePrices.find((p) => p.id === priceId);
   const amount = priceId === 'manual' ? manual : (selected?.amount ?? '');
-  async function download(endpoint: string, body: object, format: 'pdf' | 'word') {
+  async function generate(endpoint: string, body: object, format: 'pdf' | 'word' | 'digital') {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -51,9 +53,11 @@ export function CustodyDialog({
         await downloadDocx(endpoint, { method: 'POST', body, csrf: session.csrfToken });
       else {
         const { downloadCustodyPdf } = await import('../../shared/pdf');
-        setDocument(await downloadCustodyPdf(endpoint,session.csrfToken,body,record.type));
+        const id = await downloadCustodyPdf(endpoint,session.csrfToken,body,record.type,format==='digital' ? 'archive' : undefined);
+        if (format==='digital') setDigital(id);
+        else setDocument(id);
       }
-      setNotice('Resguardo descargado. Selecciona Enviar para firma en la lista de resguardos.');
+      setNotice(format==='digital' ? 'Resguardo guardado para firma por correo.' : 'Resguardo descargado.');
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
@@ -66,8 +70,10 @@ export function CustodyDialog({
   function submit(event: FormEvent) {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const format = submitter instanceof HTMLButtonElement && submitter.value === 'word' ? 'word' : 'pdf';
-    void download(
+    const choice = submitter instanceof HTMLButtonElement ? submitter.value : '';
+    const format = choice==='word' || choice==='digital' ? choice : 'pdf';
+    if (format==='digital' && !people.length) return;
+    void generate(
       '/equipment/' + record.id + '/custody',
       {
         date,
@@ -83,7 +89,7 @@ export function CustodyDialog({
     );
   }
   return (
-    <RecordDialog
+    <><RecordDialog
       title="Hoja de resguardo"
       subtitle={record.model + ' · ID ' + equipmentFolio(record.id) + (record.serial ? ' · Serie ' + record.serial : '')}
       busy={busy}
@@ -231,6 +237,7 @@ export function CustodyDialog({
             {notice}
           </div>
         )}
+        {!people.length && <p className="field-hint">Asigna el equipo a un responsable para generar un resguardo para firma por correo.</p>}
         <div className="dialog-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>
             Cerrar
@@ -238,6 +245,10 @@ export function CustodyDialog({
           <button className="primary-button" disabled={busy || (priceId !== 'manual' && !selected)}>
             <Download size={16} />
             {busy ? 'Preparando…' : 'Generar y descargar PDF'}
+          </button>
+          <button type="submit" name="format" value="digital" className="secondary-button"
+            disabled={busy || !people.length || (priceId !== 'manual' && !selected)}>
+            <Send size={16} aria-hidden="true" /> Generar resguardo digital
           </button>
           <button
             type="submit"
@@ -254,5 +265,8 @@ export function CustodyDialog({
         <SignedCustodySection equipment={record.id} session={session} onExpired={onExpired} revision={archiveRevision} focused={document} />
       </div>
     </RecordDialog>
+    {digital && <CustodyLinksDialog id={digital} session={session} onExpired={onExpired}
+      onClose={() => { setDigital(null); setArchiveRevision((current) => current + 1); }} />}
+    </>
   );
 }

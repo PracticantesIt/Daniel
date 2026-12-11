@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Download, ImageIcon, Printer } from 'lucide-react';
 import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
@@ -6,6 +6,8 @@ import { parseEquipment } from '../../shared/records';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 import { errorMessage, nullableText, object } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
+import { readZebraSettings, sendZebraImage } from '../../shared/zebraPrint';
+import { LabelSettingsDialog } from './LabelSettingsDialog';
 
 function parseDelivery(value: unknown) {
   const row = object(value);
@@ -13,15 +15,17 @@ function parseDelivery(value: unknown) {
     receivedBy:nullableText(row.receivedBy),area:nullableText(row.area)};
 }
 
-export function DeliveryLabelDialog({ equipmentId, assignmentId, onClose, onExpired, onPrint }: {
-  equipmentId: EntityId; assignmentId?: EntityId; onClose: () => void; onExpired: () => void; onPrint?: () => void;
+export function DeliveryLabelDialog({ equipmentId, assignmentId, onClose, onExpired }: {
+  equipmentId: EntityId; assignmentId?: EntityId; onClose: () => void; onExpired: () => void;
 }) {
   const query = assignmentId ? '?assignmentId=' + assignmentId : '';
   const delivery = useResource('/equipment/' + equipmentId + '/delivery-label' + query,parseDelivery,onExpired);
   const [preview, setPreview] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState<'preview'|'download'|'print'|null>(null);
+  const [configuring, setConfiguring] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  const busy = working !== null;
   const id = equipmentFolio(equipmentId);
   const equipment = delivery.data?.equipment;
   const imei = equipment?.imeis.map(({value}) => value).join(' / ') ?? '';
@@ -30,12 +34,17 @@ export function DeliveryLabelDialog({ equipmentId, assignmentId, onClose, onExpi
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const button = (event.nativeEvent as SubmitEvent).submitter;
+    const action = button instanceof HTMLButtonElement && (button.value==='download' || button.value==='print')
+      ? button.value : 'preview';
+    const settings = action==='print' ? readZebraSettings() : null;
+    setNotice('');
+    setError('');
+    if (action==='print' && !settings) { setConfiguring(true); return; }
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? '').trim();
     const serial = value('serial');
-    setBusy(true);
-    setError('');
-    setPreview('');
+    setWorking(action);
     try {
       if (!/^[\x21-\x7E]{1,100}$/.test(serial) || /^(?:NA|N\/A|NULL)$/i.test(serial)) {
         throw new Error('Escribe el número de serie real del equipo, sin espacios.');
@@ -45,19 +54,31 @@ export function DeliveryLabelDialog({ equipmentId, assignmentId, onClose, onExpi
       const labelImei = imei || value('imei');
       if (manualImei && !/^\d{15}$/.test(labelImei)) throw new Error('Captura los 15 dígitos del IMEI.');
       const { renderDeliveryLabel } = await import('../../shared/deliveryLabel');
-      const file = await renderDeliveryLabel({ id,serial,imei:labelImei,name,deliveredBy,receivedBy,area,
+      const canvas = await renderDeliveryLabel({ id,serial,imei:labelImei,name,deliveredBy,receivedBy,area,
         password:String(form.get('password') ?? '') });
-      setPreview(URL.createObjectURL(file));
+      const image = canvas.toDataURL('image/png');
+      setPreview(image);
+      if (settings) {
+        await sendZebraImage(settings,canvas);
+        setNotice('Etiqueta enviada a '+settings.printer.name+'.');
+      } else if (action==='download') {
+        const link = document.createElement('a');
+        link.href = image;
+        link.download = 'etiqueta-entrega-'+id+'.png';
+        document.body.append(link);
+        link.click();
+        link.remove();
+      }
     } catch (failure: unknown) { setError(errorMessage(failure)); }
-    finally { setBusy(false); }
+    finally { setWorking(null); }
   }
 
-  return <RecordDialog title="Etiqueta digital de entrega" subtitle={equipment ? equipment.model + ' · ID ' + id : 'ID ' + id}
+  return <><RecordDialog title="Etiqueta digital de entrega" subtitle={equipment ? equipment.model + ' · ID ' + id : 'ID ' + id}
     onClose={onClose} busy={busy} wide>
     {delivery.loading ? <EmptyState loading /> : delivery.error ? <p className="message error" role="alert">{delivery.error}
       <button type="button" className="text-button" onClick={delivery.reload}>Reintentar</button></p> : equipment &&
     <form onSubmit={(event) => void prepare(event)} autoComplete="off"
-      onChange={() => setPreview('')}>
+      onChange={() => { setPreview(''); setNotice(''); setError(''); }}>
       <fieldset className="form-grid" disabled={busy}>
         <label className="field"><span>Nombre del equipo</span>
           <input className="form-input" name="name" defaultValue={equipment.hostname || equipment.model} maxLength={150} required />
@@ -83,24 +104,27 @@ export function DeliveryLabelDialog({ equipmentId, assignmentId, onClose, onExpi
         </label>
         <label className="field form-span"><span>Contraseña de desbloqueo</span>
           <input className="form-input" name="password" type="password" autoComplete="new-password" maxLength={64} />
-          <small className="field-hint">Aparece en el archivo descargado. El QR contiene el número de serie.</small>
+          <small className="field-hint">Se muestra en la etiqueta. El QR contiene el número de serie.</small>
         </label>
       </fieldset>
       {error && <p className="message error" role="alert">{error}</p>}
+      {notice && <p className="message success" role="status">{notice}</p>}
       {preview && <figure className="delivery-label-preview">
         <img src={preview} alt={'Etiqueta de entrega del equipo ' + id + ' con código QR de serie'} />
       </figure>}
       <div className="dialog-actions">
-        {onPrint && <button type="button" className="secondary-button" onClick={onPrint} disabled={busy}>
-          <Printer size={16} aria-hidden="true" /> Zebra
-        </button>}
-        {preview && <a href={preview} download={'etiqueta-entrega-' + id + '.png'} className="primary-button">
-          <Download size={16} aria-hidden="true" /> Descargar etiqueta
-        </a>}
-        <button type="submit" className={preview ? 'secondary-button' : 'primary-button'} disabled={busy}>
-          <ImageIcon size={16} aria-hidden="true" /> {busy ? 'Preparando…' : 'Preparar etiqueta'}
+        <button type="submit" value="preview" className="secondary-button" disabled={busy}>
+          <ImageIcon size={16} aria-hidden="true" /> {working==='preview' ? 'Preparando…' : 'Ver etiqueta'}
+        </button>
+        <button type="submit" value="download" className="primary-button" disabled={busy}>
+          <Download size={16} aria-hidden="true" /> {working==='download' ? 'Preparando…' : 'Descargar etiqueta digital'}
+        </button>
+        <button type="submit" value="print" className="secondary-button" disabled={busy}>
+          <Printer size={16} aria-hidden="true" /> {working==='print' ? 'Enviando…' : 'Imprimir en Zebra'}
         </button>
       </div>
     </form>}
-  </RecordDialog>;
+  </RecordDialog>
+  {configuring && <LabelSettingsDialog onClose={() => setConfiguring(false)} />}
+  </>;
 }

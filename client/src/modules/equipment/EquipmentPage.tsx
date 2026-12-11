@@ -589,6 +589,12 @@ export function EquipmentPage({
                   Hoja de resguardo
                 </button>
               )}
+              {writer && <button type="button" className="secondary-button" onClick={() => {
+                setView(null);
+                printLabel(view);
+              }}>
+                <Printer size={16} aria-hidden="true" /> Imprimir etiqueta de inventario
+              </button>}
               {writer && (
                 <button
                   className="primary-button compact-button"
@@ -616,8 +622,7 @@ export function EquipmentPage({
       )}
       {labelSettings && <LabelSettingsDialog onClose={() => setLabelSettings(false)} />}
       {deliveryLabel && <DeliveryLabelDialog
-        equipmentId={deliveryLabel.id} onClose={() => setDeliveryLabel(null)} onExpired={onExpired}
-        onPrint={() => { setDeliveryLabel(null); printLabel(deliveryLabel); }} />}
+        equipmentId={deliveryLabel.id} onClose={() => setDeliveryLabel(null)} onExpired={onExpired} />}
       {returnAct && <ReturnActDialog name={returnAct.model} people={returnAct.responsibles ?? []}
         session={session} onExpired={onExpired} onClose={() => setReturnAct(null)} onSaved={() => {
           list.reload();

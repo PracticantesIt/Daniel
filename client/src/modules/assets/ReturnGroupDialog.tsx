@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, Printer, Tag } from 'lucide-react';
+import { Archive, Download, Printer, Tag } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { LinkButton } from '../../shared/LinkButton';
 import { mexicoToday } from '../../shared/custody';
-import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
+import { openPdfWindow, showOrDownloadPdf } from '../../shared/pdf';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
@@ -110,10 +110,9 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
     const printable = await send('/print',{ items:versions(records) });
     remember(printable);
     setItems(printable);
-    if (tab && !tab.closed) displayPdf(tab,bytes);
-    else downloadPdf(bytes,'acta-conjunta-de-devolucion.pdf');
+    showOrDownloadPdf(bytes,'acta-conjunta-de-devolucion.pdf',tab);
   }
-  async function generate(event?: FormEvent<HTMLFormElement>) {
+  async function generate(action: 'download'|'preview', event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (busy || !included.length) return;
     const form = event ? new FormData(event.currentTarget) : null;
@@ -124,7 +123,9 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
         try { return { assignmentId:item.assignmentId,...checklistInput(item,form,item.assignmentId+'-',String(form.get('date') ?? '')) }; }
         catch (failure: unknown) { throw new Error(item.model+' · '+errorMessage(failure)); }
       }) : null;
-      try { tab = openPdfWindow(); } catch { /* The same PDF can be downloaded. */ }
+      if (action==='preview') {
+        try { tab = openPdfWindow(); } catch { /* Descarga el PDF si el navegador bloquea la pestaña. */ }
+      }
       const saved = input ? await send('',{ items:input }) : included;
       remember(saved);
       setItems(saved);
@@ -200,7 +201,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                   {membershipMismatch && <p className="field-hint">Para continuar con otra selección, cambia los equipos del acta guardada.</p>}
             </div>}
             {!equipment.length && !items && <p>Esta persona ya no tiene equipos asignados.</p>}
-            {!items && included.length > 0 && <form className="return-form" onSubmit={(event) => void generate(event)}>
+            {!items && included.length > 0 && <form className="return-form" onSubmit={(event) => void generate('download',event)}>
               <div className="return-group-controls">
                 <label className="field"><span>Fecha de devolución</span>
                   <input className="form-input" name="date" type="date" required min="1900-01-01" max={mexicoToday()}
@@ -220,20 +221,25 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                 <ReturnChecklistFields data={item} busy={busy} prefix={item.assignmentId+'-'} />
               </section>)}
               <div className="dialog-actions">
-                {sameGroup && <button type="button" className="secondary-button" disabled={busy} onClick={() => void generate()}>
-                  Abrir acta guardada
+                {sameGroup && <button type="button" className="secondary-button" disabled={busy} onClick={() => void generate('download')}>
+                  Descargar acta guardada
                 </button>}
                 <button type="submit" className="primary-button" disabled={busy || membershipMismatch}>
-                  <Printer size={16} /> Generar una sola acta ({included.length})
+                  <Download size={16} aria-hidden="true" /> Guardar y descargar acta PDF ({included.length})
                 </button>
               </div>
             </form>}
             {items && <>
               <div className="registry-section-heading">
                 <h3>{items.length} {items.length === 1 ? 'equipo en el acta' : 'equipos en el acta'}</h3>
-                <button type="button" className="secondary-button" disabled={busy} onClick={() => void generate()}>
-                  <Printer size={16} /> Abrir acta editable
-                </button>
+                <div className="registry-actions">
+                  <button type="button" className="primary-button" disabled={busy} onClick={() => void generate('download')}>
+                    <Download size={16} aria-hidden="true" /> Descargar acta PDF editable
+                  </button>
+                  <button type="button" className="secondary-button" disabled={busy} onClick={() => void generate('preview')}>
+                    <Printer size={16} aria-hidden="true" /> Abrir para imprimir
+                  </button>
+                </div>
               </div>
               <ul className="return-group-names">{items.map((item) => <li key={item.assignmentId}>{item.model}</li>)}</ul>
               {items.every(({draft}) => draft?.printed) && <form className="return-form" onSubmit={complete}>

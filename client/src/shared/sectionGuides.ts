@@ -32,12 +32,12 @@ function equipmentGuide(
         title: 'Hoja de resguardo',
         description:
           'Abre Resguardo en la fila del equipo. Revisa la fecha, el modelo y el precio en '+currency+
-          '. Pulsa Generar y descargar PDF.',
+          '. Para firmar por correo, pulsa Generar resguardo digital.',
       },
       {
         title: 'Enviar para firma',
         description:
-          'Envía el enlace por correo desde la lista de resguardos. Cuando todos los responsables firmen, consulta Resguardos firmados.',
+          'En Firmas del resguardo, envía el enlace por correo. Cuando todos los responsables firmen, consulta Resguardos firmados.',
       },
     ],
   };

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleAlert, CircleCheck, Clock, Printer, Tag, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Download, Printer, Tag, Upload } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
-import { displayPdf, downloadPdf, openPdfWindow } from '../../shared/pdf';
+import { openPdfWindow, showOrDownloadPdf } from '../../shared/pdf';
 import { PersonChoiceField } from '../../shared/PersonChoiceField';
 import { parseEquipmentOptions } from '../../shared/records';
 import { responsiblePickerChoices } from '../../shared/responsibles';
@@ -52,8 +52,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const { renderReturnPdf } = await import('./returnPdf');
     const bytes = await renderReturnPdf(assignment,draft);
     await save('/print',{ version:draft.version });
-    if (tab && !tab.closed) displayPdf(tab,bytes);
-    else downloadPdf(bytes,'acta-devolucion.pdf');
+    showOrDownloadPdf(bytes,'acta-devolucion.pdf',tab);
   }
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +60,6 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     const form = new FormData(event.currentTarget);
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const generate = submitter instanceof HTMLButtonElement && submitter.value === 'generate';
-    let tab: Window | null = null;
     setBusy(true); setError('');
     try {
       const selected = form.get('responsibleSelection');
@@ -69,18 +67,17 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
         throw new Error('Selecciona en la lista a la persona asignada al equipo.');
       }
       const input = checklistInput(data,form);
-      if (generate) tab = reservePdfTab();
       const saved = await save('',input);
       setEditing(false);
       setSignedFile(null);
       onSaved();
-      if (generate && saved.draft) await issueAct(saved.draft,tab);
-    } catch (failure: unknown) { tab?.close(); failed(failure); }
+      if (generate && saved.draft) await issueAct(saved.draft,null);
+    } catch (failure: unknown) { failed(failure); }
     finally { setBusy(false); }
   }
-  async function print() {
+  async function generateAct(preview: boolean) {
     if (!data?.draft || busy) return;
-    const tab = reservePdfTab();
+    const tab = preview ? reservePdfTab() : null;
     setBusy(true); setError('');
     try {
       await issueAct(data.draft,tab);
@@ -149,9 +146,14 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
           <section className="return-receipt">
             <div className="registry-section-heading">
               <h3>Documentos de cierre</h3>
-              <button className="secondary-button" type="button" onClick={() => void print()} disabled={busy}>
-                <Printer size={16} /> {closed ? 'Volver a generar acta' : 'Generar acta para firma'}
-              </button>
+              <div className="registry-actions">
+                <button className="primary-button" type="button" onClick={() => void generateAct(false)} disabled={busy}>
+                  <Download size={16} aria-hidden="true" /> Descargar acta {closed ? 'PDF' : 'PDF editable'}
+                </button>
+                <button className="secondary-button" type="button" onClick={() => void generateAct(true)} disabled={busy}>
+                  <Printer size={16} aria-hidden="true" /> Abrir para imprimir
+                </button>
+              </div>
             </div>
             {draft.receipt ? (
               <><dl className="registry-facts">
@@ -210,7 +212,7 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
         {onCancel && <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button>}
         <button className="secondary-button" type="submit" disabled={busy}>Guardar checklist</button>
         <button className="primary-button" type="submit" value="generate" disabled={busy}>
-          <Printer size={16} /> Guardar y generar acta
+          <Download size={16} aria-hidden="true" /> Guardar y descargar acta PDF
         </button>
       </div>
     </form>

@@ -1,5 +1,5 @@
 import { base } from './api';
-import { labelDpis, renderEquipmentLabel } from './equipmentLabel';
+import { labelDpis, renderEquipmentLabel, zebraImageLabel } from './equipmentLabel';
 import type { LabelDpi, ZebraLabel } from './equipmentLabel';
 
 export interface ZebraPrinter {
@@ -125,9 +125,9 @@ export async function discoverZebras(): Promise<ZebraPrinter[]> {
   return [...printers.values()];
 }
 
-export function sendZebraLabel(settings: ZebraSettings, label: ZebraLabel): Promise<void> {
+function sendZebraJob(settings: ZebraSettings, render: () => string | Promise<string>): Promise<void> {
   const job = printQueue.then(async () => {
-    const [sdk, { zpl }] = await Promise.all([loadBrowserPrint(), renderEquipmentLabel(label, settings.dpi)]);
+    const [sdk, zpl] = await Promise.all([loadBrowserPrint(), render()]);
     const printer = new sdk.Device(settings.printer);
     await zebraRequest<void>(
       (success, failure) => printer.send(zpl, success, failure),
@@ -137,4 +137,12 @@ export function sendZebraLabel(settings: ZebraSettings, label: ZebraLabel): Prom
   });
   printQueue = job.catch(() => {});
   return job;
+}
+
+export function sendZebraLabel(settings: ZebraSettings, label: ZebraLabel): Promise<void> {
+  return sendZebraJob(settings,async () => (await renderEquipmentLabel(label,settings.dpi)).zpl);
+}
+
+export function sendZebraImage(settings: ZebraSettings, canvas: HTMLCanvasElement): Promise<void> {
+  return sendZebraJob(settings,() => zebraImageLabel(canvas,settings.dpi));
 }
