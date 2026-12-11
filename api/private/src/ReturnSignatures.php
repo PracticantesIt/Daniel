@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/ReturnSignatureMail.php';
 
 const RETURN_ACCEPTANCE = 'Leí el acta de devolución y confirmo la entrega de los equipos y accesorios según lo descrito en el documento.';
 
@@ -9,6 +10,7 @@ interface ReturnSignatureRepository
 {
     public function returnSignature(EntityId $assignment): array;
     public function issueReturnSignature(UserId $actor, EntityId $assignment, array $versions, string $pdf, string $requestId): array;
+    public function emailReturnSignature(UserId $actor, EntityId $document, ?string $address, callable $deliver, string $requestId): array;
     public function returnSignaturePdf(EntityId $id): DocumentDownload;
     public function openReturnSignatureLink(string $token, ?string $payroll, bool $pdf): array|DocumentDownload;
     public function acceptReturnSignatureLink(string $token, ?string $payroll, string $hash, string $requestId): array;
@@ -16,6 +18,8 @@ interface ReturnSignatureRepository
 
 trait ManagesReturnSignatures
 {
+    use SendsReturnSignatureMail;
+
     private ?bool $returnSignatureSchema = null;
 
     private function hasReturnSignatureSchema(): bool
@@ -65,17 +69,19 @@ trait ManagesReturnSignatures
 
     public function returnSignature(EntityId $assignment): array
     {
-        if (!$this->hasReturnSignatureSchema()) { return ['enabled'=>false,'signature'=>null]; }
-        return $this->transaction(function () use ($assignment): array {
-            $row = $this->query('SELECT f.id,f.nombre,f.area,f.equipos,f.fecha,f.pdf_sha256,f.vence_en,f.firmada_en,
-                f.verificacion,f.texto_aceptacion,(f.vence_en <= UTC_TIMESTAMP(6)) AS vencida
+        if (!$this->hasReturnSignatureSchema()) { return ['enabled'=>false,'mailSchema'=>false,'signature'=>null]; }
+        $mailSchema = $this->hasReturnSignatureMailSchema();
+        return $this->transaction(function () use ($assignment,$mailSchema): array {
+            $row = $this->query('SELECT f.id,f.responsable_id,f.token_sha256,f.nombre,f.area,f.equipos,f.fecha,f.pdf_sha256,
+                f.vence_en,f.firmada_en,f.verificacion,f.texto_aceptacion,(f.vence_en <= UTC_TIMESTAMP(6)) AS vencida
                 FROM actas_devolucion_firma_asignaciones a JOIN actas_devolucion_firmas f ON f.id=a.acta_id
                 WHERE a.asignacion_id=? ORDER BY f.id DESC LIMIT 1',[$assignment->value])->fetch();
             $signature = null;
             if ($row && $this->returnSignatureContexts($this->returnSignatureVersions((string)$row['id']),false,$row['firmada_en']!==null)) {
                 $signature = $this->returnSignatureRecord($row);
+                if ($mailSchema) { $signature += $this->returnSignatureMailStatus($row); }
             }
-            return ['enabled'=>true,'signature'=>$signature];
+            return ['enabled'=>true,'mailSchema'=>$mailSchema,'signature'=>$signature];
         });
     }
 
@@ -141,10 +147,15 @@ trait ManagesReturnSignatures
     private function returnSignatureLinkRow(string $token, bool $lock): array
     {
         if (!$this->hasReturnSignatureSchema()) { throw new HttpFailure(404,'Enlace no disponible.'); }
+        $digest = hash('sha256',$token,true);
+        $alias = $this->hasReturnSignatureMailSchema() ? $this->query("SELECT acta_id,token_base_sha256
+            FROM actas_devolucion_correos WHERE token_sha256=? AND revocado_en IS NULL AND estado<>'ERROR'",[$digest])->fetch() : false;
+        $filter = $alias ? 'f.id=? AND f.token_sha256=?' : 'f.token_sha256=?';
+        $params = $alias ? [(string)$alias['acta_id'],$alias['token_base_sha256']] : [$digest];
         $payroll = $this->responsiblePayroll('r');
         $row = $this->query("SELECT f.id,f.pdf_sha256,f.nombre,f.equipos,f.fecha,f.texto_aceptacion,f.firmada_en,$payroll AS nomina
             FROM actas_devolucion_firmas f JOIN responsables r ON r.id=f.responsable_id AND r.activo=1
-            WHERE f.token_sha256=? AND f.vence_en>UTC_TIMESTAMP(6)".($lock ? ' FOR UPDATE' : ''),[hash('sha256',$token,true)])->fetch();
+            WHERE $filter AND f.vence_en>UTC_TIMESTAMP(6)".($lock ? ' FOR UPDATE' : ''),$params)->fetch();
         if (!$row) { throw new HttpFailure(404,'El enlace del acta no está disponible. Solicita uno vigente a TI.'); }
         return $row;
     }

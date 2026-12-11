@@ -190,20 +190,27 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                     queryFields($request['query'] ?? [],[]);
                     [$status,$payload] = handleReturnSignature($method,$returnSignature,$returnForm ? $request['returnFields'] : $body,
                         $returnForm ? $request['readReturnPdf']() : null,$repo,$actor,$requestId);
-                } elseif ($method==='POST' && preg_match('#^/assets/custody/([1-9][0-9]{0,19})/confirmations/email$#D',$path,$confirmation)) {
+                    if (is_array($payload) && isset($payload['mailSchema'])) {
+                        $payload['mailReady'] = $payload['mailSchema'] && custodyMailTransport($config)!==null;
+                    }
+                } elseif ($method==='POST' && preg_match('#^/assets/(?:custody/([1-9][0-9]{0,19})/confirmations|actas-firma/([1-9][0-9]{0,19}))/email$#D',$path,$confirmation)) {
                     queryFields($request['query'] ?? [],[]);
-                    exactFields($body,['assignmentId','email']);
+                    $returnAct = isset($confirmation[2]);
+                    exactFields($body,$returnAct ? ['email'] : ['assignmentId','email']);
                     $transport = custodyMailTransport($config);
                     if ($transport===null) { throw new HttpFailure(503,'El envío por correo no está disponible desde el servidor.'); }
                     limit($repo,$config,'custody-mail',(string)$actor->value,16);
                     $appOrigin = origin($config,$request);
-                    $deliver = static function (array $delivery) use ($config,$transport,$appOrigin): void {
+                    $deliver = static function (array $delivery) use ($config,$transport,$appOrigin,$returnAct): void {
                         $url = custodyMailLink($appOrigin,$config['base_path'],$config['database_key'] ?? 'vieja',
-                            $delivery['token'],$delivery['requiresPayroll']);
-                        sendCustodyMail($config,$transport,$delivery,$url);
+                            $delivery['token'],$delivery['requiresPayroll'],$returnAct);
+                        sendCustodyMail($config,$transport,$delivery,$url,$returnAct);
                     };
-                    $payload = $repo->emailCustodyLink($actor,new EntityId($confirmation[1]),EntityId::parse($body['assignmentId']),
-                        $body['email']===null ? null : custodyMailAddress($body['email']),$deliver,$requestId);
+                    $address = $body['email']===null ? null : custodyMailAddress($body['email']);
+                    $payload = $returnAct
+                        ? $repo->emailReturnSignature($actor,new EntityId($confirmation[2]),$address,$deliver,$requestId)
+                        : $repo->emailCustodyLink($actor,new EntityId($confirmation[1]),EntityId::parse($body['assignmentId']),
+                            $address,$deliver,$requestId);
                 } elseif ($signedUpload) {
                     queryFields($request['query'] ?? [],[]);
                     $assignment = new EntityId(explode('/',$path)[3]);

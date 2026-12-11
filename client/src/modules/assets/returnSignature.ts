@@ -21,10 +21,17 @@ export function parseReturnSignature(value: unknown) {
     id:entityId(row.id),name:text(row.name),area:text(row.area),model:text(row.model),date:text(row.date),
     originalHash:text(row.originalHash),expiresAt:text(row.expiresAt),expired:row.expired===true,
     confirmedAt:nullableText(row.confirmedAt),verification:nullableText(row.verification),acceptance:text(row.acceptance),
+    mailReady:result.mailReady===true,email:nullableText(row.email ?? null),
+    sentTo:nullableText(row.sentTo ?? null),sentAt:nullableText(row.sentAt ?? null),
   };
 }
 
 export type ReturnSignature = NonNullable<ReturnType<typeof parseReturnSignature>>;
+
+export async function emailReturnSignature(document: EntityId, email: string | null, csrf: string) {
+  const data = object(await api('/assets/actas-firma/'+document+'/email',{method:'POST',body:{email},csrf}));
+  return {email:text(data.email),sentAt:text(data.sentAt)};
+}
 
 export async function issueReturnSignature(records: readonly ReturnDetail[], pdf: Uint8Array, csrf: string): Promise<IssuedReturnSignature> {
   const first = records[0];

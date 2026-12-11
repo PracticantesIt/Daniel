@@ -1204,13 +1204,14 @@ scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y ar
         'Archiva el resguardo firmado por enlace sin exigir un PDF subido.');
 });
 
-scenario('MariaDB acta por enlace: firma la revisión exacta de dos equipos sin cerrar la devolución', function () use ($config,$data,$admin,$reader,$returnInputs,$migration) {
+scenario('MariaDB acta por correo: envía y firma la revisión exacta sin cerrar la devolución', function () use ($config,$data,$admin,$reader,$returnInputs,$migration) {
     $migration->exec('DELETE FROM auth_limites');
-    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/022_firma_actas_devolucion.sql');
     for ($n=0; $n<2; $n++) {
-        $statement=$migration->query($sql);
-        while ($statement->nextRowset()) {}
-        $statement->closeCursor();
+        foreach (['022_firma_actas_devolucion.sql','023_envio_actas_devolucion.sql'] as $file) {
+            $statement=$migration->query(file_get_contents(dirname(__DIR__).'/database/migrations/'.$file));
+            while ($statement->nextRowset()) {}
+            $statement->closeCursor();
+        }
     }
     $repo = new Inventory\DatabaseRepository($config);
     $api = static fn(string $method,string $path,array $body=[],array $query=[],bool $readOnly=false): array=>
@@ -1264,6 +1265,35 @@ scenario('MariaDB acta por enlace: firma la revisión exacta de dos equipos sin 
     $original=$public('documento',$proof);
     check($original['status']===200 && $original['body']->bytes===$pdf && $original['headers']['Content-Type']==='application/pdf',
         'El usuario revisa el PDF guardado en el enlace.');
+    $actor=new Inventory\UserId($admin['body']['user']['id']);
+    $recipient='persona-acta@example.test';
+    $document=new Inventory\EntityId($replacement['id']);
+    check($api('POST','/assets/actas-firma/'.$document->value.'/email',['email'=>$recipient],[],true)['status']===403,
+        'Una cuenta de consulta no puede enviar actas.');
+    $sendAttempt=null;
+    try {
+        $repo->emailReturnSignature($actor,$document,$recipient,static function (array $delivery) use (&$sendAttempt): void {
+            $sendAttempt=$delivery;
+            throw new Inventory\HttpFailure(502,'Falla de correo simulada.');
+        },'fallo-correo-acta');
+        throw new RuntimeException('Se esperaba la falla del correo.');
+    } catch (Inventory\HttpFailure $failure) {
+        check($failure->status===502,'El remitente devuelve el error de entrega.');
+    }
+    check($sendAttempt && $public('revisar',array_replace($proof,['token'=>$sendAttempt['token']]))['status']===404,
+        'Un intento fallido queda invalidado.');
+    $sent=[];
+    $deliver=static function (array $delivery) use (&$sent): void { $sent[]=$delivery; };
+    $firstSend=$repo->emailReturnSignature($actor,$document,$recipient,$deliver,'envio-acta');
+    check($firstSend===$repo->emailReturnSignature($actor,$document,null,$deliver,'reintento-acta') && count($sent)===1,
+        'Reintentar el mismo envío de inmediato conserva su estado y evita duplicarlo.');
+    check($firstSend['email']===$recipient && $data($api('GET',$linkPath))['signature']['sentAt']===$firstSend['sentAt'],
+        'El acta muestra el último correo aceptado.');
+    $previousMailProof=array_replace($proof,['token'=>$sent[0]['token']]);
+    check($public('documento',$previousMailProof)['body']->bytes===$pdf,'El enlace enviado abre el mismo PDF del acta.');
+    $repo->emailReturnSignature($actor,$document,'correo-corregido@example.test',$deliver,'corregir-correo-acta');
+    check(count($sent)===2 && $public('revisar',$previousMailProof)['status']===404 && $public('revisar',$proof)['status']===200,
+        'Corregir el destinatario revoca el correo anterior y conserva el enlace copiado.');
     foreach ($checks as $index=>&$check) { $check['version']=$printed[$index]['draft']['version']; }
     unset($check);
     $checks[0]['accessories']='Cargador y adaptador';
@@ -1272,7 +1302,12 @@ scenario('MariaDB acta por enlace: firma la revisión exacta de dos equipos sin 
         'Editar un checklist invalida la firma de toda la revisión anterior.');
     $current=$data($api('POST',$path.'/print',['items'=>$versions($changed)]));
     $newLink=$data($issue($versions($current)),201);
-    $accept=['token'=>$newLink['token'],'payroll'=>'00992211','hash'=>hash('sha256',$pdf),'accepted'=>true];
+    $repo->emailReturnSignature($actor,new Inventory\EntityId($newLink['id']),null,$deliver,'envio-acta-actualizada');
+    $url=Inventory\custodyMailLink('https://inventario.example','/Daniel/inventarioIt/','nueva',$sent[2]['token'],true,true);
+    $message=Inventory\custodyMailMessage($sent[2],$url,true);
+    check(str_contains($url,'?base=nueva#confirmar-acta?') && str_contains(base64_decode($message['content']),'Firmar devolución'),
+        'El correo abre la pantalla de devolución en la base del acta.');
+    $accept=['token'=>$sent[2]['token'],'payroll'=>'00992211','hash'=>hash('sha256',$pdf),'accepted'=>true];
     check($public('aceptar',array_replace($accept,['hash'=>str_repeat('a',64)]))['status']===409,'La firma se vincula al hash exacto del PDF.');
     check($data($public('aceptar',$accept))['confirmed'] && $data($public('aceptar',$accept))['confirmed'],'La firma admite un reintento sin duplicarse.');
     foreach ($checks as $index=>$check) {

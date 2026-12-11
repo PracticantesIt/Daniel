@@ -12,25 +12,31 @@ function custodyMailAddress(mixed $value): string
     return $email;
 }
 
-function custodyMailLink(string $origin, string $base, string $database, string $token, bool $payroll): string
+function custodyMailLink(string $origin, string $base, string $database, string $token, bool $payroll, bool $returnAct = false): string
 {
-    return $origin.$base.'?base='.($database==='nueva' ? 'nueva' : 'vieja').'#confirmar-resguardo?'
+    $fragment = $returnAct ? '#confirmar-acta?' : '#confirmar-resguardo?';
+    return $origin.$base.'?base='.($database==='nueva' ? 'nueva' : 'vieja').$fragment
         .http_build_query(['t'=>$token,'n'=>$payroll ? '1' : '0'],'','&',PHP_QUERY_RFC3986);
 }
 
-function custodyMailMessage(array $delivery, string $link): array
+function custodyMailMessage(array $delivery, string $link, bool $returnAct = false): array
 {
     $deadline = new \DateTimeImmutable($delivery['expiresAt'],new \DateTimeZone('UTC'));
     $local = $deadline->setTimezone(new \DateTimeZone('America/Mexico_City'))->format('d/m/Y H:i');
+    $subject = $returnAct ? 'Firma tu acta de devolución de equipo de TI' : 'Firma tu resguardo de equipo de TI';
+    $invitation = $returnAct ? 'Revisa tu acta de devolución y firma desde este enlace personal:'
+        : 'Revisa tu resguardo de equipo y firma la recepción desde este enlace personal:';
+    $instructions = $returnAct ? 'Pulsa Abrir mi acta, lee el PDF y confirma con Firmar devolución.'
+        : 'Pulsa Abrir mi resguardo, lee el PDF y confirma con Firmar recepción.';
     $text = "Hola, ".$delivery['name'].".\r\n\r\n"
-        ."Revisa tu resguardo de equipo y firma la recepción desde este enlace personal:\r\n\r\n"
+        .$invitation."\r\n\r\n"
         .$link."\r\n\r\n"
         .($delivery['requiresPayroll'] ? "Ten a la mano tu número de nómina para abrir el documento.\r\n" : '')
-        ."Pulsa Abrir mi resguardo, lee el PDF y confirma con Firmar recepción.\r\n"
+        .$instructions."\r\n"
         ."El enlace vence el ".$local." (hora de Querétaro).\r\n\r\n"
         ."IT Querétaro · Grammer\r\n";
     return [
-        'subject'=>'=?UTF-8?B?'.base64_encode('Firma tu resguardo de equipo de TI').'?=',
+        'subject'=>'=?UTF-8?B?'.base64_encode($subject).'?=',
         'content'=>chunk_split(base64_encode($text),76,"\r\n"),
         'headers'=>['MIME-Version'=>'1.0','Content-Type'=>'text/plain; charset=UTF-8','Content-Transfer-Encoding'=>'base64'],
     ];
@@ -45,10 +51,10 @@ function custodyMailTransport(array $config): ?string
         && trim((string)ini_get('sendmail_path'))!=='' ? 'hosting' : null;
 }
 
-function sendCustodyMail(array $config, string $transport, array $delivery, string $link): void
+function sendCustodyMail(array $config, string $transport, array $delivery, string $link, bool $returnAct = false): void
 {
     $email = custodyMailAddress($delivery['email']);
-    $message = custodyMailMessage($delivery,$link);
+    $message = custodyMailMessage($delivery,$link,$returnAct);
     if ($transport==='hosting') {
         // El servicio de correo local asigna el remitente verificado del alojamiento.
         if (!@mail($email,$message['subject'],$message['content'],$message['headers'])) {

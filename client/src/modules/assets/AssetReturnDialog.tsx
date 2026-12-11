@@ -161,7 +161,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
                 </button>
               </div>
             </div>
-            <ReturnSignaturePanel assignment={assignment} issued={closed ? null : issued} busy={busy} onExpired={onExpired}
+            <ReturnSignaturePanel assignment={assignment} issued={closed ? null : issued} busy={busy} csrf={session.csrfToken} onExpired={onExpired}
               onGenerate={closed ? undefined : () => void generateAct('signature')} />
             {draft.receipt ? (
               <><dl className="registry-facts">

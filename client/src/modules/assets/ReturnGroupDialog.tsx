@@ -255,7 +255,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
               </div>
               <ul className="return-group-names">{items.map((item) => <li key={item.assignmentId}>{item.model}</li>)}</ul>
               {items[0]?.draft?.printed && <ReturnSignaturePanel key={items[0].assignmentId} assignment={items[0].assignmentId}
-                issued={issued} busy={busy} onExpired={onExpired} onGenerate={() => void generate('signature')} />}
+                issued={issued} busy={busy} csrf={session.csrfToken} onExpired={onExpired} onGenerate={() => void generate('signature')} />}
               {items.every(({draft}) => draft?.printed) && <form className="return-form" onSubmit={complete}>
                 <fieldset className="form-grid" disabled={busy}>
                   <label className="checkbox-field form-span">
@@ -281,8 +281,10 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
             </>}
           </>}
           {!items && sameGroup && activeSelection[0]?.draft?.printed && <ReturnSignaturePanel
-            key={activeSelection[0].assignmentId} assignment={activeSelection[0].assignmentId} issued={null} busy={busy} onExpired={onExpired} />}
-          {closed && items?.[0] && <ReturnSignaturePanel assignment={items[0].assignmentId} issued={null} busy={busy} onExpired={onExpired} />}
+            key={activeSelection[0].assignmentId} assignment={activeSelection[0].assignmentId} issued={null} busy={busy}
+            csrf={session.csrfToken} onExpired={onExpired} />}
+          {closed && items?.[0] && <ReturnSignaturePanel assignment={items[0].assignmentId} issued={null} busy={busy}
+            csrf={session.csrfToken} onExpired={onExpired} />}
           {closed && <div className="registry-actions">
             <LinkButton href={apiPath('/assets/movements/'+closed+'/attachment?download=1')} download>Descargar acta firmada</LinkButton>
             {included.map((item) => <button key={item.assignmentId} type="button" className="secondary-button"
