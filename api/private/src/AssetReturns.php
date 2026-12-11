@@ -2,8 +2,9 @@
 declare(strict_types=1);
 namespace Inventory;
 if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
+require_once __DIR__ . '/ReturnSignatures.php';
 
-interface AssetReturnRepository
+interface AssetReturnRepository extends ReturnSignatureRepository
 {
     public function returnDetail(EntityId $assignment): array;
     public function updateReturn(UserId $actor, EntityId $assignment, string $action, array $input, string $requestId): array;
@@ -13,11 +14,13 @@ interface AssetReturnRepository
 
 function returnUploadPath(string $path): bool
 {
-    return (bool)preg_match('#^/assets/(?:assignments/[1-9][0-9]{0,19}/return|responsibles/[1-9][0-9]{0,19}/returns)/complete$#D',$path);
+    return (bool)preg_match('#^/assets/(?:(?:assignments/[1-9][0-9]{0,19}/return|responsibles/[1-9][0-9]{0,19}/returns)/complete|actas-firma/asignacion/[1-9][0-9]{0,19})$#D',$path);
 }
 
 trait ManagesAssetReturns
 {
+    use ManagesReturnSignatures;
+
     private function returnDraft(?array $row): ?array
     {
         if ($row === null) { return null; }

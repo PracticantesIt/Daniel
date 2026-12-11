@@ -1203,3 +1203,91 @@ scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y ar
     check($archived['signedByLinkAt']!==null && $archived['confirmed']===2 && $archived['signedId']===null,
         'Archiva el resguardo firmado por enlace sin exigir un PDF subido.');
 });
+
+scenario('MariaDB acta por enlace: firma la revisión exacta de dos equipos sin cerrar la devolución', function () use ($config,$data,$admin,$reader,$returnInputs,$migration) {
+    $migration->exec('DELETE FROM auth_limites');
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/022_firma_actas_devolucion.sql');
+    for ($n=0; $n<2; $n++) {
+        $statement=$migration->query($sql);
+        while ($statement->nextRowset()) {}
+        $statement->closeCursor();
+    }
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method,string $path,array $body=[],array $query=[],bool $readOnly=false): array=>
+        callApi($repo,$path,$body,$readOnly ? $reader : $admin,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.106']);
+    $catalogs=$repo->catalogs();
+    $model=array_values(array_filter($catalogs->models,static fn($item)=>$item->active && $item->type->value==='LAPTOP'))[0];
+    $states=array_column($repo->equipmentOptions()['states'],'id','code');
+    $base=['type'=>'LAPTOP','code'=>null,'serial'=>null,'modelId'=>$model->id,'stateId'=>$states['ALMACEN'],
+        'hostname'=>null,'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,'version'=>null,'parentId'=>null,
+        'destination'=>null,'purchaseDate'=>'2026-11-29'];
+    $checks=$equipmentIds=[];
+    foreach (['ACTA-ENLACE-01','ACTA-ENLACE-02'] as $serial) {
+        $input=array_replace($base,['serial'=>$serial]);
+        $unit=$data($api('POST','/equipment',$input),201)['item']->jsonSerialize();
+        $assigned=$data($api('PATCH','/equipment/'.$unit['id'],array_replace($input,[
+            'version'=>$unit['version'],'stateId'=>$states['OPERATIVO'],
+            'destination'=>['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+                'responsibleId'=>null,'responsibleName'=>'Persona de acta por enlace','payroll'=>'00992211'],
+        ])))['item']->jsonSerialize();
+        $assignment=$assigned['responsibles'][0]['assignmentId'];
+        [, $check]=$returnInputs($assignment);
+        $checks[]=$check+['assignmentId'=>$assignment,'completeness'=>'COMPLETO','handover'=>[
+            'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Acta de prueba','destination'=>'ALMACEN',
+        ]];
+        $equipmentIds[]=$unit['id'];
+    }
+    $person=$checks[0]['responsibleId'];
+    check($person===$checks[1]['responsibleId'],'El acta se prepara para el dueño de ambas asignaciones.');
+    $path='/assets/responsibles/'.$person.'/returns';
+    $drafts=$data($api('POST',$path,['items'=>$checks]));
+    $versions=static fn(array $items): array=>array_map(static fn(array $item): array=>
+        ['assignmentId'=>$item['assignmentId'],'version'=>$item['draft']['version']],$items);
+    $linkPath='/assets/actas-firma/asignacion/'.$checks[0]['assignmentId'];
+    $pdf="%PDF-1.4\n% Acta confirmada en prueba local\n%%EOF\n";
+    $issue=static fn(array $items): array=>callApi($repo,$linkPath,[],$admin,[
+        'method'=>'POST','headers'=>['content-type'=>'multipart/form-data; boundary=fixture'],
+        'returnFields'=>['items'=>json_encode($items)],'readReturnPdf'=>static fn(): string=>$pdf,
+    ]);
+    check($issue($versions($drafts))['status']===409,'El enlace exige haber generado el acta del checklist.');
+    $printed=$data($api('POST',$path.'/print',['items'=>$versions($drafts)]));
+    check($issue([$versions($printed)[0]])['status']===409,'Rechaza un enlace que omite un equipo del acta conjunta.');
+    $link=$data($issue($versions($printed)),201);
+    $replacement=$data($issue($versions($printed)),201);
+    check($link['id']===$replacement['id'] && $link['token']!==$replacement['token'],'Reemplaza el enlace en una misma revisión.');
+    $public=static fn(string $action,array $body): array=>callApi($repo,'/confirmaciones-acta/'.$action,$body,null,
+        ['method'=>'POST','ip'=>'127.0.0.199']);
+    $proof=['token'=>$replacement['token'],'payroll'=>'00992211'];
+    check($public('revisar',array_replace($proof,['token'=>$link['token']]))['status']===404,'El enlace anterior deja de ser válido.');
+    check($public('revisar',array_replace($proof,['payroll'=>'00992212']))['status']===403,'El enlace exige la nómina correspondiente.');
+    check($data($public('revisar',$proof))['model']==='2 equipos','Se presenta una sola acta conjunta.');
+    $original=$public('documento',$proof);
+    check($original['status']===200 && $original['body']->bytes===$pdf && $original['headers']['Content-Type']==='application/pdf',
+        'El usuario revisa el PDF guardado en el enlace.');
+    foreach ($checks as $index=>&$check) { $check['version']=$printed[$index]['draft']['version']; }
+    unset($check);
+    $checks[0]['accessories']='Cargador y adaptador';
+    $changed=$data($api('POST',$path,['items'=>$checks]));
+    check($public('aceptar',$proof+['hash'=>hash('sha256',$pdf),'accepted'=>true])['status']===409,
+        'Editar un checklist invalida la firma de toda la revisión anterior.');
+    $current=$data($api('POST',$path.'/print',['items'=>$versions($changed)]));
+    $newLink=$data($issue($versions($current)),201);
+    $accept=['token'=>$newLink['token'],'payroll'=>'00992211','hash'=>hash('sha256',$pdf),'accepted'=>true];
+    check($public('aceptar',array_replace($accept,['hash'=>str_repeat('a',64)]))['status']===409,'La firma se vincula al hash exacto del PDF.');
+    check($data($public('aceptar',$accept))['confirmed'] && $data($public('aceptar',$accept))['confirmed'],'La firma admite un reintento sin duplicarse.');
+    foreach ($checks as $index=>$check) {
+        $record=$data($api('GET','/assets/actas-firma/asignacion/'.$check['assignmentId']))['signature'];
+        check($record['id']===$newLink['id'] && $record['confirmedAt']!==null && $record['verification']==='ENLACE_NOMINA',
+            'Ambos equipos muestran la misma firma y constancia.');
+        $detail=$data($api('GET','/assets/assignments/'.$check['assignmentId'].'/return'));
+        check($detail['active'] && $detail['draft']['movementId']===null,'La firma del responsable conserva pendiente la recepción de TI.');
+        $trace=$data($api('GET','/assets/trace',[],['equipmentId'=>$equipmentIds[$index],'type'=>'FIRMA_ACTA_DEVOLUCION']));
+        check($trace['total']===1,'El histórico registra una firma por equipo.');
+    }
+    $file=$api('GET','/assets/actas-firma/'.$newLink['id'].'/pdf');
+    check($file['status']===200 && $file['body']->bytes===$pdf,'TI puede descargar el PDF exacto confirmado.');
+    check($api('GET','/assets/actas-firma/'.$newLink['id'].'/pdf',[],[],true)['status']===403,'La constancia queda restringida a TI.');
+    $token=$migration->prepare('SELECT token_sha256 FROM actas_devolucion_firmas WHERE id=?');
+    $token->execute([$newLink['id']]);
+    check(hash_equals(hash('sha256',$newLink['token'],true),$token->fetchColumn()),'La base conserva únicamente el hash del enlace.');
+});

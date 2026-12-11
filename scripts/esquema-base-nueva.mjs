@@ -8,7 +8,7 @@ if (!/^u[0-9]+_inventarioIt_n$/i.test(database ?? '') || !output)
 
 const folder = fileURLToPath(new URL('../database/migrations/', import.meta.url));
 const migrations = readdirSync(folder).sort().filter((file) =>
-  /^(00[1-9]|01[0134789]|02[01])_.*\.sql$/.test(file));
+  /^(00[1-9]|01[0134789]|02[012])_.*\.sql$/.test(file));
 const schema = migrations.map((file) => {
   let migration = readFileSync(resolve(folder, file), 'utf8').trim();
   // This database has no imported observations, accounts or equipment to reconcile.

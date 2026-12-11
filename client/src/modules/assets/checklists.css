@@ -70,3 +70,15 @@
   --check-ink: #30445c;
   --check-fill: #e4edf6;
 }
+.return-signature-panel {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  padding: 13px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-soft);
+}
+.return-signature-panel .registry-section-heading { margin: 0; }
+.return-signature-panel .field-hint { margin: 0; }
+.workspace .return-signature-button { min-height: 44px; width: auto; white-space: normal; }

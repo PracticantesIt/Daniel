@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { App } from './App';
 import { LabelView } from './modules/equipment/LabelView';
 import { labelQrPrefix } from './shared/labelQr';
-import { custodyConfirmationPrefix } from './shared/custodyConfirmation';
+import { custodyConfirmationPrefix, returnConfirmationPrefix } from './shared/custodyConfirmation';
 import './styles.css';
 import './workspace.css';
 import './experience.css';
@@ -32,8 +32,8 @@ function Application() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
-  if (hash.startsWith(custodyConfirmationPrefix)) {
-    return <Suspense fallback={<p className="inline-note" role="status">Abriendo el resguardo…</p>}>
+  if (hash.startsWith(custodyConfirmationPrefix) || hash.startsWith(returnConfirmationPrefix)) {
+    return <Suspense fallback={<p className="inline-note" role="status">Abriendo el documento…</p>}>
       <ConfirmCustodyPage key={hash} hash={hash} />
     </Suspense>;
   }

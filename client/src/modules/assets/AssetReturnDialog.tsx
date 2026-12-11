@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleAlert, CircleCheck, Clock, Download, Printer, Tag, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Download, Link2, Printer, Tag, Upload } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
 import { mexicoToday } from '../../shared/custody';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
@@ -14,6 +14,9 @@ import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
 import { DeliveryLabelDialog } from '../equipment/DeliveryLabelDialog';
 import { EvidenceReference, MovementEvidencePdf } from './AssetEvidence';
+import { ReturnSignaturePanel } from './ReturnSignaturePanel';
+import { issueReturnSignature } from './returnSignature';
+import type { IssuedReturnSignature } from './returnSignature';
 import { checklistInput, handoverResults, parseReturnDetail, physicalConditions } from './returnModel';
 import type { ReturnDetail, ReturnDraft } from './returnModel';
 import './checklists.css';
@@ -28,6 +31,7 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [signedFile, setSignedFile] = useState<File | null>(null);
+  const [issued, setIssued] = useState<IssuedReturnSignature | null>(null);
   const [showLabel, setShowLabel] = useState(false);
   const data = result.data;
   const people = responsiblePickerChoices(options.data?.responsibles ?? []);
@@ -48,18 +52,19 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
     try { return openPdfWindow(); }
     catch { return null; }
   }
-  async function issueAct(draft: ReturnDraft, tab: Window | null) {
+  async function issueAct(draft: ReturnDraft, tab: Window | null, forSignature: boolean) {
     const { renderReturnPdf } = await import('./returnPdf');
-    const bytes = await renderReturnPdf(assignment,draft);
-    await save('/print',{ version:draft.version });
-    showOrDownloadPdf(bytes,'acta-devolucion.pdf',tab);
+    const bytes = await renderReturnPdf(assignment,draft,forSignature);
+    const printable = await save('/print',{ version:draft.version });
+    if (forSignature) setIssued(await issueReturnSignature([printable],bytes,session.csrfToken));
+    else showOrDownloadPdf(bytes,'acta-devolucion.pdf',tab);
   }
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!data || busy) return;
     const form = new FormData(event.currentTarget);
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const generate = submitter instanceof HTMLButtonElement && submitter.value === 'generate';
+    const action = submitter instanceof HTMLButtonElement ? submitter.value : '';
     setBusy(true); setError('');
     try {
       const selected = form.get('responsibleSelection');
@@ -68,19 +73,20 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
       }
       const input = checklistInput(data,form);
       const saved = await save('',input);
+      setIssued(null);
       setEditing(false);
       setSignedFile(null);
       onSaved();
-      if (generate && saved.draft) await issueAct(saved.draft,null);
+      if ((action==='generate' || action==='signature') && saved.draft) await issueAct(saved.draft,null,action==='signature');
     } catch (failure: unknown) { failed(failure); }
     finally { setBusy(false); }
   }
-  async function generateAct(preview: boolean) {
+  async function generateAct(action: 'download'|'preview'|'signature') {
     if (!data?.draft || busy) return;
-    const tab = preview ? reservePdfTab() : null;
+    const tab = action==='preview' ? reservePdfTab() : null;
     setBusy(true); setError('');
     try {
-      await issueAct(data.draft,tab);
+      await issueAct(data.draft,tab,action==='signature');
     } catch (failure: unknown) { tab?.close(); failed(failure); }
     finally { setBusy(false); }
   }
@@ -147,14 +153,16 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
             <div className="registry-section-heading">
               <h3>Documentos de cierre</h3>
               <div className="registry-actions">
-                <button className="primary-button" type="button" onClick={() => void generateAct(false)} disabled={busy}>
+                <button className="primary-button" type="button" onClick={() => void generateAct('download')} disabled={busy}>
                   <Download size={16} aria-hidden="true" /> Descargar acta {closed ? 'PDF' : 'PDF editable'}
                 </button>
-                <button className="secondary-button" type="button" onClick={() => void generateAct(true)} disabled={busy}>
+                <button className="secondary-button" type="button" onClick={() => void generateAct('preview')} disabled={busy}>
                   <Printer size={16} aria-hidden="true" /> Abrir para imprimir
                 </button>
               </div>
             </div>
+            <ReturnSignaturePanel assignment={assignment} issued={closed ? null : issued} busy={busy} onExpired={onExpired}
+              onGenerate={closed ? undefined : () => void generateAct('signature')} />
             {draft.receipt ? (
               <><dl className="registry-facts">
                 <div><dt>Entregó</dt><dd>{draft.receipt.deliveredBy}</dd></div>
@@ -213,6 +221,9 @@ function ReturnChecklist({ data, people, busy, onSubmit, onCancel }: {
         <button className="secondary-button" type="submit" disabled={busy}>Guardar checklist</button>
         <button className="primary-button" type="submit" value="generate" disabled={busy}>
           <Download size={16} aria-hidden="true" /> Guardar y descargar acta PDF
+        </button>
+        <button className="secondary-button return-signature-button" type="submit" value="signature" disabled={busy}>
+          <Link2 size={16} aria-hidden="true" /> Generar enlace para firma
         </button>
       </div>
     </form>

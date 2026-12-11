@@ -36,7 +36,7 @@ try {
                 throw new Inventory\HttpFailure(413,'El PDF supera el tamaño permitido por el servidor.');
             }
             if (count($_FILES) !== 1 || $status !== UPLOAD_ERR_OK || !is_string($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
-                throw new Inventory\HttpFailure(400,'Selecciona el PDF firmado y vuelve a intentar.');
+                throw new Inventory\HttpFailure(400,'No se recibió un PDF válido. Vuelve a intentarlo.');
             }
             $bytes = file_get_contents($file['tmp_name'],false,null,0,Inventory\SIGNED_PDF_LIMIT + 1);
             if ($bytes === false) { throw new RuntimeException('RETURN_PDF_INPUT'); }

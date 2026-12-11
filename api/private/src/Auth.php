@@ -100,14 +100,16 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
         if ($method === 'GET' && $path === '/health') {
             $repo->ping();
             $payload = ['status' => 'ok'];
-        } elseif ($method === 'POST' && in_array($path,['/confirmaciones/revisar','/confirmaciones/documento','/confirmaciones/aceptar'],true)) {
+        } elseif ($method === 'POST' && preg_match('#^/confirmaciones(-acta)?/(revisar|documento|aceptar)$#D',$path,$confirmation)) {
             if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
             queryFields($request['query'] ?? [],[]);
-            limit($repo,$config,'custody-confirm-ip',$request['ip'] ?? 'unknown',60);
+            $returnAct = $confirmation[1] === '-acta';
+            $scope = $returnAct ? 'return-confirm' : 'custody-confirm';
+            limit($repo,$config,$scope.'-ip',$request['ip'] ?? 'unknown',60);
             if (is_string($body['token'] ?? null) && strlen($body['token'])===43) {
-                limit($repo,$config,'custody-confirm-link',$body['token'],18);
+                limit($repo,$config,$scope.'-link',$body['token'],18);
             }
-            $payload = handleCustodyLink($path,$body,$repo,$requestId);
+            $payload = handleConfirmationLink($confirmation[2],$returnAct,$body,$repo,$requestId);
         } elseif ($method === 'POST' && $path === '/auth/login') {
             limit($repo, $config, 'login-ip', $request['ip'] ?? 'unknown', 30);
             if (!fields($body, ['username', 'password']) || !passwordInput($body['password'])) { throw new HttpFailure(400, 'Revisa el usuario y la contraseña.'); }
@@ -183,7 +185,12 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             $actor = new UserId((string)$user['id']);
             if ($path === '/assets' || str_starts_with($path, '/assets/')) {
                 if (!$repo instanceof AssetRepository) { throw new \RuntimeException('ASSET_REPOSITORY'); }
-                if ($method==='POST' && preg_match('#^/assets/custody/([1-9][0-9]{0,19})/confirmations/email$#D',$path,$confirmation)) {
+                if (returnSignatureRoute($path,$returnSignature)) {
+                    if (!$editor) { throw new HttpFailure(403,'Tu cuenta solo tiene permiso de consulta.'); }
+                    queryFields($request['query'] ?? [],[]);
+                    [$status,$payload] = handleReturnSignature($method,$returnSignature,$returnForm ? $request['returnFields'] : $body,
+                        $returnForm ? $request['readReturnPdf']() : null,$repo,$actor,$requestId);
+                } elseif ($method==='POST' && preg_match('#^/assets/custody/([1-9][0-9]{0,19})/confirmations/email$#D',$path,$confirmation)) {
                     queryFields($request['query'] ?? [],[]);
                     exactFields($body,['assignmentId','email']);
                     $transport = custodyMailTransport($config);

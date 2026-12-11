@@ -6,6 +6,13 @@ require_once __DIR__ . '/CustodyMail.php';
 
 const CUSTODY_ACCEPTANCE = 'Leí el resguardo y confirmo que recibí el equipo y los accesorios descritos.';
 
+function verifyConfirmationPayroll(?string $registered, ?string $payroll): void
+{
+    if ($registered !== null && ($payroll === null || !hash_equals($registered,$payroll))) {
+        throw new HttpFailure(403,'Revisa que tu nómina coincida con la registrada en TI.');
+    }
+}
+
 trait ManagesCustodyConfirmations
 {
     use SendsCustodyMail;
@@ -149,17 +156,10 @@ trait ManagesCustodyConfirmations
         return $row;
     }
 
-    private function verifyLinkPayroll(array $row, ?string $payroll): void
-    {
-        if ($row['nomina'] !== null && ($payroll === null || !hash_equals($row['nomina'],$payroll))) {
-            throw new HttpFailure(403,'Revisa que tu nómina coincida con la registrada en TI.');
-        }
-    }
-
     public function openCustodyLink(string $token, ?string $payroll, bool $pdf): array|DocumentDownload
     {
         $row = $this->custodyLinkRow($token);
-        $this->verifyLinkPayroll($row,$payroll);
+        verifyConfirmationPayroll($row['nomina'],$payroll);
         if ($row['confirmada_en'] !== null) {
             if ($pdf) { throw new HttpFailure(409,'La confirmación ya quedó registrada.'); }
             return ['confirmed'=>true];
@@ -174,7 +174,7 @@ trait ManagesCustodyConfirmations
         return $this->transaction(function () use ($token,$payroll,$hash,$requestId): array {
             $this->lockInventory();
             $row = $this->custodyLinkRow($token,true);
-            $this->verifyLinkPayroll($row,$payroll);
+            verifyConfirmationPayroll($row['nomina'],$payroll);
             if (!hash_equals(bin2hex($row['documento_sha256']),$hash)) {
                 throw new HttpFailure(409,'Vuelve a abrir el resguardo para confirmar su contenido.');
             }
@@ -201,9 +201,9 @@ trait ManagesCustodyConfirmations
     }
 }
 
-function handleCustodyLink(string $path, array $body, AssetRepository $repo, string $requestId): array|DocumentDownload
+function handleConfirmationLink(string $action, bool $returnAct, array $body, AssetRepository $repo, string $requestId): array|DocumentDownload
 {
-    $confirm = $path === '/confirmaciones/aceptar';
+    $confirm = $action === 'aceptar';
     exactFields($body,$confirm ? ['token','payroll','hash','accepted'] : ['token','payroll']);
     $token = $body['token'];
     if (!is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/D',$token)) {
@@ -212,9 +212,12 @@ function handleCustodyLink(string $path, array $body, AssetRepository $repo, str
     $payroll = optionalText($body['payroll'],24);
     if ($confirm) {
         if ($body['accepted'] !== true || !is_string($body['hash']) || !preg_match('/^[a-f0-9]{64}$/D',$body['hash'])) {
-            throw new HttpFailure(400,'Revisa el resguardo y confirma que recibiste el equipo.');
+            throw new HttpFailure(400,$returnAct ? 'Revisa el acta y confirma la entrega de los equipos.'
+                : 'Revisa el resguardo y confirma que recibiste el equipo.');
         }
-        return $repo->acceptCustodyLink($token,$payroll,$body['hash'],$requestId);
+        return $returnAct ? $repo->acceptReturnSignatureLink($token,$payroll,$body['hash'],$requestId)
+            : $repo->acceptCustodyLink($token,$payroll,$body['hash'],$requestId);
     }
-    return $repo->openCustodyLink($token,$payroll,$path==='/confirmaciones/documento');
+    return $returnAct ? $repo->openReturnSignatureLink($token,$payroll,$action==='documento')
+        : $repo->openCustodyLink($token,$payroll,$action==='documento');
 }

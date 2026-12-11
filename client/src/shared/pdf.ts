@@ -29,7 +29,7 @@ export function openPdfWindow(): Window {
   return tab;
 }
 
-function pdfBlob(bytes: Uint8Array): Blob {
+export function pdfBlob(bytes: Uint8Array): Blob {
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return new Blob([buffer], { type: 'application/pdf' });

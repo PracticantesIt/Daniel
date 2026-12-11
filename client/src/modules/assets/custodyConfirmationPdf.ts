@@ -9,18 +9,23 @@ import { downloadPdf } from '../../shared/pdf';
 import { richLines } from '../../shared/pdfRender';
 import { formatDate } from '../../shared/records';
 import { calendarDate } from './assetModel';
+import type { ReturnSignature } from './returnSignature';
+
+type ConfirmationEvidence = Pick<CustodyConfirmations,'documentId'|'date'|'model'|'originalHash'|'complete'> & {
+  people: Pick<CustodyConfirmations['people'][number],'name'|'area'|'confirmedAt'|'verification'|'acceptance'>[];
+};
 
 async function resource(url:string): Promise<Uint8Array<ArrayBuffer>> {
   const response = await fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(20000)});
-  if (!response.ok) throw new ApiError('No se pudo abrir el resguardo o los recursos de la constancia.',response.status);
+  if (!response.ok) throw new ApiError('No se pudo abrir el documento o los recursos de la constancia.',response.status);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.length || bytes.length > custodyConfirmationLimit) throw new Error('El archivo supera el tamaño permitido.');
   return bytes;
 }
 
 export async function renderCustodyConfirmation(
-  original:Uint8Array<ArrayBuffer>, context:CustodyConfirmations,
-  fontBytes:Uint8Array, boldBytes:Uint8Array, logoBytes:Uint8Array, folio:string,
+  original:Uint8Array<ArrayBuffer>, context:ConfirmationEvidence,
+  fontBytes:Uint8Array, boldBytes:Uint8Array, logoBytes:Uint8Array, folio:string|null,
 ): Promise<Uint8Array> {
   if (!context.complete || !context.originalHash || !context.people.length
     || context.people.some(({confirmedAt}) => confirmedAt===null)) throw new Error('Faltan confirmaciones.');
@@ -42,12 +47,13 @@ export async function renderCustodyConfirmation(
     page.drawRectangle({x:0,y:height-7,width,height:7,color:blue});
     page.drawImage(logo,{x:margin,y:height-99,width:72,height:72*logo.height/logo.width});
     page.drawText('Constancia de confirmación por enlace',{x:margin+88,y:height-72,font:bold,size:18,color:blue});
-    page.drawText('Resguardo '+context.documentId+'  ·  Equipo '+folio+'  ·  '+calendarDate(context.date),
+    const title = folio === null ? 'Acta de devolución '+context.documentId : 'Resguardo '+context.documentId+'  ·  Equipo '+folio;
+    page.drawText(title+'  ·  '+calendarDate(context.date),
       {x:margin+88,y:height-92,font:regular,size:10,color:muted});
     const names=lines(context.model,11,content,true);
     names.forEach((line,index) => page.drawText(line,{x:margin,y:height-133-14*index,font:bold,size:11,color:ink}));
     page.drawLine({start:{x:margin,y:83},end:{x:width-margin,y:83},color:border,thickness:1});
-    page.drawText('SHA-256 del resguardo confirmado',{x:margin,y:65,font:bold,size:9,color:muted});
+    page.drawText('SHA-256 del documento confirmado',{x:margin,y:65,font:bold,size:9,color:muted});
     page.drawText(hex,{x:margin,y:51,font:regular,size:8,color:muted});
     return {page,y:height-157-14*names.length};
   }
@@ -75,12 +81,23 @@ export async function renderCustodyConfirmation(
   return doc.save();
 }
 
-export async function downloadCustodyConfirmation(context:CustodyConfirmations) {
-  const bytes = await Promise.all([
-    resource(apiPath('/custody/'+context.documentId+'/pdf')),
+async function downloadConfirmation(context:ConfirmationEvidence, path:string, filename:string, folio:string|null) {
+  const [original,regular,bold,logo] = await Promise.all([
+    resource(apiPath(path)),
     resource(base+'fonts/LiberationSans-Regular.ttf'),resource(base+'fonts/LiberationSans-Bold.ttf'),resource(base+'grammer-logo.png'),
-  ] as const);
-  const [original,regular,bold,logo] = bytes;
-  const pdf = await renderCustodyConfirmation(original,context,regular,bold,logo,equipmentFolio(context.equipmentId));
-  downloadPdf(pdf,'resguardo-confirmado-'+context.documentId+'.pdf');
+  ]);
+  const pdf = await renderCustodyConfirmation(original,context,regular,bold,logo,folio);
+  downloadPdf(pdf,filename);
+}
+
+export function downloadCustodyConfirmation(context:CustodyConfirmations) {
+  return downloadConfirmation(context,'/custody/'+context.documentId+'/pdf','resguardo-confirmado-'+context.documentId+'.pdf',
+    equipmentFolio(context.equipmentId));
+}
+
+export function downloadReturnConfirmation(signature:ReturnSignature) {
+  return downloadConfirmation({
+    documentId:signature.id,model:signature.model,date:signature.date,originalHash:signature.originalHash,
+    complete:signature.confirmedAt!==null,people:[signature],
+  },'/assets/actas-firma/'+signature.id+'/pdf','acta-devolucion-confirmada-'+signature.id+'.pdf',null);
 }

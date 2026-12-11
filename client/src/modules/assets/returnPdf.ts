@@ -38,11 +38,11 @@ function lines(value: string, width: number, font: PDFFont, size: number, suppor
   });
 }
 
-export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft): Promise<Uint8Array> {
-  return renderReturnAct([draft]);
+export async function renderReturnPdf(_assignment: EntityId, draft: ReturnDraft, forSignature = false): Promise<Uint8Array> {
+  return renderReturnAct([draft],forSignature);
 }
 
-export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<Uint8Array> {
+export async function renderReturnAct(drafts: readonly ReturnDraft[], forSignature = false): Promise<Uint8Array> {
   const draft = drafts[0];
   if (!draft) throw new Error('Selecciona al menos un equipo para el acta.');
   const [regular, bold, logoBytes] = await Promise.all([
@@ -53,7 +53,8 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
   pdf.setAuthor('GRAMMER');
   pdf.setLanguage('es-MX');
   pdf.registerFontkit(fontkit);
-  const font = await pdf.embedFont(regular, { subset: draft.movementId !== null });
+  const editable = !forSignature && draft.movementId === null;
+  const font = await pdf.embedFont(regular, { subset: !editable });
   const heading = await pdf.embedFont(bold, { subset: true });
   const logo = await pdf.embedPng(logoBytes);
   const supported = new Set(font.getCharacterSet());
@@ -72,7 +73,7 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[]): Promise<U
   const rowPadding = topPadding + bottomPadding;
   const continuationTop = 689;
   const data = draft.checklist;
-  const form = draft.movementId === null ? pdf.getForm() : null;
+  const form = editable ? pdf.getForm() : null;
   // Keep the font available when a viewer rebuilds appearances after an edit.
   if (form) form.acroForm.dict.set(PDFName.of('DR'), pdf.context.obj({ Font: { [font.name]: font.ref } }));
   let page = pdf.addPage([612, 792]);

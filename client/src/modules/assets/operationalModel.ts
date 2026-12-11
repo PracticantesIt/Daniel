@@ -109,6 +109,7 @@ export const traceTypes = {
   LICENCIA_ASIGNADA: 'Licencia asignada', LICENCIA_LIBERADA: 'Cupo liberado',
   LICENCIA_INSTALACIONES_ACTUALIZADAS: 'Instalaciones de licencia actualizadas',
   CONFIRMACION_RESGUARDO: 'Resguardo confirmado por enlace',
+  FIRMA_ACTA_DEVOLUCION: 'Acta de devolución firmada por enlace',
   LICENCIA_RENOVADA: 'Licencia renovada', LICENCIA_CERRADA: 'Licencia cerrada',
 } as const;
 export function parseTraceChoices(value: unknown) {

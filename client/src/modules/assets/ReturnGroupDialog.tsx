@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Archive, Download, Printer, Tag } from 'lucide-react';
+import { Archive, Download, Link2, Printer, Tag } from 'lucide-react';
 import { api, ApiError, apiPath } from '../../shared/api';
 import { ChecklistSkeleton } from '../../shared/ChecklistSkeleton';
 import { LinkButton } from '../../shared/LinkButton';
@@ -12,6 +12,9 @@ import type { EntityId, Session } from '../../shared/types';
 import { DeliveryLabelDialog } from '../equipment/DeliveryLabelDialog';
 import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
 import { ReturnChecklistFields } from './AssetReturnDialog';
+import { ReturnSignaturePanel } from './ReturnSignaturePanel';
+import { issueReturnSignature } from './returnSignature';
+import type { IssuedReturnSignature } from './returnSignature';
 import { checklistInput, parseReturnGroup, parseReturnGroupItems } from './returnModel';
 import type { ReturnDetail } from './returnModel';
 import './returnGroup.css';
@@ -70,6 +73,7 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
   const savedSet = initial?.draft?.checklist.group ?? equipment.find((item) => item.draft?.checklist.group)?.draft?.checklist.group;
   const [selected, setSelected] = useState<EntityId[]>(() => savedSet ?? (initial ? [initial.assignmentId] : []));
   const [items, setItems] = useState<ReturnDetail[] | null>(null);
+  const [issued, setIssued] = useState<IssuedReturnSignature | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [retiring, setRetiring] = useState<ReturnDetail | null>(null);
   const [label, setLabel] = useState<ReturnDetail | null>(null);
@@ -102,17 +106,18 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
   function versions(records: ReturnDetail[]) {
     return records.map(({assignmentId,draft}) => ({assignmentId,version:draft?.version}));
   }
-  async function issue(records: ReturnDetail[], tab: Window | null) {
+  async function issue(records: ReturnDetail[], tab: Window | null, forSignature: boolean) {
     const drafts = records.flatMap(({draft}) => draft ? [draft] : []);
     if (!drafts.length || drafts.length !== records.length) throw new Error('Guarda el checklist de todos los equipos.');
     const { renderReturnAct } = await import('./returnPdf');
-    const bytes = await renderReturnAct(drafts);
+    const bytes = await renderReturnAct(drafts,forSignature);
     const printable = await send('/print',{ items:versions(records) });
     remember(printable);
     setItems(printable);
-    showOrDownloadPdf(bytes,'acta-conjunta-de-devolucion.pdf',tab);
+    if (forSignature) setIssued(await issueReturnSignature(printable,bytes,session.csrfToken));
+    else showOrDownloadPdf(bytes,'acta-conjunta-de-devolucion.pdf',tab);
   }
-  async function generate(action: 'download'|'preview', event?: FormEvent<HTMLFormElement>) {
+  async function generate(action: 'download'|'preview'|'signature', event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     if (busy || !included.length) return;
     const form = event ? new FormData(event.currentTarget) : null;
@@ -127,9 +132,10 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
         try { tab = openPdfWindow(); } catch { /* Descarga el PDF si el navegador bloquea la pestaña. */ }
       }
       const saved = input ? await send('',{ items:input }) : included;
+      if (input) setIssued(null);
       remember(saved);
       setItems(saved);
-      await issue(saved,tab);
+      await issue(saved,tab,action==='signature');
     } catch (failure: unknown) { tab?.close(); fail(failure); }
     finally { setBusy(false); }
   }
@@ -201,7 +207,10 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                   {membershipMismatch && <p className="field-hint">Para continuar con otra selección, cambia los equipos del acta guardada.</p>}
             </div>}
             {!equipment.length && !items && <p>Esta persona ya no tiene equipos asignados.</p>}
-            {!items && included.length > 0 && <form className="return-form" onSubmit={(event) => void generate('download',event)}>
+            {!items && included.length > 0 && <form className="return-form" onSubmit={(event) => {
+              const button = (event.nativeEvent as SubmitEvent).submitter;
+              void generate(button instanceof HTMLButtonElement && button.value==='signature' ? 'signature' : 'download',event);
+            }}>
               <div className="return-group-controls">
                 <label className="field"><span>Fecha de devolución</span>
                   <input className="form-input" name="date" type="date" required min="1900-01-01" max={mexicoToday()}
@@ -227,6 +236,9 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                 <button type="submit" className="primary-button" disabled={busy || membershipMismatch}>
                   <Download size={16} aria-hidden="true" /> Guardar y descargar acta PDF ({included.length})
                 </button>
+                <button type="submit" value="signature" className="secondary-button return-signature-button" disabled={busy || membershipMismatch}>
+                  <Link2 size={16} aria-hidden="true" /> Generar enlace para firma
+                </button>
               </div>
             </form>}
             {items && <>
@@ -242,6 +254,8 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                 </div>
               </div>
               <ul className="return-group-names">{items.map((item) => <li key={item.assignmentId}>{item.model}</li>)}</ul>
+              {items[0]?.draft?.printed && <ReturnSignaturePanel key={items[0].assignmentId} assignment={items[0].assignmentId}
+                issued={issued} busy={busy} onExpired={onExpired} onGenerate={() => void generate('signature')} />}
               {items.every(({draft}) => draft?.printed) && <form className="return-form" onSubmit={complete}>
                 <fieldset className="form-grid" disabled={busy}>
                   <label className="checkbox-field form-span">
@@ -259,13 +273,16 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
                 </fieldset>
                 <div className="dialog-actions">
                   <button type="button" className="secondary-button" disabled={busy} onClick={() => {
-                    setFile(null); setItems(null);
+                    setFile(null); setItems(null); setIssued(null);
                   }}>Editar checklist</button>
                   <button type="submit" className="primary-button" disabled={busy || !file}>Guardar acta y cerrar devoluciones</button>
                 </div>
               </form>}
             </>}
           </>}
+          {!items && sameGroup && activeSelection[0]?.draft?.printed && <ReturnSignaturePanel
+            key={activeSelection[0].assignmentId} assignment={activeSelection[0].assignmentId} issued={null} busy={busy} onExpired={onExpired} />}
+          {closed && items?.[0] && <ReturnSignaturePanel assignment={items[0].assignmentId} issued={null} busy={busy} onExpired={onExpired} />}
           {closed && <div className="registry-actions">
             <LinkButton href={apiPath('/assets/movements/'+closed+'/attachment?download=1')} download>Descargar acta firmada</LinkButton>
             {included.map((item) => <button key={item.assignmentId} type="button" className="secondary-button"

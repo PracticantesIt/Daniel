@@ -8,6 +8,7 @@ const TRACE_TYPES = [
     'DEVOLUCION'=>'Devolución', 'REPARACION'=>'Reparación', 'BAJA'=>'Baja', 'DISPOSICION'=>'Disposición final',
     'RECEPCION'=>'Recepción firmada', 'INCIDENTE'=>'Incidente', 'VERIFICACION'=>'Verificación física',
     'CONFIRMACION_RESGUARDO'=>'Resguardo confirmado por enlace',
+    'FIRMA_ACTA_DEVOLUCION'=>'Acta de devolución firmada por enlace',
     'SEGURIDAD'=>'Revisión de seguridad', 'CAMBIO'=>'Cambio técnico', 'CUSTODIA_CERRADA'=>'Custodia cerrada',
     'LEGADO'=>'Movimiento del programa anterior',
     'LICENCIA_ASIGNADA'=>'Licencia asignada', 'LICENCIA_LIBERADA'=>'Cupo liberado',
@@ -45,6 +46,7 @@ trait ReadsAssetTrace
                         WHEN a.accion='EQUIPO_CREADO' THEN 'ALTA'
                         WHEN a.accion='EQUIPO_BAJA' THEN 'BAJA'
                         WHEN a.accion='RESGUARDO_CONFIRMADO_POR_ENLACE' THEN 'CONFIRMACION_RESGUARDO'
+                        WHEN a.accion='ACTA_DEVOLUCION_FIRMADA' THEN 'FIRMA_ACTA_DEVOLUCION'
                         WHEN a.accion IN ('EQUIPO_ACTUALIZADO','LINEA_CAMBIADA','LINEA_RETIRADA') THEN 'CAMBIO'
                         WHEN a.accion='ASIGNACION_CERRADA' THEN 'CUSTODIA_CERRADA'
                         WHEN $previous IS NULL AND $next IS NOT NULL THEN 'ENTREGA'
@@ -72,7 +74,7 @@ trait ReadsAssetTrace
                 LEFT JOIN areas ar0 ON ar0.id=$oldArea LEFT JOIN areas ar1 ON ar1.id=$newArea
                 WHERE (a.entidad='bitacora_legacy' OR a.accion IN
                     ('EQUIPO_CREADO','EQUIPO_ACTUALIZADO','EQUIPO_BAJA','ASIGNACION_CAMBIADA','ASIGNACION_CERRADA','LINEA_CAMBIADA',
-                        'LINEA_RETIRADA','RESGUARDO_CONFIRMADO_POR_ENLACE'))
+                        'LINEA_RETIRADA','RESGUARDO_CONFIRMADO_POR_ENLACE','ACTA_DEVOLUCION_FIRMADA'))
                     AND NOT (a.accion='ASIGNACION_CERRADA' AND EXISTS (
                         SELECT 1 FROM activos_movimientos m WHERE m.asignacion_id=a.entidad_id AND m.tipo='DEVOLUCION' AND m.resultado='RECIBIDO'
                     ))
