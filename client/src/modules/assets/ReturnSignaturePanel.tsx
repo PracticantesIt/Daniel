@@ -34,7 +34,8 @@ export function ReturnSignaturePanel({ assignment, issued, busy, onGenerate, onE
     const timer = window.setInterval(update,20000);
     return () => { window.removeEventListener('focus',update); window.clearInterval(timer); };
   },[pending,reload]);
-  const canShare = issued && !confirmedAt && !signature?.expired;
+  const canShare = issued && !confirmedAt && !signature?.expired
+    && (result.loading || (signature?.id === issued.id && signature.expiresAt === issued.expiresAt));
 
   async function copy() {
     if (!issued) return;
@@ -87,7 +88,7 @@ export function ReturnSignaturePanel({ assignment, issued, busy, onGenerate, onE
           <Copy size={16} aria-hidden="true" /> Copiar enlace
         </button>
       </div>
-      <p className="field-hint">Envía el enlace a la persona que entrega los equipos. Vence el {formatDate(issued.expiresAt)}.</p>
+      <p className="field-hint">Envía el enlace a la persona que entrega los equipos.</p>
     </div>}
     {notice && canShare && <p role="status" className="message success">{notice}</p>}
     {(error || result.error) && <p role="alert" className="message error">{error || result.error}</p>}
