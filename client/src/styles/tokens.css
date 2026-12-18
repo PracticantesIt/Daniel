@@ -1,6 +1,6 @@
 /*
  * Tokens de diseño de Inventario IT (identidad GRAMMER).
- * Se importa antes que cualquier otra hoja. El tema oscuro (theme.css)
+ * Es la primera hoja que importa main.tsx. El tema oscuro (styles/theme.css)
  * redefine los colores --ui-* y --navy/--muted/--line con mayor especificidad.
  */
 :root {
