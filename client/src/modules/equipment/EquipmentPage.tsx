@@ -1,128 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
-import { Download, Eye, History, FileDown, FileText, RefreshCw, Search, Pencil, Archive, Printer, Tag, Layers, ChevronDown, ListChecks } from 'lucide-react';
-import { equipmentHistoryHref } from '../assets/operationalModel';
+import { useRef, useState } from 'react';
+import { ChevronDown, ListChecks } from 'lucide-react';
 import { ReturnActDialog } from '../assets/ReturnGroupDialog';
-import { EquipmentLicenses } from '../assets/EquipmentLicenses';
-import { EmptyState, PageFooter, RecordDialog, useResource } from '../../shared/RecordsUI';
-import {
-  canEdit,
-  downloadCsv,
-  equipmentAvailable,
-  equipmentStatusLabel,
-  formatDate,
-  parseEquipmentOptions,
-  parseEquipmentPage,
-  typeLabels,
-} from '../../shared/records';
+import { canEdit, equipmentAvailable, typeLabels } from '../../shared/records';
 import type { EquipmentRecord, parseEquipmentSaved } from '../../shared/records';
-import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
+import type { DeviceType, Session } from '../../shared/types';
+import { PageFooter } from '../../shared/RecordsUI';
 import { EquipmentEditor } from './EquipmentEditor';
-
-import { EquipmentGrid, equipmentAccessibleName, equipmentColumns } from './EquipmentGrid';
+import { EquipmentGrid } from './EquipmentGrid';
 import { SecureDisposalDialog } from './SecureDisposalDialog';
 import { CustodyDialog } from './CustodyDialog';
 import { LabelPrintDialog } from './LabelPrintDialog';
 import { DeliveryLabelDialog } from './DeliveryLabelDialog';
 import { LabelSettingsDialog } from './LabelSettingsDialog';
+import { AvailableEquipmentDialog } from './AvailableEquipmentDialog';
+import { EquipmentDetailDialog } from './EquipmentDetailDialog';
+import { EquipmentListToolbar } from './EquipmentListToolbar';
+import { EquipmentRowActions } from './EquipmentRowActions';
+import { SavedNotice } from './SavedNotice';
+import { useEquipmentList, useEquipmentOptions } from './useEquipmentList';
 import { readZebraSettings } from '../../shared/zebraPrint';
 import type { ZebraSettings } from '../../shared/zebraPrint';
-import { entityId } from '../../shared/types';
-import { assetHref, assetRetired } from '../assets/assetModel';
 import { equipmentTypes, modules } from '../../shared/modules';
-import { equipmentFolio, equipmentSearch } from '../../shared/inventoryDatabase';
 import { api } from '../../shared/api';
 import { equipmentGuides } from '../../shared/sectionGuides';
 
-const searchPrompts: Record<DeviceType, string> = {
-  LAPTOP: 'ID, serie, modelo, usuario o nómina',
-  PC: 'ID, serie, modelo, usuario o nómina',
-  TELEFONO: 'ID, IMEI, número, modelo, usuario o nómina',
-  OTRO: 'ID, modelo, usuario o nómina',
-};
 const identificationNotes: Record<DeviceType, string> = {
   LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   PC: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   TELEFONO: 'IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
   OTRO: 'Cada dispositivo conserva su histórico de asignaciones y bajas.',
 };
-function equipmentQueryFromHash(): string {
-  const id = new URLSearchParams(window.location.hash.split('?')[1]).get('equipo');
-  if (!id) return '';
-  try { return equipmentFolio(entityId(id)); }
-  catch { return ''; }
-}
-
-function isComputer(type: DeviceType): boolean {
-  return type === 'LAPTOP' || type === 'PC';
-}
-
-function AvailableEquipmentDialog({ type, onSelect, onClose, onExpired }: {
-  type: DeviceType;
-  onSelect: (record: EquipmentRecord) => void;
-  onClose: () => void;
-  onExpired: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const input = useRef<HTMLInputElement>(null);
-  const result = useResource(
-    '/equipment?' + new URLSearchParams({ type, available: '1', ...equipmentSearch(search), page: String(page) }),
-    parseEquipmentPage,
-    onExpired,
-  );
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-  useEffect(() => {
-    const term = query.trim();
-    if (term === search) return;
-    const timer = window.setTimeout(() => {
-      setSearch(term);
-      setPage(1);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [query, search]);
-  const loading = result.loading || query.trim() !== search;
-  const filterPlaceholder = type === 'TELEFONO' ? 'ID, modelo o IMEI' : 'ID, modelo o número de serie';
-  return (
-    <RecordDialog title="Asignar un equipo disponible" subtitle={typeLabels[type]} onClose={onClose}>
-      <div className="record-body" aria-busy={loading}>
-        <label className="field">
-          <span>Buscar equipo disponible</span>
-          <input ref={input} type="search" className="form-input" placeholder={filterPlaceholder} maxLength={100}
-            value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        {result.error && !loading ? (
-          <div className="message error" role="alert">
-            {result.error}<button type="button" className="text-button" onClick={result.reload}>Reintentar</button>
-          </div>
-        ) : loading || !result.data?.items.length ? (
-          <EmptyState loading={loading} title="No hay equipos disponibles"
-            hint={search ? 'Prueba con otra búsqueda.' : 'Los equipos disponibles de esta sección aparecerán aquí.'} />
-        ) : (
-          <ul className="registry-events equipment-available-results">
-            {result.data.items.map((record) => {
-              const identifier = record.type === 'TELEFONO' ? record.imeis[0]?.value : record.serial;
-              return (
-                <li key={record.id}>
-                  <button type="button" className="text-button" onClick={() => onSelect(record)}>
-                    {record.model}{identifier && ' · ' + identifier}
-                  </button>
-                  <p>ID {equipmentFolio(record.id)}{record.location && ' · ' + record.location}</p>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {result.data && !loading && result.data.total > result.data.pageSize && (
-          <PageFooter {...result.data} loading={false} onPage={setPage} />
-        )}
-      </div>
-    </RecordDialog>
-  );
-}
 
 export function EquipmentPage({
   type,
@@ -133,21 +40,11 @@ export function EquipmentPage({
   session: Session;
   onExpired: () => void;
 }) {
-  const [query, setQuery] = useState(equipmentQueryFromHash);
-  const [draft, setDraft] = useState(equipmentQueryFromHash);
-  const [page, setPage] = useState(1);
-  const [availableOnly, setAvailableOnly] = useState(false);
+  const { list, query, draft, setDraft, page, setPage, availableOnly, changeAvailableOnly, search, exportPage } =
+    useEquipmentList(type, onExpired);
+  const { options, modelAdded, optionAdded } = useEquipmentOptions(type, onExpired);
   const [assignment, setAssignment] = useState<EquipmentRecord | 'choose' | null>(null);
   const assignmentInvoker = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const search = draft.trim();
-    if (search === query) return;
-    const timer = window.setTimeout(() => {
-      setPage(1);
-      setQuery(search);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [draft, query]);
   const [editor, setEditor] = useState<{
     record: EquipmentRecord | null;
     revision: number;
@@ -165,12 +62,6 @@ export function EquipmentPage({
     settings: ZebraSettings;
   } | null>(null);
   const [printNotice, setPrintNotice] = useState('');
-  const list = useResource(
-    '/equipment?' + new URLSearchParams({ type, ...equipmentSearch(query), stateId: 'all', page: String(page), ...(availableOnly ? {available:'1'} : {}) }),
-    parseEquipmentPage,
-    onExpired,
-  );
-  const options = useResource('/equipment/options?type=' + type, parseEquipmentOptions, onExpired);
   const writer = canEdit(session.user.roles);
   function selectEquipment(record: EquipmentRecord | null, reveal = false) {
     setEditor(({ revision }) => ({ record, revision: revision + 1 }));
@@ -207,36 +98,6 @@ export function EquipmentPage({
     setView(null);
     setCustody(record);
   }
-  useEffect(() => {
-    if (list.data && !list.loading && page > Math.max(1, Math.ceil(list.data.total / list.data.pageSize)))
-      setPage(Math.max(1, Math.ceil(list.data.total / list.data.pageSize)));
-  }, [list.data, list.loading, page]);
-  function modelAdded(model: CatalogModel) {
-    options.setData((current) =>
-      current
-        ? {
-            ...current,
-            catalogs: {
-              ...current.catalogs,
-              models: [...current.catalogs.models.filter((item) => item.id !== model.id), model],
-            },
-          }
-        : current,
-    );
-  }
-  function optionAdded(kind: 'areas' | 'locations', option: CatalogOption) {
-    options.setData((current) =>
-      current
-        ? {
-            ...current,
-            catalogs: {
-              ...current.catalogs,
-              [kind]: [...current.catalogs[kind].filter((item) => item.id !== option.id), option],
-            },
-          }
-        : current,
-    );
-  }
   function saveEquipment(result: ReturnType<typeof parseEquipmentSaved>, generatePdf?: boolean, fromAssignment = false) {
     if (fromAssignment) closeAssignment();
     else selectEquipment(result.item);
@@ -268,15 +129,6 @@ export function EquipmentPage({
     }
     setLabelPrint({ record, settings });
   }
-  function exportPage() {
-    if (!list.data) return;
-    const columns = equipmentColumns(type);
-    downloadCsv(
-      columns.map((c) => c.label),
-      list.data.items.map((record) => columns.map((c) => c.value(record))),
-      type.toLowerCase() + '-pagina-' + page + '.csv',
-    );
-  }
   return (
     <section className="module-page equipment-page">
       <header className="module-heading">
@@ -305,24 +157,8 @@ export function EquipmentPage({
         </ol>
       </details>}
       {notice && (
-        <div className="message success" role="status">
-          {notice}
-          {lastSaved?.type === type && (
-            <div className="equipment-next-actions">
-              {equipmentAvailable(lastSaved) ? (
-                <button type="button" className="primary-button" disabled={!options.data}
-                  onClick={() => startAssignment(lastSaved)}>Asignar este equipo</button>
-              ) : lastSaved.responsible && (
-                <button type="button" className="primary-button" onClick={() => openPdf(lastSaved)}>
-                  <FileDown size={17} aria-hidden="true" /> Hoja de resguardo
-                </button>
-              )}
-              <button type="button" className="secondary-button" onClick={() => setDeliveryLabel(lastSaved)}>
-                <Tag size={16} aria-hidden="true" /> Etiqueta de entrega
-              </button>
-            </div>
-          )}
-        </div>
+        <SavedNotice notice={notice} lastSaved={lastSaved} type={type} assignable={!!options.data}
+          onAssign={startAssignment} onCustody={openPdf} onDeliveryLabel={setDeliveryLabel} />
       )}
       {printNotice && <div className="message success" role="status">{printNotice}</div>}
       {options.error && (
@@ -352,66 +188,23 @@ export function EquipmentPage({
       )}
       {writer && options.loading && !options.data && <p role="status">Cargando los campos del equipo…</p>}
       <div className="data-panel">
-        <div className="list-toolbar">
-          <label className="checkbox-field"><input type="checkbox" checked={availableOnly} onChange={(event) => {
-            setAvailableOnly(event.target.checked); setPage(1);
-          }} /> Solo disponibles</label>
-          <form
-            className="search-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              setQuery(draft.trim());
-              setPage(1);
-            }}
-          >
-            <label className="search-input">
-              <Search size={18} />
-              <input
-                type="search"
-                aria-label="Buscar equipos"
-                placeholder={searchPrompts[type]}
-                title="Los resultados se actualizan mientras escribes"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={120}
-              />
-            </label>
-            <button className="icon-button" aria-label="Buscar">
-              <Search size={17} />
-            </button>
-          </form>
-          {writer && (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Configurar impresión Zebra"
-              title="Configurar impresión Zebra"
-              onClick={() => setLabelSettings(true)}
-            >
-              <Printer size={17} />
-            </button>
-          )}
-          <button
-            className="icon-button"
-            aria-label="Exportar página CSV"
-            title="Exportar página CSV"
-            onClick={exportPage}
-            disabled={list.loading || !list.data?.items.length}
-          >
-            <Download size={17} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Recargar equipos"
-            onClick={() => {
-              list.reload();
-              options.reload();
-            }}
-            disabled={list.loading}
-          >
-            <RefreshCw size={17} />
-          </button>
-        </div>
+        <EquipmentListToolbar
+          type={type}
+          writer={writer}
+          availableOnly={availableOnly}
+          draft={draft}
+          loading={list.loading}
+          exportable={!!list.data?.items.length}
+          onAvailableOnly={changeAvailableOnly}
+          onDraft={setDraft}
+          onSearch={search}
+          onLabelSettings={() => setLabelSettings(true)}
+          onExport={exportPage}
+          onReload={() => {
+            list.reload();
+            options.reload();
+          }}
+        />
         {list.error && (
           <div className="message error table-error" role="alert">
             {list.error}
@@ -431,64 +224,17 @@ export function EquipmentPage({
           openLabel={writer ? 'Editar' : 'Ver'}
           selectedId={editor.record?.id ?? view?.id}
           actions={(record) => (
-            <div className="row-actions">
-              <button
-                className="icon-button"
-                aria-label={'Ver equipo ' + equipmentAccessibleName(record)}
-                title="Ver equipo"
-                onClick={() => setView(record)}
-              >
-                <Eye size={15} />
-              </button>
-              {writer && (
-                <>
-                  <button
-                    className="edit-button"
-                    aria-label={'Precio y resguardo del equipo ' + equipmentAccessibleName(record)}
-                    title="Elegir precio y generar la hoja de resguardo"
-                    onClick={() => void openPdf(record)}
-                  >
-                    <FileDown size={15} />
-                    <span className="inventory-action-label">Resguardo</span>
-                  </button>
-                  {!!record.responsibles?.length && !assetRetired({ status:record.stateCode,type:record.type }) && (
-                    <button type="button" className="icon-button"
-                      aria-label={'Generar acta de devolución de ' + equipmentAccessibleName(record)}
-                      title="Generar acta de devolución" onClick={() => setReturnAct(record)}>
-                      <FileText size={15} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={'Etiqueta de entrega del equipo ' + equipmentAccessibleName(record)}
-                    title="Etiqueta de entrega"
-                    onClick={() => setDeliveryLabel(record)}
-                  >
-                    <Tag size={15} />
-                  </button>
-                  <button
-                    className="icon-button"
-                    aria-label={'Editar equipo ' + equipmentAccessibleName(record)}
-                    title="Editar equipo"
-                    disabled={!options.data}
-                    onClick={() => openRecord(record)}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  {record.stateCode !== 'BAJA' && (
-                    <button
-                      className="icon-button"
-                      aria-label={'Dar de baja equipo ' + equipmentAccessibleName(record)}
-                      title="Baja segura"
-                      onClick={() => setRetiring(record)}
-                    >
-                      <Archive size={15} />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
+            <EquipmentRowActions
+              record={record}
+              writer={writer}
+              editable={!!options.data}
+              onView={() => setView(record)}
+              onCustody={() => void openPdf(record)}
+              onReturnAct={() => setReturnAct(record)}
+              onDeliveryLabel={() => setDeliveryLabel(record)}
+              onEdit={() => openRecord(record)}
+              onRetire={() => setRetiring(record)}
+            />
           )}
         />
         <PageFooter
@@ -519,97 +265,22 @@ export function EquipmentPage({
         />
       )}
       {view && (
-        <RecordDialog
-          title={view.model}
-          subtitle={view.brand + ' · ' + view.model}
+        <EquipmentDetailDialog
+          view={view}
+          options={options.data ?? null}
+          writer={writer}
           onClose={() => setView(null)}
-          wide
-        >
-          <div className="record-body">
-            <dl className="detail-grid">
-              {[
-                ...equipmentColumns(view.type)
-                  .filter((column) => column.key !== 'notes' && column.key !== 'components')
-                  .map((column) => [column.label, column.value(view)]),
-                ['Estatus', equipmentStatusLabel(view)],
-                ...(view.responsibles ?? []).filter((person) => person.payroll)
-                  .map((person) => ['Nómina · ' + person.name, person.payroll]),
-                ...(view.type === 'OTRO' && view.parentId ? [['Equipo principal', options.data?.parents.find((parent) => parent.id === view.parentId)?.model ?? 'Equipo asociado']] : []),
-                ['Registro', formatDate(view.createdAt)],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value ?? '—'}</dd>
-                </div>
-              ))}
-            </dl>
-            <EquipmentLicenses key={view.id} equipment={view.id} onExpired={onExpired} />
-            {isComputer(view.type) && view.description && (
-              <section className="detail-section">
-                <h3>Especificaciones</h3>
-                <p>{view.description}</p>
-              </section>
-            )}
-            {view.notes && (
-              <section className="detail-section">
-                <h3>Observaciones</h3>
-                <p className="preserve-lines">{view.notes}</p>
-              </section>
-            )}
-            {isComputer(view.type) && (view.components.length > 0 || view.reportedAccessories) && (
-              <section className="detail-section">
-                <h3>Equipos adicionales</h3>
-                <ul>
-                  {view.components.map((c) => (
-                    <li key={c.id}>
-                      {c.model}
-                    </li>
-                  ))}
-                  {view.reportedAccessories && <li>{view.reportedAccessories}</li>}
-                </ul>
-              </section>
-            )}
-            <div className="detail-actions">
-              <a className="secondary-button" href={assetHref({ kind: 'equipo', id: view.id })}>
-                <Layers size={16} />
-                Ciclo del activo
-              </a>
-              <a className="secondary-button" href={equipmentHistoryHref(view.id)}>
-                <History size={16} />
-                Ver histórico
-              </a>
-              {writer && (
-                <button
-                  className="secondary-button"
-                  onClick={() => {
-                    void openPdf(view);
-                  }}
-                >
-                  <FileDown size={16} />
-                  Hoja de resguardo
-                </button>
-              )}
-              {writer && <button type="button" className="secondary-button" onClick={() => {
-                setView(null);
-                printLabel(view);
-              }}>
-                <Printer size={16} aria-hidden="true" /> Imprimir etiqueta de inventario
-              </button>}
-              {writer && (
-                <button
-                  className="primary-button compact-button"
-                  disabled={!options.data}
-                  onClick={() => {
-                    setView(null);
-                    selectEquipment(view, true);
-                  }}
-                >
-                  Editar equipo
-                </button>
-              )}
-            </div>
-          </div>
-        </RecordDialog>
+          onExpired={onExpired}
+          onCustody={() => void openPdf(view)}
+          onPrintLabel={() => {
+            setView(null);
+            printLabel(view);
+          }}
+          onEdit={() => {
+            setView(null);
+            selectEquipment(view, true);
+          }}
+        />
       )}
       {custody && options.data && (
         <CustodyDialog
