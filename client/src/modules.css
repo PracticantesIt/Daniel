@@ -91,12 +91,12 @@
   color: #5a778e;
   border-top: 1px solid #edf1f6;
 }
-.dialog-actions .equipment-remove-button {
+.workspace .dialog-actions .equipment-remove-button {
   margin-right: auto;
   color: #a13f3f;
   border-color: #e6caca;
 }
-.dialog-actions .equipment-remove-button:hover {
+.workspace .dialog-actions .equipment-remove-button:hover:not(:disabled) {
   background: #fff2f2;
 }
 .inventory-grid .row-actions {
@@ -829,7 +829,7 @@
 .knowledge-catalog-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .knowledge-catalog-actions button { padding: 9px 5px; font-size: 10px; gap: 4px; justify-content: center; min-width: 0; }
 .knowledge-catalog-actions svg { flex-shrink: 0; }
-.knowledge-catalog-actions .knowledge-catalog-remove { color: #9c4054; }
+.workspace .knowledge-catalog-actions .knowledge-catalog-remove { color: #9c4054; }
 .knowledge-catalog-panel .knowledge-catalog-selection {
   min-height: 43px;
   margin: 12px 0 7px;

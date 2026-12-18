@@ -249,13 +249,14 @@
     color: var(--ui-secondary);
   }
 
-  :root[data-theme='dark'] :is(.workspace .equipment-remove-button, .workspace .knowledge-catalog-remove) {
+  :root[data-theme='dark'] .workspace :is(.dialog-actions .equipment-remove-button, .knowledge-catalog-actions .knowledge-catalog-remove) {
     color: #ffbac1;
     border-color: #814650;
   }
 
-  :root[data-theme='dark'] .workspace .equipment-remove-button:hover {
+  :root[data-theme='dark'] .workspace .dialog-actions .equipment-remove-button:hover:not(:disabled) {
     background: #3d242e;
+    color: #ffbac1;
   }
 
   :root[data-theme='dark'] .workspace .clippy-panel-header {
