@@ -16,9 +16,9 @@ Navegador ── React (client/) ── fetch + cookie + CSRF ──▶ api/inde
 |---|---|
 | `client/src/App.tsx` | Estructura de la aplicación: sesión, menú, cambio de módulo y carga diferida de páginas con precarga. |
 | `client/src/modules/<dominio>/` | Una carpeta por área funcional: `admins`, `assets` (activos, licencias, devoluciones, resguardos), `auth`, `catalogs`, `equipment`, `history`, `knowledge`. |
-| `client/src/shared/` | Código común: cliente de la API, estado de sesión, selector de base, componentes de interfaz, generación de PDF, etiquetas QR y Zebra, y los extras (ayudante, Pacman, Snake). |
+| `client/src/shared/` | Código común: cliente de la API, estado de sesión, selector de base, componentes de interfaz, generación de PDF, etiquetas QR y Zebra, y el ayudante (`FloatingAssistant.tsx` y sus partes). Los minijuegos Pacman y Snake, con sus motores y estilos, están en `shared/arcade/`. |
 | `client/src/styles/` | Hojas globales por capa: `tokens.css`, `base.css` (reset y login), `components.css` (espacio de trabajo y controles) y `theme.css` (modo oscuro y superficies de vidrio). |
-| `client/src/*.css` | `modules.css` (estilos de los módulos), `catalog-choice.css` y las hojas de los extras (ayudante, Pacman, Snake). Los módulos de activos tienen CSS propio junto a su código. |
+| `client/src/*.css` | `modules.css` (estilos de los módulos), `catalog-choice.css` y `clippy.css` (ayudante). Los minijuegos y los módulos de activos tienen CSS propio junto a su código. |
 | `api/index.php` | Entrada HTTP. Carga la configuración privada, elige la base (vieja o nueva), arma la solicitud y escribe la respuesta. |
 | `api/private/src/` | Lógica PHP, un archivo por dominio. Acceso HTTP denegado por `.htaccess`. |
 | `api/private/templates/` | Plantillas JSON y manifiestos de los PDF de resguardo (cómputo y celular). |
@@ -33,6 +33,7 @@ Navegador ── React (client/) ── fetch + cookie + CSRF ──▶ api/inde
 - **Navegación:** por hash (`#admins`, etc.). `shared/modules.ts` define las secciones.
 - **Carga diferida:** cada página pesada se importa con `lazy` y se precarga antes de abrir la sección (`createPagePreloader` y `preloadSection` en `App.tsx`).
 - **Cliente de la API:** `shared/api.ts` añade el token CSRF, aplica un tiempo máximo de 20 s y traduce errores a `ApiError`. La ruta cambia entre `api/` y `api/nueva/` según la base elegida (`shared/inventoryDatabase.ts`).
+- **Componentes y hooks:** las páginas grandes separan el estado y las llamadas a la API en hooks `use*.ts` y la presentación en subcomponentes de la misma carpeta. Por ejemplo, `EquipmentPage.tsx` usa `useEquipmentList.ts` (búsqueda, página, disponibles, exportación) y `EquipmentEditor.tsx` usa `useEquipmentForm.ts`, `useResponsibleLookup.ts` y `useDestinationChoices.ts`. Sigue ese patrón cuando un componente crezca.
 - **Modelos:** los archivos `*Model.ts` contienen tipos y reglas de cada módulo; los `*Pdf.ts` y `shared/pdf*.ts` generan documentos en el navegador con `pdf-lib`.
 - **Estilos:** `styles/tokens.css` define la marca (`--blue`, `--navy`), las superficies `--ui-*`, el foco (`--focus-ring-color`), las alturas de control (`--control-height`, `--control-height-sm`), `--disabled-opacity` y las escalas `--radius-*`, `--text-*` y `--space-*`. Usa esas variables en estilos nuevos en lugar de valores sueltos.
 - **Orden de carga:** `modules.css` llega primero porque lo importa `App.tsx`; después van las hojas de `main.tsx` en su orden. Con especificidad igual gana la última, así que mover reglas entre hojas puede cambiar estilos: compara el estilo calculado antes y después.
@@ -60,5 +61,5 @@ Medidas tomadas el 18 de diciembre de 2026, para orientar el trabajo de refactor
 
 - `Inventory\handle()` concentra rutas, validación de entrada y respuestas en `Auth.php` (308 líneas), que además depende de funciones de todos los dominios. Conviene separar un router de tabla de rutas y un controlador por dominio.
 - Clases PHP grandes: `Assets.php` (829 líneas), `Equipment.php` (742), `Licenses.php` (525) y `AssetReturns.php` (466) mezclan validación, reglas y SQL.
-- Componentes React grandes: `EquipmentEditor.tsx` (726 líneas), `EquipmentPage.tsx` (662), `AssetAuditViews.tsx` (435) y `FloatingAssistant.tsx` (418).
+- Componentes React (fase 3 terminada el 18 de diciembre de 2026): se dividieron `EquipmentEditor.tsx` (de 726 a 139 líneas), `EquipmentPage.tsx` (662 a 333), `AssetAuditViews.tsx` (en `AssetTraceView.tsx` y `SignedCustodySection.tsx`), `FloatingAssistant.tsx` (418 a 214) y `CatalogsPage.tsx` (405 a 249). Los archivos más grandes que quedan rondan las 380 líneas (`AssetDepartures.tsx`, `PricesPanel.tsx`, `HistoryPage.tsx`).
 - CSS (fase 2 terminada el 18 de diciembre de 2026): 3,322 líneas en 16 archivos. Radios, azules claros, foco, alturas de control y estados hover/deshabilitado ya usan tokens; se eliminó el CSS de 37 clases sin uso. Pendiente: `modules.css` (915) y `styles/components.css` (957) siguen siendo grandes, y muchas reglas oscuras de `styles/theme.css` se podrían sustituir por variables en los propios componentes.
