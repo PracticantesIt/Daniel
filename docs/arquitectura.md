@@ -42,7 +42,8 @@ Navegador ── React (client/) ── fetch + cookie + CSRF ──▶ api/inde
 ## Backend
 
 - **Punto de entrada:** `api/index.php` construye un arreglo `$request` y llama a `Inventory\handle()`, que devuelve estado, cabeceras y cuerpo.
-- **Despachador:** `Inventory\handle()` vive en `Auth.php` y resuelve todas las rutas con una cadena `if/elseif`. Antes, `readRequestBody()` valida origen, tipo de contenido y tamaño, y decodifica el JSON; después se validan sesión y CSRF.
+- **Enrutador:** `Router.php` contiene `Inventory\handle()`. Primero `readRequestBody()` valida origen, tipo de contenido y tamaño, y decodifica el JSON. Después `routes()` recorre la tabla de rutas en orden y llama al primer controlador que acepta el método y la ruta. Una ruta nueva se agrega a esa tabla, cuidando el orden: `/equipment/{id}/custody` va antes que el resto de `/equipment`.
+- **Controladores:** `Controllers.php` tiene uno por dominio (`assetController`, `equipmentController`, `adminController`, …). Cada uno valida la sesión con `requireSession()`, los permisos con `isEditor()`, el token CSRF con `requireCsrf()` (en `Auth.php`) y aplica el límite de escrituras antes de delegar en el manejador del dominio. Reciben un `RequestContext` y devuelven `[estado, cuerpo]`.
 - **Repositorio:** `Repository.php` declara `DatabaseRepository`, que implementa una interfaz por dominio (`AdminRepository`, `EquipmentRepository`, `AssetRepository`, `CustodyRepository`, `HistoryRepository`, `KnowledgeRepository`, `LicenseRepository`, …) y compone su código con traits (`ManagesEquipment`, `ManagesAssets`, `ManagesCustody`, …).
 - **Dos bases:** `InventoryDatabase.php` decide por la ruta si la solicitud usa la Base vieja (`/api/...`) o la Base nueva (`/api/nueva/...`) y carga la configuración correspondiente. Ver [bases-inventario.md](bases-inventario.md).
 - **Compatibilidad:** el hosting ejecuta PHP 8.1; no uses sintaxis posterior (`readonly class`, tipos DNF, etc.). CI prueba con 8.1.
@@ -59,7 +60,6 @@ Navegador ── React (client/) ── fetch + cookie + CSRF ──▶ api/inde
 
 Medidas tomadas el 18 de diciembre de 2026, para orientar el trabajo de refactorización:
 
-- `Inventory\handle()` concentra rutas, validación de entrada y respuestas en `Auth.php` (308 líneas), que además depende de funciones de todos los dominios. Conviene separar un router de tabla de rutas y un controlador por dominio.
 - Clases PHP grandes: `Assets.php` (829 líneas), `Equipment.php` (742), `Licenses.php` (525) y `AssetReturns.php` (466) mezclan validación, reglas y SQL.
 - Componentes React (fase 3 terminada el 18 de diciembre de 2026): se dividieron `EquipmentEditor.tsx` (de 726 a 139 líneas), `EquipmentPage.tsx` (662 a 333), `AssetAuditViews.tsx` (en `AssetTraceView.tsx` y `SignedCustodySection.tsx`), `FloatingAssistant.tsx` (418 a 214) y `CatalogsPage.tsx` (405 a 249). Los archivos más grandes que quedan rondan las 380 líneas (`AssetDepartures.tsx`, `PricesPanel.tsx`, `HistoryPage.tsx`).
 - CSS (fase 2 terminada el 18 de diciembre de 2026): 3,322 líneas en 16 archivos. Radios, azules claros, foco, alturas de control y estados hover/deshabilitado ya usan tokens; se eliminó el CSS de 37 clases sin uso. Pendiente: `modules.css` (915) y `styles/components.css` (957) siguen siendo grandes, y muchas reglas oscuras de `styles/theme.css` se podrían sustituir por variables en los propios componentes.
