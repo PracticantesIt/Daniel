@@ -781,7 +781,7 @@
 }
 .knowledge-view-switch button.selected {
   color: #07558e;
-  background: #eaf4fc;
+  background: var(--ui-soft);
   border-color: #8cbadd;
   font-weight: 600;
 }
@@ -846,7 +846,7 @@
   scrollbar-gutter: stable;
 }
 .knowledge-catalog-table { min-width: 0; width: 100%; table-layout: fixed; }
-.knowledge-catalog-table th { position: sticky; top: 0; z-index: 1; background: #edf5fb; color: #315d80; padding: 11px 8px; font-size: 10px; white-space: normal; }
+.knowledge-catalog-table th { position: sticky; top: 0; z-index: 1; background: var(--ui-soft); color: #315d80; padding: 11px 8px; font-size: 10px; white-space: normal; }
 .knowledge-catalog-table td { padding: 8px; font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
 .knowledge-catalog-table th:first-child:not(:last-child) { width: 64%; }
 .knowledge-catalog-table tr.selected-row td { background: #deedf9; }

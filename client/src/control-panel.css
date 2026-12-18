@@ -311,7 +311,7 @@
   font-size: 13px;
   font-weight: 600;
 }
-.registry-tabs button:hover { background: #edf6fd; }
+.registry-tabs button:hover { background: var(--ui-soft); }
 .registry-tabs button[aria-pressed='true'] { border-color: #cfdfeb; color: #0b4f7b; background: #fff; box-shadow: 0 1px 4px #163b5d11; }
 .registry-caption { margin-bottom: 14px; color: var(--ui-secondary); }
 .registry-page .list-toolbar > .form-input { width: auto; max-width: 100%; }
@@ -336,7 +336,7 @@
   gap: 10px;
   margin: 12px 0;
 }
-.registry-facts > div { border-radius: var(--radius-md); background: #edf5fb; min-width: 0; padding: 9px 11px; }
+.registry-facts > div { border-radius: var(--radius-md); background: var(--ui-soft); min-width: 0; padding: 9px 11px; }
 .registry-facts dt { color: #456781; font-size: 11px; }
 .registry-facts dd { margin: 3px 0 0; color: var(--ui-ink); font-weight: 600; overflow-wrap: anywhere; }
 .registry-section-heading { justify-content: space-between; }
