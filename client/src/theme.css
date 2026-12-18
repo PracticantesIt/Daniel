@@ -61,14 +61,12 @@
   }
 
   :root[data-theme='dark'] :is(
-    .topbar, .login-layout, .workspace-header, .workspace-nav, .data-panel,
     .workspace .list-toolbar, .workspace .dialog-heading, .workspace .dialog-actions,
-    .admin-dialog, .dashboard-stat, .inventory-overview, .inventory-category,
-    .module-card, .catalog-summary button, .article-card, .knowledge-catalog-panel,
-    .workspace .catalog-choice-popup, .workspace .catalog-choice-option,
-    .control-metric, .control-tile, .control-management,
-    .registry-summary-card, .registry-events li, .label-view, .workspace .home-shortcut,
-    .workspace .clippy-panel, .workspace .clippy-panel-header
+    .admin-dialog, .dashboard-stat, .inventory-overview, .inventory-category, .module-card,
+    .catalog-summary button, .article-card, .workspace .catalog-choice-popup,
+    .workspace .catalog-choice-option, .control-metric, .registry-summary-card,
+    .registry-events li, .label-view, .workspace .home-shortcut, .workspace .clippy-panel,
+    .workspace .clippy-panel-header
   ) {
     background: var(--ui-surface);
     color: var(--ui-ink);
@@ -76,12 +74,11 @@
   }
 
   :root[data-theme='dark'] :is(
-    .workspace .form-input, .input-shell, .input-shell input,
-    .workspace .state-filter select, .workspace .workspace-view-control select,
+    .input-shell, .input-shell input, .workspace .state-filter select,
     .workspace .date-toolbar input, .workspace .search-input,
     .workspace .secondary-button, .secondary-button, .workspace .icon-button,
-    .workspace .edit-button, .workspace .section-guide-toggle,
-    .equipment-tabs a, .knowledge-view-switch button, .registry-tabs button,
+    .workspace .edit-button, .workspace .section-guide-toggle, .equipment-tabs a,
+    .knowledge-view-switch button, .registry-tabs button,
     .workspace .clippy-step-actions button, .workspace .clippy-panel-footer button,
     .workspace .clippy-launcher-label
   ) {
@@ -115,33 +112,28 @@
   }
 
   :root[data-theme='dark'] :is(
-    .login-panel h2, .brand-caption strong, .field label, .checkbox-field,
-    .form-section-title, .detail-grid dd, .detail-section h3, .custody-previous h3,
-    .audit-comparison h3, .article-title, .knowledge-content,
-    .knowledge-content h1, .knowledge-content h2, .knowledge-content h3,
-    .workspace .data-table td, .workspace .knowledge-catalog-table td,
-    .module-card h3, .catalog-summary strong, .dashboard-stat strong,
-    .control-hero h1, .control-metric h2, .control-heading h2,
-    .control-management-link strong, .registry-facts dt,
-    .workspace .clippy-step h3, .workspace .clippy-panel-header h2,
-    .workspace .knowledge-catalog-panel h2
+    .login-panel h2, .field label, .checkbox-field, .form-section-title, .detail-grid dd,
+    .detail-section h3, .custody-previous h3, .audit-comparison h3, .article-title,
+    .knowledge-content, .knowledge-content h1, .knowledge-content h2,
+    .knowledge-content h3, .workspace .data-table td, .module-card h3,
+    .catalog-summary strong, .dashboard-stat strong, .control-hero h1, .control-metric h2,
+    .control-management-link strong, .registry-facts dt, .workspace .clippy-step h3,
+    .workspace .clippy-panel-header h2, .workspace .knowledge-catalog-panel h2
   ) {
     color: var(--ui-ink);
   }
 
   :root[data-theme='dark'] :is(
-    .intro, .eyebrow, .field-hint, .optional-label, .internal-label,
-    .brand-caption span, .access-note, .access-note p, .access-note span, .footer,
+    .eyebrow, .internal-label, .access-note, .access-note p, .access-note span, .footer,
     .cell-secondary, .detail-grid dt, .detail-section p, .detail-section li,
-    .confirm-description, .custody-previous p, .custody-previous small,
-    .audit-values dt, .audit-values dd, .event-meta, .article-meta,
-    .workspace .article-card > p, .workspace .article-card footer,
-    .workspace .article-category, .editor-tabs button, .editor-tabs > span,
-    .workspace .nav-group > p, .workspace .nav-footer, .workspace .list-footer,
-    .workspace .catalog-choice-detail, .workspace .catalog-choice-empty,
-    .workspace .dialog-heading p, .control-hero-copy > p, .control-metric p,
-    .workspace .clippy-caption, .workspace .clippy-step p,
-    .workspace .clippy-move, .workspace .clippy-panel-header p, .workspace .clippy-progress
+    .confirm-description, .custody-previous p, .custody-previous small, .audit-values dt,
+    .audit-values dd, .event-meta, .article-meta, .workspace .article-card > p,
+    .workspace .article-card footer, .workspace .article-category, .editor-tabs button,
+    .editor-tabs > span, .workspace .nav-group > p, .workspace .nav-footer,
+    .workspace .list-footer, .workspace .catalog-choice-detail,
+    .workspace .catalog-choice-empty, .control-hero-copy > p, .control-metric p,
+    .workspace .clippy-caption, .workspace .clippy-step p, .workspace .clippy-move,
+    .workspace .clippy-panel-header p, .workspace .clippy-progress
   ) {
     color: var(--ui-secondary);
   }
@@ -224,8 +216,8 @@
   }
 
   :root[data-theme='dark'] :is(
-    .primary-button, .workspace .primary-button, .control-action,
-    .workspace .workspace-skip, .workspace .clippy-step-actions button:last-child
+    .primary-button, .control-action, .workspace .workspace-skip,
+    .workspace .clippy-step-actions button:last-child
   ) {
     color: #fff;
     background: #14679e;
