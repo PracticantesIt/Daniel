@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ComponentType, ReactNode, RefObject } from 'react';
 import { ArrowLeft, ArrowRight, Gamepad2, RotateCcw, X } from 'lucide-react';
-import { base } from './api';
+import { base } from '../api';
 
 type ArcadeGameKey = 'snake' | 'pacman';
 interface ArcadeGameProps {

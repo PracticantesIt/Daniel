@@ -13,7 +13,7 @@ export function useArcadeGames(open: boolean) {
     if (!open || Game) return;
     let active = true;
     setError('');
-    void import('./ArcadeGames')
+    void import('./arcade/ArcadeGames')
       .then((module) => {
         if (active) setGame(() => module.ArcadeGames);
       })

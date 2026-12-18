@@ -12,8 +12,8 @@ import {
   queuePacmanDirection,
   startPacman,
   tickPacman,
-} from '../client/src/shared/pacmanEngine';
-import type { PacmanPoint, PacmanState } from '../client/src/shared/pacmanEngine';
+} from '../client/src/shared/arcade/pacmanEngine';
+import type { PacmanPoint, PacmanState } from '../client/src/shared/arcade/pacmanEngine';
 
 const point = (index: number): PacmanPoint => ({
   x: index % pacmanWidth,

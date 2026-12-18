@@ -7,8 +7,8 @@ import {
   snakeBoardSize,
   startSnake,
   tickSnake,
-} from '../client/src/shared/snakeEngine';
-import type { SnakePoint, SnakeState } from '../client/src/shared/snakeEngine';
+} from '../client/src/shared/arcade/snakeEngine';
+import type { SnakePoint, SnakeState } from '../client/src/shared/arcade/snakeEngine';
 
 test('Snake: inicia detenido, pausa y continúa sin modificar los estados anteriores', () => {
   const ready = createSnakeGame(() => 0);
