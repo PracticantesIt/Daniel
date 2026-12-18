@@ -62,7 +62,7 @@
 
 .link-button:focus-visible,
 .workspace :is(.text-button, .nav-group a, .equipment-tabs a, .control-action, .control-metric, .control-tile, .control-management-link):focus-visible {
-  outline: 2px solid var(--link-control-accent);
+  outline: 3px solid var(--focus-ring-color);
   outline-offset: 3px;
 }
 
@@ -115,7 +115,7 @@
   border-color: var(--link-control-accent);
 }
 .workspace .inventory-grid .grid-open-button:focus-visible {
-  outline: 2px solid var(--link-control-accent);
+  outline: 2px solid var(--focus-ring-color);
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }

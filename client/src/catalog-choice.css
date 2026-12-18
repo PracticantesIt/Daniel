@@ -73,7 +73,7 @@
 .workspace .catalog-choice-option:hover,
 .workspace .catalog-choice-option.is-active { background: var(--ui-soft); }
 .workspace .catalog-choice-option[aria-selected='true'] { color: var(--blue); background: var(--ui-soft); }
-.workspace .catalog-choice-option:focus-visible { outline: 2px solid #4b91c1; outline-offset: -2px; }
+.workspace .catalog-choice-option:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; }
 .workspace .catalog-choice-name { font-size: 14px; line-height: 1.5; }
 .workspace .catalog-choice-detail { font-size: 11px; line-height: 1.5; color: #52728a; }
 .workspace .catalog-choice-empty { margin: 0; padding: 12px; color: #52728a; font-size: 13px; line-height: 1.6; }

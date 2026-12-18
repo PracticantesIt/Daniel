@@ -80,7 +80,7 @@
 .control-action:hover { background: #064975; }
 .control-metrics { display: grid; gap: 8px; }
 .control-metric { color: inherit; text-decoration: none; }
-.control-metric:focus-visible { outline: 2px solid #276c9c; outline-offset: 2px; }
+.control-metric:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
 .control-filters { position: relative; z-index: 6; margin-bottom: 18px; overflow: visible; }
 .control-filters .list-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
 .control-filters .list-toolbar > .field, .control-filters .catalog-choice-field { flex: 1 1 175px; min-width: 0; margin: 0; }
