@@ -142,7 +142,7 @@
   text-decoration: none;
 }
 .control-management-link + .control-management-link { border-top: 1px solid #e9f0f6; }
-.control-management-link:hover { background: #f1f7fc; }
+.control-management-link:hover { background: var(--ui-soft); }
 .control-management-link strong, .control-management-link small { display: block; }
 .control-management-link strong { font-size: 13px; font-weight: 660; }
 .control-management-link small { color: var(--ui-secondary); font-size: 11px; line-height: 1.4; }

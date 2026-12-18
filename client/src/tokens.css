@@ -34,6 +34,7 @@
   /* Altura de botones, campos y filtros del espacio de trabajo */
   --control-height: 42px;
   --control-height-sm: 34px;
+  --disabled-opacity: .55;
 
   /* Escala tipográfica */
   --text-xs: 11px;

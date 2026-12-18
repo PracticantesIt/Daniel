@@ -285,7 +285,7 @@
   text-decoration: underline;
 }
 .text-button:disabled {
-  opacity: 0.5;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .field-label-action {
@@ -368,7 +368,7 @@
   background: #a14446;
 }
 .danger-button:disabled {
-  opacity: 0.5;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .compact-button {

@@ -22,7 +22,7 @@
 .workspace .catalog-choice-toggle:hover:not(:disabled) { background: #e5f1fb; }
 .workspace .catalog-choice-toggle:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: -3px; }
 .workspace .catalog-choice-toggle:disabled,
-.workspace fieldset[disabled] .catalog-choice-toggle { cursor: default; opacity: .55; }
+.workspace fieldset[disabled] .catalog-choice-toggle { cursor: default; opacity: var(--disabled-opacity); }
 .workspace .catalog-choice-popup {
   position: relative;
   z-index: 2;

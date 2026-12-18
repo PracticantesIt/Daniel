@@ -95,7 +95,7 @@
 .workspace .primary-button { height: auto; min-height: var(--control-height); border-radius: var(--radius-md); box-shadow: 0 3px 8px #00558c12; gap: 9px; font-size: 13px; }
 .workspace .primary-button:hover:not(:disabled) { background: #064975; transform: translateY(-1px); }
 .workspace .secondary-button { min-height: var(--control-height); border-radius: var(--radius-md); border-color: #d3e1ed; color: #315f82; font-size: 13px; background: white; }
-.workspace .secondary-button:hover:not(:disabled) { background: #eef6fc; border-color: #b1cce0; }
+.workspace .secondary-button:hover:not(:disabled) { background: var(--ui-soft); border-color: #b1cce0; }
 .workspace .primary-button:active:not(:disabled),
 .workspace .secondary-button:active:not(:disabled) { transform: translateY(0); }
 .workspace .action-button { min-height: var(--control-height); font-size: 13px; }
