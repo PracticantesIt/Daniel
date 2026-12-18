@@ -81,18 +81,6 @@
 .control-metrics { display: grid; gap: 8px; }
 .control-metric { color: inherit; text-decoration: none; }
 .control-metric:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
-.control-filters { position: relative; z-index: 6; margin-bottom: 18px; overflow: visible; }
-.control-filters .list-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
-.control-filters .list-toolbar > .field, .control-filters .catalog-choice-field { flex: 1 1 175px; min-width: 0; margin: 0; }
-.control-filters .list-toolbar :is(.primary-button, .secondary-button) { flex: 0 0 auto; width: auto; }
-.control-no-owner { align-self: center; }
-.control-followups { display: flex; gap: 10px 16px; flex-wrap: wrap; padding: 0 17px 17px; }
-.control-followups > a {
-  display: inline-flex; align-items: center; gap: 7px; color: #175580; background: #eef5fb;
-  border-radius: var(--radius-md); padding: 9px 12px; text-decoration: none; font-size: 13px;
-}
-.control-followups a:hover { background: #e0eef9; }
-.control-followups strong { font-size: 17px; }
 .control-metric {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;

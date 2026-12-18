@@ -62,11 +62,10 @@
 
   :root[data-theme='dark'] :is(
     .workspace .list-toolbar, .workspace .dialog-heading, .workspace .dialog-actions,
-    .admin-dialog, .dashboard-stat, .inventory-overview, .inventory-category, .module-card,
-    .catalog-summary button, .article-card, .workspace .catalog-choice-popup,
-    .workspace .catalog-choice-option, .control-metric, .registry-summary-card,
-    .registry-events li, .label-view, .workspace .home-shortcut, .workspace .clippy-panel,
-    .workspace .clippy-panel-header
+    .admin-dialog, .catalog-summary button, .article-card,
+    .workspace .catalog-choice-popup, .workspace .catalog-choice-option,
+    .control-metric, .registry-summary-card, .registry-events li, .label-view,
+    .workspace .clippy-panel, .workspace .clippy-panel-header
   ) {
     background: var(--ui-surface);
     color: var(--ui-ink);
@@ -95,16 +94,14 @@
   :root[data-theme='dark'] :is(
     .workspace .data-table th, .workspace .data-table.inventory-grid th,
     .workspace .inventory-grid th:first-child, .workspace .knowledge-catalog-table th,
-    .registry-table th, .workspace .catalog-choice-toggle,
-    .workspace .date-toolbar, .workspace .section-guide-content, .inline-note,
-    .workspace .custody-template-note, .help p,
-    .knowledge-content pre, .knowledge-content code, .knowledge-content blockquote,
-    .registry-facts > div, .registry-tabs, .workspace .inventory-grid-hint,
-    .zebra-settings .zebra-install-note, .zebra-preview,
-    .workspace .clippy-step, .workspace .clippy-close, .workspace .clippy-panel-move,
-    .login-heading-icon, .workspace .section-guide-clippy, .control-followups > a,
-    .role-tags span, .availability-label, .category-icon, .user-icon, .filter-chip,
-    .workspace .home-stat-icon, .workspace .home-shortcut > span, .workspace .module-card > svg
+    .registry-table th, .workspace .catalog-choice-toggle, .workspace .date-toolbar,
+    .workspace .section-guide-content, .inline-note, .workspace .custody-template-note,
+    .help p, .knowledge-content pre, .knowledge-content code,
+    .knowledge-content blockquote, .registry-facts > div, .registry-tabs,
+    .workspace .inventory-grid-hint, .zebra-settings .zebra-install-note,
+    .zebra-preview, .workspace .clippy-step, .workspace .clippy-close,
+    .workspace .clippy-panel-move, .login-heading-icon,
+    .workspace .section-guide-clippy, .user-icon, .filter-chip
   ) {
     background: var(--theme-raised);
     color: var(--ui-ink);
@@ -112,54 +109,53 @@
   }
 
   :root[data-theme='dark'] :is(
-    .login-panel h2, .field label, .checkbox-field, .form-section-title, .detail-grid dd,
-    .detail-section h3, .custody-previous h3, .audit-comparison h3, .article-title,
+    .login-panel h2, .field label, .checkbox-field, .form-section-title,
+    .detail-grid dd, .detail-section h3, .audit-comparison h3, .article-title,
     .knowledge-content, .knowledge-content h1, .knowledge-content h2,
-    .knowledge-content h3, .workspace .data-table td, .module-card h3,
-    .catalog-summary strong, .dashboard-stat strong, .control-hero h1, .control-metric h2,
-    .control-management-link strong, .registry-facts dt, .workspace .clippy-step h3,
-    .workspace .clippy-panel-header h2, .workspace .knowledge-catalog-panel h2
+    .knowledge-content h3, .workspace .data-table td, .catalog-summary strong,
+    .control-hero h1, .control-metric h2, .control-management-link strong,
+    .registry-facts dt, .workspace .clippy-step h3, .workspace .clippy-panel-header h2,
+    .workspace .knowledge-catalog-panel h2
   ) {
     color: var(--ui-ink);
   }
 
   :root[data-theme='dark'] :is(
-    .eyebrow, .internal-label, .access-note, .access-note p, .access-note span, .footer,
+    .eyebrow, .access-note, .access-note p, .access-note span, .footer,
     .cell-secondary, .detail-grid dt, .detail-section p, .detail-section li,
-    .confirm-description, .custody-previous p, .custody-previous small, .audit-values dt,
-    .audit-values dd, .event-meta, .article-meta, .workspace .article-card > p,
-    .workspace .article-card footer, .workspace .article-category, .editor-tabs button,
-    .editor-tabs > span, .workspace .nav-group > p, .workspace .nav-footer,
-    .workspace .list-footer, .workspace .catalog-choice-detail,
-    .workspace .catalog-choice-empty, .control-hero-copy > p, .control-metric p,
-    .workspace .clippy-caption, .workspace .clippy-step p, .workspace .clippy-move,
+    .confirm-description, .audit-values dt, .audit-values dd, .event-meta,
+    .article-meta, .workspace .article-card > p, .workspace .article-card footer,
+    .workspace .article-category, .editor-tabs button, .editor-tabs > span,
+    .workspace .nav-group > p, .workspace .nav-footer, .workspace .list-footer,
+    .workspace .catalog-choice-detail, .workspace .catalog-choice-empty,
+    .control-hero-copy > p, .control-metric p, .workspace .clippy-caption,
+    .workspace .clippy-step p, .workspace .clippy-move,
     .workspace .clippy-panel-header p, .workspace .clippy-progress
   ) {
     color: var(--ui-secondary);
   }
 
   :root[data-theme='dark'] :is(
-    .help summary, .visibility,
-    .workspace .nav-group a, .workspace .nav-group a svg,
-    .workspace .workspace-avatar, .workspace .workspace-role,
-    .audit-values summary, .control-site, .control-metric strong,
-    .control-tile-icon, .control-tile-label strong, .control-metric-icon,
-    .control-followups a, .registry-summary-card strong, .registry-summary-card svg,
-    .login-heading-icon, .workspace .section-guide-clippy,
+    .help summary, .visibility, .workspace .nav-group a, .workspace .nav-group a svg,
+    .workspace .workspace-avatar, .workspace .workspace-role, .audit-values summary,
+    .control-site, .control-metric strong, .control-tile-icon,
+    .control-tile-label strong, .control-metric-icon, .registry-summary-card strong,
+    .registry-summary-card svg, .login-heading-icon, .workspace .section-guide-clippy,
     .workspace .catalog-summary button.selected span
   ) {
     color: var(--theme-link);
   }
 
   :root[data-theme='dark'] :is(
-    .workspace .secondary-button:hover:not(:disabled), .secondary-button:hover:not(:disabled),
+    .workspace .secondary-button:hover:not(:disabled),
+    .secondary-button:hover:not(:disabled),
     .workspace .icon-button:hover:not(:disabled), .workspace .edit-button:hover,
-    .workspace .catalog-choice-option:hover, .workspace .catalog-choice-option.is-active,
+    .workspace .catalog-choice-option:hover,
+    .workspace .catalog-choice-option.is-active,
     .workspace .catalog-choice-toggle:hover:not(:disabled),
-    .workspace .section-guide-toggle:hover, .visibility:hover,
-    .equipment-tabs a:hover, .registry-tabs button:hover,
-    .control-management-link:hover, .registry-summary-card:hover,
-    .workspace .module-card:hover, .control-followups a:hover,
+    .workspace .section-guide-toggle:hover, .visibility:hover, .equipment-tabs a:hover,
+    .registry-tabs button:hover, .control-management-link:hover,
+    .registry-summary-card:hover,
     .workspace .clippy-step-actions button:hover:not(:disabled),
     .workspace .clippy-panel-footer button:hover:not(:disabled),
     .workspace .clippy-launcher:hover .clippy-launcher-label,
@@ -288,7 +284,6 @@
 
 @media (max-width: 540px) {
   .topbar-actions { gap: 8px; }
-  .topbar-actions .internal-label { display: none; }
   .workspace .workspace-header .theme-toggle { flex-basis: 36px; width: 36px; height: 36px; }
 }
 

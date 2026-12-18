@@ -146,39 +146,6 @@
 .custody-save-price .checkbox-field {
   margin-bottom: 18px;
 }
-.custody-previous {
-  border-top: 1px solid var(--line);
-  padding: 20px 26px;
-}
-.custody-previous h3 {
-  font-size: 13px;
-  color: #234f72;
-  margin: 0 0 8px;
-}
-.custody-previous p {
-  font-size: 11px;
-  line-height: 1.7;
-  color: #71889b;
-}
-.custody-previous ul {
-  list-style: none;
-  margin: 14px 0 0;
-  padding: 0;
-}
-.custody-previous li {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid #edf1f6;
-  padding: 12px 0;
-  font-size: 11px;
-}
-.custody-previous small {
-  display: block;
-  color: #7890a4;
-  margin-top: 5px;
-}
 @media (max-width: 700px) {
   .record-dialog .dialog-actions {
     flex-wrap: wrap;
@@ -196,50 +163,12 @@
 .message .text-button {
   margin-left: 12px;
 }
-.dashboard-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
-  margin-bottom: 28px;
-}
-.dashboard-stat {
-  padding: 21px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: white;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.dashboard-stat span {
-  font-size: 11px;
-  color: #6f8799;
-}
-.dashboard-stat strong {
-  font-size: 29px;
-  font-weight: 650;
-  color: #164d76;
-  letter-spacing: -1px;
-}
-.module-card {
-  position: relative;
-}
-.module-card-arrow {
-  position: absolute;
-  right: 20px;
-  top: 25px;
-  color: #95b5cd;
-}
 .cell-secondary {
   display: block;
   font-size: 10px;
   color: #8a9dac;
   margin-top: 6px;
   line-height: 1.5;
-}
-.cell-identifier {
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 11px;
 }
 .cell-ellipsis {
   max-width: 270px;
@@ -256,11 +185,6 @@
 .row-actions .icon-button {
   width: 31px;
   height: 31px;
-}
-.equipment-table .status-pill {
-  white-space: normal;
-  max-width: 165px;
-  line-height: 1.5;
 }
 .status-pill.legacy {
   color: #687a8a;
@@ -710,9 +634,6 @@
   color: var(--blue);
 }
 @media (max-width: 1000px) {
-  .dashboard-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .article-grid {
     padding: 16px;
     gap: 14px;
@@ -724,15 +645,6 @@
   .audit-comparison,
   .article-grid {
     grid-template-columns: 1fr;
-  }
-  .dashboard-stats {
-    gap: 10px;
-  }
-  .dashboard-stat {
-    padding: 17px;
-  }
-  .dashboard-stat strong {
-    font-size: 24px;
   }
   .record-body {
     padding: 20px;

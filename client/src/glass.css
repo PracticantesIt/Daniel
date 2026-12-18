@@ -47,9 +47,9 @@
     box-shadow: var(--glass-shadow);
   }
   .login-layout, .workspace :is(
-    .data-panel, .dashboard-stat, .module-card, .article-card, .knowledge-catalog-panel,
-    .control-metric, .control-tile, .control-management, .registry-summary-card,
-    .home-shortcut, .admin-dialog, .section-guide
+    .data-panel, .article-card, .knowledge-catalog-panel, .control-metric,
+    .control-tile, .control-management, .registry-summary-card, .admin-dialog,
+    .section-guide
   ) {
     background: var(--glass-surface);
     border: 1px solid var(--glass-edge);
@@ -57,9 +57,9 @@
     box-shadow: var(--glass-shadow);
   }
   :root[data-theme='dark'] :is(.login-layout, .workspace :is(
-    .data-panel, .dashboard-stat, .module-card, .article-card, .knowledge-catalog-panel,
-    .control-metric, .control-tile, .control-management, .registry-summary-card,
-    .home-shortcut, .admin-dialog, .section-guide
+    .data-panel, .article-card, .knowledge-catalog-panel, .control-metric,
+    .control-tile, .control-management, .registry-summary-card, .admin-dialog,
+    .section-guide
   )) {
     background: var(--glass-surface);
     border-color: var(--glass-edge);
@@ -73,15 +73,15 @@
     border-radius: 23px;
     box-shadow: var(--glass-shadow);
   }
-  .workspace :is(.control-metric, .control-tile, .module-card, .dashboard-stat) {
+  .workspace :is(.control-metric, .control-tile) {
     transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
   }
-  .workspace :is(.control-metric, .control-tile, .module-card):hover {
+  .workspace :is(.control-metric, .control-tile):hover {
     border-color: #9bc9e5;
     box-shadow: 0 16px 32px rgb(28 96 145 / 16%), inset 0 1px rgb(255 255 255 / 85%);
     transform: translateY(-2px);
   }
-  :root[data-theme='dark'] .workspace :is(.control-metric, .control-tile, .module-card):hover {
+  :root[data-theme='dark'] .workspace :is(.control-metric, .control-tile):hover {
     border-color: #6295b3;
     box-shadow: 0 14px 30px rgb(0 0 0 / 30%), inset 0 1px rgb(191 225 246 / 18%);
   }
@@ -127,10 +127,8 @@
     border-radius: var(--radius-lg);
     box-shadow: 0 14px 32px rgb(21 71 108 / 20%), inset 0 1px rgb(255 255 255 / 65%);
   }
-  .workspace .control-filters .list-toolbar { background: transparent; }
-  :root[data-theme='dark'] .workspace .control-filters .list-toolbar { background: transparent; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workspace :is(.control-metric, .control-tile, .module-card):hover { transform: none; }
+  .workspace :is(.control-metric, .control-tile):hover { transform: none; }
 }
