@@ -153,7 +153,8 @@
     .audit-values summary, .control-site, .control-metric strong,
     .control-tile-icon, .control-tile-label strong, .control-metric-icon,
     .control-followups a, .registry-summary-card strong, .registry-summary-card svg,
-    .login-heading-icon, .workspace .section-guide-clippy
+    .login-heading-icon, .workspace .section-guide-clippy,
+    .workspace .catalog-summary button.selected span
   ) {
     color: var(--theme-link);
   }
