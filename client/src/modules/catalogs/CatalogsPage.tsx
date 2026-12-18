@@ -1,19 +1,7 @@
 import { useState } from 'react';
-import {
-  Boxes,
-  Download,
-  Laptop,
-  Monitor,
-  Pencil,
-  Plus,
-  Printer,
-  RefreshCw,
-  Search,
-  Smartphone,
-  Trash2,
-} from 'lucide-react';
+import { Plus, Printer } from 'lucide-react';
 import { api } from '../../shared/api';
-import { Confirmation, EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
+import { Confirmation, PageFooter, useResource } from '../../shared/RecordsUI';
 import { canEdit, downloadCsv } from '../../shared/records';
 import { parseCatalogs } from '../../shared/types';
 import type { CatalogModel, CatalogOption, DeviceType, Session } from '../../shared/types';
@@ -22,28 +10,11 @@ import { OptionEditor } from './OptionEditor';
 import { PricesPanel } from './PricesPanel';
 import { LabelSettingsDialog } from '../equipment/LabelSettingsDialog';
 import type { OptionKind } from './OptionEditor';
-type CatalogKey = 'models' | OptionKind;
-const labels: Record<CatalogKey, string> = {
-  models: 'Modelos',
-  brands: 'Marcas',
-  areas: 'Áreas',
-  locations: 'Ubicaciones',
-};
-const singular: Record<CatalogKey, string> = {
-  models: 'modelo',
-  brands: 'marca',
-  areas: 'área',
-  locations: 'ubicación',
-};
-const typeLabels: Record<DeviceType, string> = {
-  LAPTOP: 'Laptop',
-  PC: 'PC',
-  TELEFONO: 'Teléfono',
-  OTRO: 'Otros dispositivos',
-};
-const normalize = (value: string): string =>
-  value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
-const icons = { LAPTOP: Laptop, PC: Monitor, TELEFONO: Smartphone, OTRO: Boxes };
+import { CatalogTable } from './CatalogTable';
+import { CatalogToolbar } from './CatalogToolbar';
+import { labels, normalize, singular, typeLabels } from './catalogLabels';
+import type { CatalogKey } from './catalogLabels';
+
 export function CatalogsPage({ session, onExpired }: { session: Session; onExpired: () => void }) {
   const catalogs = useResource('/catalogs', parseCatalogs, onExpired);
   const writer = canEdit(session.user.roles);
@@ -166,173 +137,46 @@ export function CatalogsPage({ session, onExpired }: { session: Session; onExpir
       ) : (
         <>
           <div className="data-panel">
-            <div className="list-toolbar">
-              <label className="search-input">
-                <Search size={18} />
-                <input
-                  aria-label={'Buscar ' + labels[tab].toLowerCase()}
-                  placeholder={'Buscar ' + labels[tab].toLowerCase()}
-                  value={query}
-                  maxLength={120}
-                  onChange={(e) => {
-                    setQuery(e.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
-              {tab === 'models' && (
-                <label className="state-filter">
-                  Tipo
-                  <select
-                    value={type}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (
-                        value === 'all' ||
-                        value === 'LAPTOP' ||
-                        value === 'PC' ||
-                        value === 'TELEFONO' ||
-                        value === 'OTRO'
-                      ) {
-                        setType(value);
-                        setPage(1);
-                      }
-                    }}
-                  >
-                    <option value="all">Todos</option>
-                    {(Object.keys(typeLabels) as DeviceType[]).map((key) => (
-                      <option key={key} value={key}>
-                        {typeLabels[key]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button
-                className="icon-button"
-                aria-label="Exportar página CSV"
-                onClick={exportPage}
-                disabled={catalogs.loading || total === 0}
-              >
-                <Download size={17} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label="Recargar catálogos"
-                onClick={catalogs.reload}
-                disabled={catalogs.loading}
-              >
-                <RefreshCw size={17} />
-              </button>
-            </div>
+            <CatalogToolbar
+              tab={tab}
+              query={query}
+              type={type}
+              loading={catalogs.loading}
+              total={total}
+              onQuery={(value) => {
+                setQuery(value);
+                setPage(1);
+              }}
+              onType={(value) => {
+                setType(value);
+                setPage(1);
+              }}
+              onExport={exportPage}
+              onReload={catalogs.reload}
+            />
             {catalogs.error && (
               <div className="message error table-error" role="alert">
                 {catalogs.error}
               </div>
             )}
-            <div className="table-scroll" aria-busy={catalogs.loading}>
-              <table className="data-table">
-                <caption className="sr-only">{labels[tab]}</caption>
-                <thead>
-                  <tr>
-                    <th>{tab === 'models' ? 'Modelo' : 'Nombre'}</th>
-                    {tab === 'models' && (
-                      <>
-                        <th>Marca</th>
-                        <th>Tipo</th>
-                      </>
-                    )}
-                    <th>Estado</th>
-                    {writer && <th>Acciones</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {catalogs.loading || total === 0 ? (
-                    <tr>
-                      <td colSpan={(tab === 'models' ? 4 : 2) + (writer ? 1 : 0)}>
-                        <EmptyState
-                          loading={catalogs.loading}
-                          hint="Agrega un registro o cambia la búsqueda."
-                        />
-                      </td>
-                    </tr>
-                  ) : tab === 'models' ? (
-                    models.slice(offset, offset + 20).map((model) => {
-                      const Icon = icons[model.type];
-                      return (
-                        <tr key={model.id}>
-                          <td>
-                            <div className="table-user">
-                              <span className="user-icon">
-                                <Icon size={17} />
-                              </span>
-                              <strong>{model.name}</strong>
-                            </div>
-                          </td>
-                          <td>{model.brand}</td>
-                          <td>{typeLabels[model.type]}</td>
-                          <td>
-                            <span className={'status-pill ' + (model.active ? 'active' : 'inactive')}>
-                              {model.active ? 'Activo' : 'Inactivo'}
-                            </span>
-                          </td>
-                          {writer && (
-                            <td>
-                              <button
-                                className="edit-button"
-                                aria-label={'Editar ' + model.name}
-                                onClick={() => setModelEditor({ model })}
-                              >
-                                <Pencil size={15} />
-                                Editar
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    options.slice(offset, offset + 20).map((option) => (
-                      <tr key={option.id}>
-                        <td>
-                          <strong>{option.name}</strong>
-                        </td>
-                        <td>
-                          <span className={'status-pill ' + (option.active ? 'active' : 'inactive')}>
-                            {option.active ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </td>
-                        {writer && (
-                          <td>
-                            <div className="row-actions">
-                              <button
-                                className="edit-button"
-                                aria-label={'Editar ' + option.name}
-                                onClick={() => setOptionEditor({ kind: tab, option })}
-                              >
-                                <Pencil size={15} />
-                                Editar
-                              </button>
-                              {tab === 'brands' &&
-                                session.user.roles.includes('ADMIN') &&
-                                !catalogs.data?.models.some((m) => m.brandId === option.id) && (
-                                  <button
-                                    className="icon-button"
-                                    aria-label={'Eliminar ' + option.name}
-                                    onClick={() => setRemoving(option)}
-                                  >
-                                    <Trash2 size={15} />
-                                  </button>
-                                )}
-                            </div>
-                          </td>
-                        )}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <CatalogTable
+              tab={tab}
+              writer={writer}
+              loading={catalogs.loading}
+              total={total}
+              models={models.slice(offset, offset + 20)}
+              options={options.slice(offset, offset + 20)}
+              canRemove={(option) =>
+                tab === 'brands' &&
+                session.user.roles.includes('ADMIN') &&
+                !catalogs.data?.models.some((m) => m.brandId === option.id)
+              }
+              onEditModel={(model) => setModelEditor({ model })}
+              onEditOption={(option) => {
+                if (tab !== 'models') setOptionEditor({ kind: tab, option });
+              }}
+              onRemove={setRemoving}
+            />
             <PageFooter
               total={total}
               page={visiblePage}
