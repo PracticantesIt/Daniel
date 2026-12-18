@@ -92,23 +92,23 @@
 .workspace .module-heading h1 { color: var(--ui-ink); font-size: clamp(25px, 2.1vw, 32px); font-weight: 650; letter-spacing: -.7px; line-height: 1.25; }
 .workspace .eyebrow { color: var(--ui-secondary); font-size: 11px; letter-spacing: 1px; font-weight: 600; }
 .workspace .module-heading p:not(.eyebrow) { color: var(--ui-secondary); font-size: 14px; line-height: 1.7; max-width: 720px; }
-.workspace .primary-button { border-radius: var(--radius-md); box-shadow: 0 3px 8px #00558c12; gap: 9px; font-size: 13px; }
+.workspace .primary-button { height: auto; min-height: var(--control-height); border-radius: var(--radius-md); box-shadow: 0 3px 8px #00558c12; gap: 9px; font-size: 13px; }
 .workspace .primary-button:hover:not(:disabled) { background: #064975; transform: translateY(-1px); }
-.workspace .secondary-button { border-radius: var(--radius-md); border-color: #d3e1ed; color: #315f82; font-size: 13px; background: white; }
+.workspace .secondary-button { min-height: var(--control-height); border-radius: var(--radius-md); border-color: #d3e1ed; color: #315f82; font-size: 13px; background: white; }
 .workspace .secondary-button:hover:not(:disabled) { background: #eef6fc; border-color: #b1cce0; }
 .workspace .primary-button:active:not(:disabled),
 .workspace .secondary-button:active:not(:disabled) { transform: translateY(0); }
-.workspace .action-button { min-height: 44px; font-size: 13px; }
-.workspace .icon-button { width: 38px; height: 38px; border-color: var(--ui-border); border-radius: var(--radius-md); color: #426b89; }
+.workspace .action-button { min-height: var(--control-height); font-size: 13px; }
+.workspace .icon-button { width: var(--control-height); height: var(--control-height); border-color: var(--ui-border); border-radius: var(--radius-md); color: #426b89; }
 .workspace .icon-button:hover:not(:disabled) { background: var(--ui-soft); border-color: #bdd5e8; }
 .workspace .text-button { color: #075e9a; font-size: 12px; }
 .workspace .data-panel { border-color: var(--ui-border); border-radius: var(--ui-radius); box-shadow: var(--ui-shadow); }
 .workspace .list-toolbar { padding: 18px 20px; gap: 12px; border-color: var(--ui-border); background: white; }
-.workspace .search-input { height: 43px; border-color: var(--ui-border); border-radius: var(--radius-md); background: #f7fafe; color: #65849b; }
+.workspace .search-input { height: var(--control-height); border-color: var(--ui-border); border-radius: var(--radius-md); background: #f7fafe; color: #65849b; }
 .workspace .search-input input { font-size: 13px; color: var(--ui-ink); }
 .workspace .search-input:focus-within { border-color: #6ca8d1; background: white; box-shadow: 0 0 0 3px #2379b20e; }
 .workspace .state-filter { font-size: 12px; color: var(--ui-secondary); }
-.workspace .state-filter select { height: 43px; border-color: var(--ui-border); border-radius: var(--radius-md); font-size: 13px; }
+.workspace .state-filter select { height: var(--control-height); border-color: var(--ui-border); border-radius: var(--radius-md); font-size: 13px; }
 .workspace .table-scroll { overscroll-behavior: contain; scrollbar-gutter: stable; }
 .workspace .data-table th { font-size: 12px; text-transform: none; letter-spacing: 0; color: #3e637f; background: #f2f7fc; padding: 14px 18px; border-color: var(--ui-border); }
 .workspace .data-table td { padding: 15px 18px; font-size: 13px; line-height: 1.55; color: #365a76; border-bottom-color: #eaf0f6; }
@@ -147,12 +147,12 @@
 .workspace .inventory-grid-hint { padding: 11px 20px; font-size: 12px; color: #54728c; background: #fbfdff; }
 .workspace .list-footer { padding: 15px 20px; font-size: 12px; color: #58758c; border-color: var(--ui-border); }
 .workspace .pagination { gap: 10px; }
-.workspace .pagination .icon-button { width: 34px; height: 34px; }
+.workspace .pagination .icon-button { width: var(--control-height-sm); height: var(--control-height-sm); }
 .workspace .module-note { margin-top: 16px; color: var(--ui-secondary); font-size: 12px; }
 .workspace .table-empty { color: var(--ui-secondary); min-height: 215px; padding: 22px; }
 .workspace .table-empty span { font-size: 13px; max-width: 420px; }
 .workspace .message { padding: 13px 15px; border-radius: var(--radius-md); font-size: 13px; }
-.workspace .form-input { height: 45px; border-color: #cfdeea; border-radius: var(--radius-md); font-size: 14px; color: var(--ui-ink); }
+.workspace .form-input { height: var(--control-height); border-color: #cfdeea; border-radius: var(--radius-md); font-size: 14px; color: var(--ui-ink); }
 .workspace .form-input:focus { border-color: #5c9fcb; box-shadow: 0 0 0 3px #2a87c210; }
 .workspace .form-input::placeholder { color: #5f7588; }
 .workspace .form-textarea { height: auto; min-height: 104px; padding: 12px; }

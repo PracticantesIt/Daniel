@@ -31,6 +31,10 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
 
+  /* Altura de botones, campos y filtros del espacio de trabajo */
+  --control-height: 42px;
+  --control-height-sm: 34px;
+
   /* Escala tipográfica */
   --text-xs: 11px;
   --text-sm: 12px;

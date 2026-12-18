@@ -232,7 +232,7 @@
 }
 .workspace .equipment-next-actions button,
 .workspace #equipment-assign-available {
-  min-height: 46px;
+  min-height: var(--control-height);
   width: auto;
   padding: .65rem .85rem;
   white-space: normal;
@@ -270,7 +270,7 @@
 .equipment-capture .inline-note { margin-top: 8px; padding: 7px 10px; }
 @media (min-width: 981px) {
   .equipment-capture .form-grid { grid-auto-flow: dense; }
-  .workspace .equipment-capture .form-input:not(.form-textarea) { height: 39px; }
+  .workspace .equipment-capture .form-input:not(.form-textarea) { height: var(--control-height); }
   .equipment-capture .field:has(#equipment-responsible) { grid-area: 1 / 1; }
   .equipment-capture .field:has(#equipment-area) { grid-area: 2 / 1; }
   .equipment-capture .field:has(#equipment-location) { grid-area: 3 / 1; }
@@ -290,7 +290,7 @@
   align-items: center;
   gap: 9px;
 }
-.registry-actions .primary-button, .registry-actions .secondary-button { width: auto; min-height: 40px; height: auto; padding: 9px 13px; white-space: nowrap; }
+.registry-actions .primary-button, .registry-actions .secondary-button { width: auto; min-height: var(--control-height); height: auto; padding: 9px 13px; white-space: nowrap; }
 .registry-tabs {
   display: flex;
   flex-wrap: wrap;
