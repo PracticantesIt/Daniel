@@ -57,6 +57,28 @@ function fields(array $body, array $keys): bool
 }
 function passwordInput(mixed $value): bool { return is_string($value) && strlen($value) > 0 && strlen($value) <= 512; }
 
+/** Usuario de la sesión del token, o null si no hay sesión vigente. */
+function sessionUser(AuthRepository $repo, ?string $token, bool $renew = false): ?array
+{
+    return $token === null ? null : $repo->findSession(hash('sha256', $token, true), $renew);
+}
+/** Usuario de la sesión del token; responde 401 si no hay sesión vigente. */
+function requireSession(AuthRepository $repo, ?string $token): array
+{
+    $user = sessionUser($repo, $token);
+    if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+    return $user;
+}
+/** Compara el encabezado X-CSRF-Token con el derivado del token de sesión; responde 403 si no coincide. */
+function requireCsrf(array $config, string $token, array $request): void
+{
+    if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) {
+        throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.');
+    }
+}
+/** Administradores y técnicos pueden modificar el inventario. */
+function isEditor(array $user): bool { return array_intersect(['ADMIN', 'TECNICO'], $user['roles']) !== []; }
+
 /**
  * Valida origen, tipo de contenido y tamaño, y devuelve el cuerpo JSON decodificado
  * junto con el tipo de carga detectado para la ruta.
@@ -149,12 +171,11 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
             $headers['Set-Cookie'] = cookieHeader($config, $nextToken);
             $payload = ['user' => publicUser($current), 'csrfToken' => csrf($config, $nextToken)];
         } elseif ($path === '/prices' || str_starts_with($path, '/prices/') || $path === '/custody' || str_starts_with($path, '/custody/') || preg_match('#^/equipment/[1-9][0-9]{0,19}/custody$#D', $path)) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
-            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
-            $editor = array_intersect(['ADMIN','TECNICO'], $user['roles']) !== [];
+            $user = requireSession($repo, $token);
+            $editor = isEditor($user);
             if (!$editor && ($method !== 'GET' || !($path === '/prices' || str_starts_with($path, '/prices/')))) { throw new HttpFailure(403, 'Tu cuenta solo tiene permiso de consulta.'); }
             if ($method !== 'GET') {
-                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                requireCsrf($config, $token, $request);
                 limit($repo, $config, 'custody-write', (string)$user['id'], 60);
             }
             if (!$repo instanceof CustodyRepository) { throw new \RuntimeException('CUSTODY_REPOSITORY'); }
@@ -168,34 +189,32 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 [$status,$payload] = handleCustody($method,$path,$request['query'] ?? [],$body,$repo,new UserId((string)$user['id']),$requestId);
             }
         } elseif ($path === '/catalogs' || str_starts_with($path, '/catalogs/')) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
-            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            $user = requireSession($repo, $token);
             if ($method === 'GET' && $path === '/catalogs') {
                 if (!$repo instanceof CatalogRepository) { throw new \RuntimeException('CATALOG_REPOSITORY'); }
                 $payload = $repo->catalogs();
             }
             elseif ($method === 'POST' && $path === '/catalogs/models') {
-                if (array_intersect(['ADMIN', 'TECNICO'], $user['roles']) === []) { throw new HttpFailure(403, 'Tu cuenta no tiene permiso para agregar modelos.'); }
-                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                if (!isEditor($user)) { throw new HttpFailure(403, 'Tu cuenta no tiene permiso para agregar modelos.'); }
+                requireCsrf($config, $token, $request);
                 limit($repo, $config, 'catalogs-write', (string) $user['id'], 60);
                 if (!$repo instanceof CatalogWriter) { throw new \RuntimeException('CATALOG_WRITER'); }
                 $payload = $repo->createModel(new UserId((string) $user['id']), ModelInput::parse($body), $requestId);
                 $status = $payload->created ? 201 : 200;
             } elseif ($method !== 'GET') {
-                if (array_intersect(['ADMIN','TECNICO'],$user['roles'])===[]) { throw new HttpFailure(403,'Tu cuenta solo tiene permiso de consulta.'); }
-                if (!hash_equals(csrf($config,$token),$request['headers']['x-csrf-token']??'')) { throw new HttpFailure(403,'La validación de seguridad expiró. Actualiza la página.'); }
+                if (!isEditor($user)) { throw new HttpFailure(403,'Tu cuenta solo tiene permiso de consulta.'); }
+                requireCsrf($config, $token, $request);
                 limit($repo,$config,'catalogs-write',(string)$user['id'],60);
                 if (!$repo instanceof CatalogManager) { throw new \RuntimeException('CATALOG_MANAGER'); }
                 [$status,$payload]=handleCatalogManagement($method,$path,$body,$repo,new UserId((string)$user['id']),$requestId);
             } else { throw new HttpFailure(404, 'Recurso no encontrado.'); }
         } elseif ($path === '/dashboard' || $path === '/equipment' || str_starts_with($path, '/equipment/') || $path === '/history' || str_starts_with($path, '/history/') || $path === '/knowledge' || str_starts_with($path, '/knowledge/')
             || $path === '/assets' || str_starts_with($path, '/assets/') || $path === '/tracking' || str_starts_with($path, '/tracking/')) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
-            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
-            $editor = array_intersect(['ADMIN','TECNICO'], $user['roles']) !== [];
+            $user = requireSession($repo, $token);
+            $editor = isEditor($user);
             if ($method !== 'GET') {
                 if (!$editor) { throw new HttpFailure(403, 'Tu cuenta solo tiene permiso de consulta.'); }
-                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                requireCsrf($config, $token, $request);
                 limit($repo, $config, 'inventory-write', (string)$user['id'], 120);
             }
             $actor = new UserId((string)$user['id']);
@@ -266,22 +285,21 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
                 [$status, $payload] = handleEquipment($method, $path, $request['query'] ?? [], $body, $repo, $actor, $requestId);
             }
         } elseif ($path === '/admins' || str_starts_with($path, '/admins/')) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true));
-            if ($user === null) { throw new HttpFailure(401, 'Inicia sesión para continuar.'); }
+            $user = requireSession($repo, $token);
             if (!in_array('ADMIN', $user['roles'], true)) { throw new HttpFailure(403, 'Solo los administradores pueden acceder a este módulo.'); }
             if ($method !== 'GET') {
-                if (!hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+                requireCsrf($config, $token, $request);
                 limit($repo, $config, 'admins-write', (string) $user['id'], 30);
             }
             if (!$repo instanceof AdminRepository) { throw new \RuntimeException('ADMIN_REPOSITORY'); }
             [$status, $payload] = handleAdmins($method, $path, $request['query'] ?? [], $body, $repo, new UserId((string) $user['id']), $requestId);
         } elseif (($method === 'GET' && $path === '/auth/me') || ($method === 'POST' && in_array($path, ['/auth/logout', '/auth/password'], true))) {
-            $user = $token === null ? null : $repo->findSession(hash('sha256', $token, true), $path === '/auth/me');
+            $user = sessionUser($repo, $token, $path === '/auth/me');
             if ($user === null) {
                 if ($path === '/auth/logout') { $headers['Set-Cookie'] = cookieHeader($config, '', true); }
                 throw new HttpFailure(401, 'Inicia sesión para continuar.');
             }
-            if ($method === 'POST' && !hash_equals(csrf($config, $token), $request['headers']['x-csrf-token'] ?? '')) { throw new HttpFailure(403, 'La validación de seguridad expiró. Actualiza la página.'); }
+            if ($method === 'POST') { requireCsrf($config, $token, $request); }
             if ($path === '/auth/me') {
                 $headers['Set-Cookie'] = cookieHeader($config, $token);
                 $payload = ['user' => publicUser($user), 'csrfToken' => csrf($config, $token)];
