@@ -4,7 +4,7 @@ import { EmptyState, RecordDialog, useResource } from '../../shared/RecordsUI';
 import { canEdit } from '../../shared/records';
 import type { EntityId, Session } from '../../shared/types';
 import { EventViewer, HistoryAudit } from '../history/HistoryPage';
-import { AssetTraceView } from './AssetAuditViews';
+import { AssetTraceView } from './AssetTraceView';
 import { MovementList } from './AssetDetailDialog';
 import { AssetEvidenceForm } from './AssetEvidence';
 import { AssetReturnDialog } from './AssetReturnDialog';

@@ -9,7 +9,7 @@ import { canEdit, typeLabels } from '../../shared/records';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { SecureDisposalDialog } from '../equipment/SecureDisposalDialog';
-import { SignedCustodySection } from './AssetAuditViews';
+import { SignedCustodySection } from './SignedCustodySection';
 import { AssetReturnDialog } from './AssetReturnDialog';
 import { ReturnGroupDialog } from './ReturnGroupDialog';
 import { EquipmentLicenses } from './EquipmentLicenses';

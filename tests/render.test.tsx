@@ -39,7 +39,7 @@ import type { EquipmentOptions } from '../client/src/shared/records';
 import type { EquipmentRecord } from '../client/src/shared/records';
 import { EquipmentGrid, equipmentColumns } from '../client/src/modules/equipment/EquipmentGrid';
 import { CustodyDialog } from '../client/src/modules/equipment/CustodyDialog';
-import { AssetTraceView } from '../client/src/modules/assets/AssetAuditViews';
+import { AssetTraceView } from '../client/src/modules/assets/AssetTraceView';
 import { verifyReturnIdentity } from '../client/src/modules/assets/returnModel';
 import type { ReturnDraft } from '../client/src/modules/assets/returnModel';
 import { renderReturnAct } from '../client/src/modules/assets/returnPdf';

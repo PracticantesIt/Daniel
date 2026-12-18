@@ -4,7 +4,7 @@ import { Download, FileText, Send } from 'lucide-react';
 import { ApiError, downloadDocx } from '../../shared/api';
 import { RecordDialog, useResource } from '../../shared/RecordsUI';
 import { mexicoToday, parsePrices, peso } from '../../shared/custody';
-import { SignedCustodySection } from '../assets/AssetAuditViews';
+import { SignedCustodySection } from '../assets/SignedCustodySection';
 import { CustodyLinksDialog } from '../assets/CustodyLinksDialog';
 import { errorMessage } from '../../shared/types';
 import type { CatalogModel, EntityId, Session } from '../../shared/types';

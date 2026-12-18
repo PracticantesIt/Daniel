@@ -7,7 +7,7 @@ import { canEdit } from '../../shared/records';
 import { typeLabels } from '../../shared/records';
 import { entityId, errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
-import { SignedCustodySection } from './AssetAuditViews';
+import { SignedCustodySection } from './SignedCustodySection';
 import { AssetHistory } from './AssetHistory';
 import { ReturnActDialog, ReturnGroupDialog } from './ReturnGroupDialog';
 import { licenseHref } from './licenseModel';
