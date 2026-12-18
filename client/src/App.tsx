@@ -15,14 +15,16 @@ import { FloatingAssistant } from './shared/FloatingAssistant';
 import { createPagePreloader, readTableDensity, saveTableDensity } from './shared/experience';
 import type { TableDensity } from './shared/experience';
 import { Login } from './modules/auth/Login';
+import { InventoryHome } from './modules/InventoryHome';
+import './modules.css';
+
+// Páginas con carga diferida. Cada cargador se reutiliza para precargar la sección.
 const loadCatalogs = createPagePreloader(() =>
   import('./modules/catalogs/CatalogsPage').then((module) => ({ default: module.CatalogsPage })),
 );
 const loadAdmins = createPagePreloader(() =>
   import('./modules/admins/AdminsPage').then((module) => ({ default: module.AdminsPage })),
 );
-import { InventoryHome } from './modules/InventoryHome';
-import './modules.css';
 const loadEquipment = createPagePreloader(() =>
   import('./modules/equipment/EquipmentPage').then((module) => ({ default: module.EquipmentPage })),
 );
@@ -32,28 +34,26 @@ const loadKnowledge = createPagePreloader(() =>
 const loadAssets = createPagePreloader(() =>
   import('./modules/assets/AssetsPage').then((module) => ({ default: module.AssetsPage })),
 );
+const loadLicenses = createPagePreloader(() =>
+  import('./modules/assets/LicensesPage').then((module) => ({ default: module.LicensesPage })),
+);
 const CatalogsPage = lazy(loadCatalogs);
 const AdminsPage = lazy(loadAdmins);
 const EquipmentPage = lazy(loadEquipment);
 const KnowledgePage = lazy(loadKnowledge);
 const AssetsPage = lazy(loadAssets);
-const loadLicenses = createPagePreloader(() =>
-  import('./modules/assets/LicensesPage').then((module) => ({ default: module.LicensesPage })),
-);
 const LicensesPage = lazy(loadLicenses);
+
+const sectionLoaders: Partial<Record<ModuleKey, () => Promise<unknown>>> = {
+  licencias: loadLicenses,
+  configuraciones: loadCatalogs,
+  admins: loadAdmins,
+  conocimiento: loadKnowledge,
+  activos: loadAssets,
+};
+
 function preloadSection(key: ModuleKey) {
-  if (key === 'licencias') { void loadLicenses().catch(() => {}); return; }
-  const load = equipmentTypes[key]
-    ? loadEquipment
-    : key === 'configuraciones'
-      ? loadCatalogs
-      : key === 'admins'
-        ? loadAdmins
-        : key === 'conocimiento'
-          ? loadKnowledge
-          : key === 'activos'
-            ? loadAssets
-            : null;
+  const load = sectionLoaders[key] ?? (equipmentTypes[key] ? loadEquipment : undefined);
   if (load) void load().catch(() => {});
 }
 
