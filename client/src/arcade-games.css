@@ -31,11 +31,11 @@
   cursor: pointer;
 }
 .workspace .arcade-choice:hover { background: #eaf4fc; border-color: #7aadd1; }
-.workspace .arcade-choice:focus-visible { outline: 3px solid #4b91c1; outline-offset: 3px; }
-.workspace .arcade-game-icon { display: flex; align-items: center; justify-content: center; flex: 0 0 48px; width: 48px; height: 48px; color: #00558c; }
+.workspace .arcade-choice:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
+.workspace .arcade-game-icon { display: flex; align-items: center; justify-content: center; flex: 0 0 48px; width: 48px; height: 48px; color: var(--blue); }
 .workspace .arcade-mascot img { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; }
 .workspace .arcade-game-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }
-.workspace .arcade-game-copy strong { font-size: 16px; line-height: 1.4; color: #00558c; }
+.workspace .arcade-game-copy strong { font-size: 16px; line-height: 1.4; color: var(--blue); }
 .workspace .arcade-game-copy > span { font-size: 12px; line-height: 1.6; color: #4b6e87; }
 .workspace .arcade-game-arrow { flex: 0 0 18px; }
 .workspace .arcade-instructions { margin: 15px 0 0; color: #5a778c; font-size: 11px; line-height: 1.6; }

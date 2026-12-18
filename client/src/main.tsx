@@ -4,6 +4,7 @@ import { App } from './App';
 import { LabelView } from './modules/equipment/LabelView';
 import { labelQrPrefix } from './shared/labelQr';
 import { custodyConfirmationPrefix, returnConfirmationPrefix } from './shared/custodyConfirmation';
+import './tokens.css';
 import './styles.css';
 import './workspace.css';
 import './experience.css';

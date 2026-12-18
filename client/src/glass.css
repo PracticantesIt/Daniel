@@ -114,7 +114,7 @@
   }
   .workspace .primary-button, .login-form .primary-button {
     border-radius: 12px;
-    background: linear-gradient(160deg, #1683c1, #00558c);
+    background: linear-gradient(160deg, #1683c1, var(--blue));
     border-color: #327dab;
     box-shadow: inset 0 1px rgb(222 246 255 / 45%), 0 6px 14px rgb(0 85 140 / 20%);
   }

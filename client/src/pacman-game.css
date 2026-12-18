@@ -10,7 +10,7 @@
 .workspace .pacman-scoreboard { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: #486e8b; font-size: 12px; }
 .workspace .pacman-scoreboard > span { display: inline-flex; align-items: center; gap: 5px; }
 .workspace .pacman-score,
-.workspace .pacman-lives { color: #00558c; font-family: ui-monospace, monospace; font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.workspace .pacman-lives { color: var(--blue); font-family: ui-monospace, monospace; font-size: 20px; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .workspace .pacman-scoreboard .pacman-power-label { margin-left: auto; font-size: 11px; white-space: nowrap; }
 .workspace .pacman-scoreboard .pacman-power-label.is-powered { color: #8a5e08; }
 .workspace .pacman-board { display: grid; width: 100%; max-width: 280px; aspect-ratio: 1; gap: 1px; margin: 0 auto; padding: 5px; border: 2px solid #2875aa; border-radius: 8px; background: #0b1e32; box-sizing: border-box; outline-offset: 4px; }
@@ -32,7 +32,7 @@
 .workspace .pacman-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .workspace .pacman-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 125px; width: auto; height: auto; min-height: 44px; padding: 9px 11px; font-size: 12px; }
 .workspace .pacman-direction-pad { display: grid; grid-template-columns: repeat(3,44px); grid-template-rows: repeat(2,44px); gap: 5px; justify-content: center; margin: 13px auto 0; }
-.workspace .pacman-direction { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid #c9deee; border-radius: 8px; background: #edf6fd; color: #00558c; cursor: pointer; touch-action: manipulation; }
+.workspace .pacman-direction { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid #c9deee; border-radius: 8px; background: #edf6fd; color: var(--blue); cursor: pointer; touch-action: manipulation; }
 .workspace .pacman-direction:hover:not(:disabled) { background: #dbeefa; border-color: #80afd0; }
 .workspace .pacman-direction:active:not(:disabled) { background: #c8e3f7; }
 .workspace .pacman-direction:disabled { opacity: .4; cursor: default; }

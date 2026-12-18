@@ -1,15 +1,4 @@
 /* Interfaz GRAMMER: controles compartidos y ritmo visual del espacio de trabajo. */
-:root {
-  --ui-surface: #ffffff;
-  --ui-canvas: #f3f7fb;
-  --ui-soft: #edf5fc;
-  --ui-border: #dce7f0;
-  --ui-ink: #173b58;
-  --ui-secondary: #526f86;
-  --ui-shadow: 0 7px 24px #143d5e07;
-  --ui-radius: 14px;
-  --ui-header-height: 82px;
-}
 
 .workspace {
   background: var(--ui-canvas);
@@ -19,7 +8,7 @@
 }
 .workspace :where(button, a, input, select, textarea) { -webkit-tap-highlight-color: transparent; }
 .workspace :where(button, a):focus-visible,
-.workspace :where(input, select, textarea):focus-visible { outline: 3px solid #4b91c1; outline-offset: 3px; }
+.workspace :where(input, select, textarea):focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
 .workspace :where(button, a, input, select, textarea) {
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
@@ -64,7 +53,7 @@
   height: 35px;
   border-radius: 50%;
   background: var(--ui-soft);
-  color: #00558c;
+  color: var(--blue);
   font-size: 12px;
   font-weight: 650;
 }
@@ -87,8 +76,8 @@
 }
 .workspace .nav-group > p { padding: 0 14px; color: var(--ui-secondary); font-size: 11px; font-weight: 600; letter-spacing: .8px; margin-bottom: 10px; }
 .workspace .nav-group a { position: relative; min-height: 48px; padding: 11px 13px; gap: 12px; border-radius: 10px; color: #527089; font-size: 13px; }
-.workspace .nav-group a:hover { background: #edf5fc; color: #00558c; transform: translateX(1px); }
-.workspace .nav-group a[aria-current='page'] { background: #e4f0fa; color: #00558c; box-shadow: inset 3px 0 #00558c; font-weight: 600; }
+.workspace .nav-group a:hover { background: #edf5fc; color: var(--blue); transform: translateX(1px); }
+.workspace .nav-group a[aria-current='page'] { background: #e4f0fa; color: var(--blue); box-shadow: inset 3px 0 var(--blue); font-weight: 600; }
 .workspace .nav-label-wrap { display: flex; flex-direction: column; gap: 2px; }
 .workspace .nav-label-wrap > span { line-height: 1.45; }
 .workspace .nav-label-wrap small { font-size: 11px; color: var(--ui-secondary); font-weight: 400; }
@@ -214,14 +203,14 @@
 .workspace .date-toolbar label { font-size: 12px; color: var(--ui-secondary); }
 
 /* Inicio: orientación y accesos directos, con cifras suministradas por la API. */
-.workspace .home-welcome { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 29px 32px; margin-bottom: 24px; border-radius: 17px; background: linear-gradient(115deg,#083e68,#00558c); color: white; }
+.workspace .home-welcome { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 29px 32px; margin-bottom: 24px; border-radius: 17px; background: linear-gradient(115deg,#083e68,var(--blue)); color: white; }
 .workspace .home-welcome .eyebrow { color: #c5e0f2; }
 .workspace .home-welcome h1 { color: white; font-size: clamp(26px,2.2vw,33px); line-height: 1.25; letter-spacing: -.7px; }
 .workspace .home-welcome-copy { max-width: 680px; }
 .workspace .home-welcome-copy > p:not(.eyebrow) { margin-top: 11px; font-size: 14px; line-height: 1.75; color: #d5e8f6; }
 .workspace .home-welcome-actions { display: flex; flex-shrink: 0; align-items: center; gap: 9px; flex-wrap: wrap; }
 .workspace .home-welcome-actions a { display: inline-flex; min-height: 43px; width: auto; padding: 0 15px; text-decoration: none; font-size: 13px; gap: 8px; }
-.workspace .home-welcome-actions .primary-button { background: white; color: #00558c; border-color: white; box-shadow: none; }
+.workspace .home-welcome-actions .primary-button { background: white; color: var(--blue); border-color: white; box-shadow: none; }
 .workspace .home-welcome-actions .primary-button:hover { background: #eaf4fc; }
 .workspace .home-welcome-actions .secondary-button { background: #ffffff0a; color: white; border-color: #b6d6ec66; }
 .workspace .home-welcome-actions .secondary-button:hover { background: #ffffff17; }
@@ -265,7 +254,7 @@
 .workspace .section-guide-actions button { min-height: 36px; font-size: 12px; }
 .workspace .section-guide-progress { display: flex; align-items: center; gap: 6px; margin: 12px 0; color: var(--ui-secondary); font-size: 12px; }
 .workspace .section-guide-progress > span { min-width: 0; }
-.workspace .section-guide-progress progress { width: min(155px, 35vw); height: 6px; accent-color: #00558c; border: 0; border-radius: 6px; background: #dceaf5; }
+.workspace .section-guide-progress progress { width: min(155px, 35vw); height: 6px; accent-color: var(--blue); border: 0; border-radius: 6px; background: #dceaf5; }
 .workspace .section-guide-progress progress::-webkit-progress-bar { background: #dceaf5; border-radius: 6px; }
 .workspace .section-guide-progress progress::-webkit-progress-value { background: #357eaf; border-radius: 6px; }
 .workspace .section-guide-progress progress::-moz-progress-bar { background: #357eaf; border-radius: 6px; }

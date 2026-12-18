@@ -1,0 +1,59 @@
+/*
+ * Tokens de diseño de Inventario IT (identidad GRAMMER).
+ * Se importa antes que cualquier otra hoja. El tema oscuro (theme.css)
+ * redefine los colores --ui-* y --navy/--muted/--line con mayor especificidad.
+ */
+:root {
+  /* Marca */
+  --blue: #00558c;
+  --navy: #083e68;
+  --muted: #6b7c8e;
+  --line: #e4ebf1;
+
+  /* Superficies y texto (modo claro, fuera del espacio de trabajo) */
+  --ui-surface: #ffffff;
+  --ui-canvas: #f3f7fb;
+  --ui-soft: #edf5fc;
+  --ui-border: #dce7f0;
+  --ui-ink: #173b58;
+  --ui-secondary: #526f86;
+  --ui-shadow: 0 7px 24px #143d5e07;
+  --ui-radius: 14px;
+  --ui-header-height: 82px;
+
+  /* Foco accesible */
+  --focus-ring-color: #4b91c1;
+
+  /* Escala de radios: usar en estilos nuevos */
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 999px;
+
+  /* Escala tipográfica */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 14px;
+  --text-xl: 16px;
+  --text-2xl: 20px;
+
+  /* Escala de espaciado */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+}
+
+/* Espacio de trabajo autenticado: tono más frío y cabecera compacta. */
+.workspace {
+  --ui-canvas: #f3f8fc;
+  --ui-ink: #102b43;
+  --ui-secondary: #48647c;
+  --ui-border: #d9e5ef;
+  --ui-header-height: 74px;
+  --control-mist: #e7f2fb;
+}

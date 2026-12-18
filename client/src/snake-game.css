@@ -13,7 +13,7 @@
 .workspace .snake-header-actions { display: flex; flex-shrink: 0; gap: 4px; }
 .workspace .snake-game { padding: 16px 18px 18px; }
 .workspace .snake-scoreboard { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #466c88; font-size: 12px; }
-.workspace .snake-score { color: #00558c; font-family: ui-monospace, monospace; font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.workspace .snake-score { color: var(--blue); font-family: ui-monospace, monospace; font-size: 20px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .workspace .snake-reward { margin-left: auto; color: #5a778c; font-size: 11px; }
 .workspace .snake-board {
   display: grid;
@@ -33,7 +33,7 @@
 .workspace .snake-cell { min-width: 0; min-height: 0; border-radius: 1px; background: #1e4764; }
 .workspace .snake-cell.is-body { background: #69b9eb; }
 .workspace .snake-cell.is-head { position: relative; background: #ffffff; }
-.workspace .snake-cell.is-head::after { position: absolute; content: ''; top: 25%; right: 20%; width: 25%; height: 25%; background: #00558c; }
+.workspace .snake-cell.is-head::after { position: absolute; content: ''; top: 25%; right: 20%; width: 25%; height: 25%; background: var(--blue); }
 .workspace .snake-cell.is-food { background: #ffd17b; border-radius: 1px; transform: scale(.65) rotate(45deg); }
 .workspace .snake-board[data-status='paused'] { border-color: #819eb3; }
 .workspace .snake-board[data-status='over'] { border-color: #b98c69; }
@@ -41,7 +41,7 @@
 .workspace .snake-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .workspace .snake-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1 1 140px; min-height: 44px; width: auto; height: auto; padding: 10px 12px; font-size: 12px; }
 .workspace .snake-direction-pad { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 5px; justify-content: center; margin: 14px auto 0; }
-.workspace .snake-direction { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid #c9deee; border-radius: 8px; background: #edf6fd; color: #00558c; cursor: pointer; touch-action: manipulation; }
+.workspace .snake-direction { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 1px solid #c9deee; border-radius: 8px; background: #edf6fd; color: var(--blue); cursor: pointer; touch-action: manipulation; }
 .workspace .snake-direction:hover:not(:disabled) { background: #dbeefa; border-color: #80afd0; }
 .workspace .snake-direction:active:not(:disabled) { background: #c8e3f7; }
 .workspace .snake-direction:disabled { opacity: .4; cursor: default; }

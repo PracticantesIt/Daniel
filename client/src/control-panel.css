@@ -1,12 +1,4 @@
 /* Panel de Inventario IT y consultas del ciclo de activos. */
-.workspace {
-  --ui-canvas: #f3f8fc;
-  --ui-ink: #102b43;
-  --ui-secondary: #48647c;
-  --ui-border: #d9e5ef;
-  --ui-header-height: 74px;
-  --control-mist: #e7f2fb;
-}
 .workspace .workspace-header { box-shadow: 0 1px 10px #0b233906; }
 .workspace .workspace-nav {
   background: #fff;
@@ -30,8 +22,8 @@
   border-radius: 8px;
 }
 .workspace .nav-group a svg { color: #2174a8; }
-.workspace .nav-group a:hover { color: #00558c; background: #f0f7fd; transform: none; }
-.workspace .nav-group a[aria-current='page'] { color: #00558c; background: #e5f2fc; box-shadow: inset 3px 0 #0e72ad; }
+.workspace .nav-group a:hover { color: var(--blue); background: #f0f7fd; transform: none; }
+.workspace .nav-group a[aria-current='page'] { color: var(--blue); background: #e5f2fc; box-shadow: inset 3px 0 #0e72ad; }
 .workspace .nav-footer { color: #526e84; padding: 13px 11px 0; }
 .workspace .workspace-main { padding-block-start: 21px; }
 .workspace .control-home { padding-bottom: 28px; }
@@ -84,7 +76,7 @@
   font-weight: 650;
   text-decoration: none;
 }
-.control-action { padding: 0 13px; border-radius: 8px; background: #00558c; color: #fff; }
+.control-action { padding: 0 13px; border-radius: 8px; background: var(--blue); color: #fff; }
 .control-action:hover { background: #064975; }
 .control-metrics { display: grid; gap: 8px; }
 .control-metric { color: inherit; text-decoration: none; }
@@ -175,7 +167,7 @@
   text-decoration: none;
 }
 .equipment-tabs a:hover { background: #f0f7fd; }
-.equipment-tabs a[aria-current='page'] { background: #e5f2fc; border-color: #a9cce6; color: #00558c; }
+.equipment-tabs a[aria-current='page'] { background: #e5f2fc; border-color: #a9cce6; color: var(--blue); }
 .workspace .workspace-main:has(> .equipment-page) > .section-guide { margin-bottom: 12px; }
 .workspace .equipment-page .module-heading { margin-bottom: 14px; }
 .workspace .equipment-page .list-toolbar { padding-block: 12px; }
