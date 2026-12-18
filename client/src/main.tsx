@@ -15,7 +15,6 @@ import './pacman-game.css';
 import './styles/theme.css';
 import './modules/assets/trace-filters.css';
 import './modules/assets/custody-confirmations.css';
-import './link-buttons.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el contenedor de la aplicación.');

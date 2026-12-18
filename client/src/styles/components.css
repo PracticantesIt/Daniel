@@ -822,3 +822,136 @@
   .control-tile-label { flex-wrap: wrap; }
   .registry-page .list-toolbar { padding-inline: 12px; }
 }
+
+/* ── Botones de enlace y controles de navegación (antes link-buttons.css) ── */
+:root {
+  --link-control-ink: #114a74;
+  --link-control-edge: #799ab4;
+  --link-control-surface: linear-gradient(160deg, #fff, #edf7ff);
+  --link-control-hover: #dfedf9;
+  --link-control-active: #dcebf8;
+  --link-control-accent: #246b9e;
+  --link-control-shadow: inset 0 1px #fff, 0 1px 2px #153e6a13;
+}
+
+:root[data-theme='dark'] {
+  --link-control-ink: #d2ebff;
+  --link-control-edge: #638baa;
+  --link-control-surface: linear-gradient(160deg, #233f57, #182f44);
+  --link-control-hover: #284d6a;
+  --link-control-active: #244866;
+  --link-control-accent: #89c9f3;
+  --link-control-shadow: inset 0 1px #bfdeff24, 0 1px 2px #0005;
+}
+
+.link-button, .workspace .text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  min-height: 34px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--link-control-edge);
+  border-radius: var(--radius-md);
+  background: var(--link-control-surface);
+  box-shadow: var(--link-control-shadow);
+  color: var(--link-control-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.link-button-label { min-width: 0; }
+.link-button > svg, .workspace .text-button > svg { flex-shrink: 0; }
+.knowledge-content .link-button { color: var(--link-control-ink); margin-block: 2px; }
+:where(a.primary-button, a.secondary-button) { text-decoration: none; }
+.link-button:hover, .workspace .text-button:hover:not(:disabled) {
+  background: var(--link-control-hover);
+  border-color: var(--link-control-accent);
+  text-decoration: none;
+}
+:root[data-theme='dark'] :is(.link-button, .workspace .text-button) {
+  border-color: var(--link-control-edge);
+}
+:root[data-theme='dark'] :is(.link-button, .workspace .text-button):hover:not(:disabled) {
+  border-color: var(--link-control-accent);
+}
+.link-button:active, .workspace .text-button:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px #0d365329;
+}
+.workspace .text-button:disabled { box-shadow: none; }
+
+.link-button:focus-visible,
+.workspace :is(.text-button, .nav-group a, .equipment-tabs a, .control-action, .control-metric, .control-tile, .control-management-link):focus-visible {
+  outline: 3px solid var(--focus-ring-color);
+  outline-offset: 3px;
+}
+
+.workspace .nav-group a,
+.workspace .equipment-tabs a,
+.workspace .control-management-link {
+  border: 1px solid var(--link-control-edge);
+  background: var(--link-control-surface);
+  color: var(--link-control-ink);
+  box-shadow: var(--link-control-shadow);
+}
+.workspace .nav-group a { margin: 3px 0; }
+.workspace .control-management { gap: 8px; padding: 8px; }
+.workspace .control-management-link { border-radius: var(--radius-lg); }
+.workspace :is(.nav-group a, .equipment-tabs a, .control-management-link):hover {
+  background: var(--link-control-hover);
+  border-color: var(--link-control-accent);
+}
+.workspace :is(.nav-group a, .equipment-tabs a)[aria-current='page'] {
+  background: var(--link-control-active);
+  border-color: var(--link-control-accent);
+  box-shadow: inset 3px 0 var(--link-control-accent);
+}
+
+.workspace .control-hero-actions { gap: 10px; }
+.control-hero-actions .link-button { min-height: 40px; font-size: 13px; }
+.control-metric-reading { display: flex; align-items: center; gap: 8px; color: var(--link-control-accent); }
+.control-metric-reading svg { flex-shrink: 0; }
+
+.workspace .inventory-grid .grid-open-button {
+  width: fit-content;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--link-control-edge);
+  background: var(--link-control-surface);
+  color: var(--link-control-ink);
+  border-radius: var(--radius-sm);
+  font-size: inherit;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.inventory-grid .grid-open-button .link-button-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace .inventory-grid .grid-open-button:hover {
+  background: var(--link-control-hover);
+  border-color: var(--link-control-accent);
+}
+.workspace .inventory-grid .grid-open-button:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.zebra-install-note .link-button { margin-top: 8px; }
+.signed-documents .registry-events .registry-actions { margin-top: 9px; }
+.signed-documents .registry-events .custody-equipment-link { margin-top: 9px; }
+
+@media (hover: none) {
+  .link-button, .workspace .text-button {
+    min-height: 40px;
+  }
+}
