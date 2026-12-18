@@ -33,12 +33,13 @@ Navegador ── React (client/) ── fetch + cookie + CSRF ──▶ api/inde
 - **Carga diferida:** cada página pesada se importa con `lazy` y se precarga antes de abrir la sección (`createPagePreloader` y `preloadSection` en `App.tsx`).
 - **Cliente de la API:** `shared/api.ts` añade el token CSRF, aplica un tiempo máximo de 20 s y traduce errores a `ApiError`. La ruta cambia entre `api/` y `api/nueva/` según la base elegida (`shared/inventoryDatabase.ts`).
 - **Modelos:** los archivos `*Model.ts` contienen tipos y reglas de cada módulo; los `*Pdf.ts` y `shared/pdf*.ts` generan documentos en el navegador con `pdf-lib`.
+- **Estilos:** `tokens.css` se importa primero y define la marca (`--blue`, `--navy`), las superficies `--ui-*` y las escalas `--radius-*`, `--text-*` y `--space-*`. Usa esas variables en estilos nuevos en lugar de valores sueltos.
 - **Temas:** modo claro/oscuro con `theme.css` y `public/theme.js`; densidad de tablas guardada en el navegador.
 
 ## Backend
 
 - **Punto de entrada:** `api/index.php` construye un arreglo `$request` y llama a `Inventory\handle()`, que devuelve estado, cabeceras y cuerpo.
-- **Despachador:** `Inventory\handle()` vive en `Auth.php` y resuelve todas las rutas con una cadena `if/elseif`. Antes valida origen, tipo de contenido, tamaño del cuerpo, sesión y CSRF.
+- **Despachador:** `Inventory\handle()` vive en `Auth.php` y resuelve todas las rutas con una cadena `if/elseif`. Antes, `readRequestBody()` valida origen, tipo de contenido y tamaño, y decodifica el JSON; después se validan sesión y CSRF.
 - **Repositorio:** `Repository.php` declara `DatabaseRepository`, que implementa una interfaz por dominio (`AdminRepository`, `EquipmentRepository`, `AssetRepository`, `CustodyRepository`, `HistoryRepository`, `KnowledgeRepository`, `LicenseRepository`, …) y compone su código con traits (`ManagesEquipment`, `ManagesAssets`, `ManagesCustody`, …).
 - **Dos bases:** `InventoryDatabase.php` decide por la ruta si la solicitud usa la Base vieja (`/api/...`) o la Base nueva (`/api/nueva/...`) y carga la configuración correspondiente. Ver [bases-inventario.md](bases-inventario.md).
 - **Compatibilidad:** el hosting ejecuta PHP 8.1; no uses sintaxis posterior (`readonly class`, tipos DNF, etc.). CI prueba con 8.1.
@@ -58,5 +59,4 @@ Medidas tomadas el 18 de diciembre de 2026, para orientar el trabajo de refactor
 - `Inventory\handle()` concentra rutas, validación de entrada y respuestas en `Auth.php` (308 líneas), que además depende de funciones de todos los dominios. Conviene separar un router de tabla de rutas y un controlador por dominio.
 - Clases PHP grandes: `Assets.php` (829 líneas), `Equipment.php` (742), `Licenses.php` (525) y `AssetReturns.php` (466) mezclan validación, reglas y SQL.
 - Componentes React grandes: `EquipmentEditor.tsx` (726 líneas), `EquipmentPage.tsx` (662), `AssetAuditViews.tsx` (435) y `FloatingAssistant.tsx` (418).
-- Hay unas 3,450 líneas de CSS en 17 archivos, con `modules.css` (1,003) como el mayor. Los colores y espaciados no parten de un único conjunto de variables.
-- `App.tsx` repite el patrón de carga diferida por sección y una cadena anidada de condiciones en `preloadSection`; puede resolverse con una tabla de secciones.
+- Hay unas 3,450 líneas de CSS en 17 archivos, con `modules.css` (1,003) como el mayor. Los tokens ya están en `tokens.css`, pero la mayoría de las reglas todavía usan valores sueltos (radios de 6 a 20 px y variantes casi iguales de azul claro).

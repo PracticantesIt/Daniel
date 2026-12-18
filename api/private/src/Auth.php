@@ -57,6 +57,46 @@ function fields(array $body, array $keys): bool
 }
 function passwordInput(mixed $value): bool { return is_string($value) && strlen($value) > 0 && strlen($value) <= 512; }
 
+/**
+ * Valida origen, tipo de contenido y tamaño, y devuelve el cuerpo JSON decodificado
+ * junto con el tipo de carga detectado para la ruta.
+ *
+ * @return array{body: array<string,mixed>, signedUpload: bool, returnForm: bool, movementUpload: bool, generatedUpload: bool}
+ */
+function readRequestBody(array $request, array $config): array
+{
+    $method = $request['method'];
+    $path = $request['path'];
+    $body = [];
+    $movementUpload = $method === 'POST' && movementEvidencePath($path);
+    $generatedUpload = $method === 'POST' && custodyPdfUploadPath($path);
+    $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload || $generatedUpload);
+    $returnForm = false;
+    if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+        if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
+        $contentType = strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0]));
+        $returnForm = $method === 'POST' && $contentType === 'multipart/form-data' && returnUploadPath($path);
+        if (!$returnForm && $contentType !== ($signedUpload ? SIGNED_PDF_MIME : 'application/json')) {
+            throw new HttpFailure(415, $signedUpload ? 'Selecciona un PDF.' : 'Se requiere contenido JSON.');
+        }
+        if (!$signedUpload && !$returnForm) {
+            $maximumBody = match (true) {
+                str_starts_with($path, '/assets/responsibles/') => 1048576,
+                $path === '/equipment', str_starts_with($path, '/equipment/'),
+                $path === '/knowledge', str_starts_with($path, '/knowledge/') => 131072,
+                default => 16384,
+            };
+            if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
+            try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
+            catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+            if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
+            $body = get_object_vars($json);
+        }
+    }
+    return ['body' => $body, 'signedUpload' => $signedUpload, 'returnForm' => $returnForm,
+        'movementUpload' => $movementUpload, 'generatedUpload' => $generatedUpload];
+}
+
 function handle(array $request, AuthRepository $repo, array $config, ?callable $logger = null): array
 {
     $requestId = bin2hex(random_bytes(16));
@@ -67,32 +107,8 @@ function handle(array $request, AuthRepository $repo, array $config, ?callable $
     try {
         $method = $request['method'];
         $path = $request['path'];
-        $body = [];
-        $movementUpload = $method === 'POST' && movementEvidencePath($path);
-        $generatedUpload = $method === 'POST' && custodyPdfUploadPath($path);
-        $signedUpload = $method === 'POST' && (signedUploadPath($path) || $movementUpload || $generatedUpload);
-        $returnForm = false;
-        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
-            if (($request['headers']['origin'] ?? '') !== origin($config, $request)) { throw new HttpFailure(403, 'Origen de solicitud no permitido.'); }
-            $contentType = strtolower(trim(explode(';', $request['headers']['content-type'] ?? '')[0]));
-            $returnForm = $method === 'POST' && $contentType === 'multipart/form-data' && returnUploadPath($path);
-            if (!$returnForm && $contentType !== ($signedUpload ? SIGNED_PDF_MIME : 'application/json')) {
-                throw new HttpFailure(415, $signedUpload ? 'Selecciona un PDF.' : 'Se requiere contenido JSON.');
-            }
-            if (!$signedUpload && !$returnForm) {
-                $maximumBody = match (true) {
-                    str_starts_with($path, '/assets/responsibles/') => 1048576,
-                    $path === '/equipment', str_starts_with($path, '/equipment/'),
-                    $path === '/knowledge', str_starts_with($path, '/knowledge/') => 131072,
-                    default => 16384,
-                };
-                if (strlen($request['body']) > $maximumBody) { throw new HttpFailure(413, 'La solicitud es demasiado grande.'); }
-                try { $json = json_decode($request['body'], false, 32, JSON_THROW_ON_ERROR); }
-                catch (\JsonException) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
-                if (!is_object($json)) { throw new HttpFailure(400, 'Solicitud JSON invalida.'); }
-                $body = get_object_vars($json);
-            }
-        }
+        ['body' => $body, 'signedUpload' => $signedUpload, 'returnForm' => $returnForm,
+            'movementUpload' => $movementUpload, 'generatedUpload' => $generatedUpload] = readRequestBody($request, $config);
         if (!defined('PASSWORD_ARGON2ID')) { throw new \RuntimeException('ARGON2_UNAVAILABLE'); }
         $token = $request['cookies'][cookieName($config)] ?? null;
         if (!is_string($token) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $token)) { $token = null; }
