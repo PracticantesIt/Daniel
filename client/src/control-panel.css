@@ -19,7 +19,7 @@
   margin: 2px 0;
   min-height: 40px;
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 .workspace .nav-group a svg { color: #2174a8; }
 .workspace .nav-group a:hover { color: var(--blue); background: #f0f7fd; transform: none; }
@@ -37,7 +37,7 @@
   overflow: hidden;
   min-height: 256px;
   padding: clamp(24px, 3.3vw, 48px);
-  border-radius: 18px;
+  border-radius: var(--radius-xl);
   border: 1px solid #cfe2f1;
   background: linear-gradient(113deg, #fff 10%, #f3f9ff 53%, #e3f2ff 100%);
   color: #123956;
@@ -76,7 +76,7 @@
   font-weight: 650;
   text-decoration: none;
 }
-.control-action { padding: 0 13px; border-radius: 8px; background: var(--blue); color: #fff; }
+.control-action { padding: 0 13px; border-radius: var(--radius-md); background: var(--blue); color: #fff; }
 .control-action:hover { background: #064975; }
 .control-metrics { display: grid; gap: 8px; }
 .control-metric { color: inherit; text-decoration: none; }
@@ -89,7 +89,7 @@
 .control-followups { display: flex; gap: 10px 16px; flex-wrap: wrap; padding: 0 17px 17px; }
 .control-followups > a {
   display: inline-flex; align-items: center; gap: 7px; color: #175580; background: #eef5fb;
-  border-radius: 8px; padding: 9px 12px; text-decoration: none; font-size: 13px;
+  border-radius: var(--radius-md); padding: 9px 12px; text-decoration: none; font-size: 13px;
 }
 .control-followups a:hover { background: #e0eef9; }
 .control-followups strong { font-size: 17px; }
@@ -100,11 +100,11 @@
   align-items: center;
   min-height: 55px;
   border: 1px solid #d2e5f4;
-  border-radius: 11px;
+  border-radius: var(--radius-lg);
   background: #fff;
   padding: 8px 12px;
 }
-.control-metric-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 8px; background: var(--control-mist); color: #0a6398; }
+.control-metric-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: var(--radius-md); background: var(--control-mist); color: #0a6398; }
 .control-metric h2 { color: #1a405d; font-size: 13px; line-height: 1.35; font-weight: 650; }
 .control-metric p { color: #48667f; font-size: 11px; margin-top: 2px; }
 .control-metric strong { color: #075d96; }
@@ -116,7 +116,7 @@
 .control-equipment { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .control-tile, .control-management {
   border: 1px solid var(--ui-border);
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--ui-surface);
   box-shadow: var(--ui-shadow);
 }
@@ -125,7 +125,7 @@
 .control-tile-top, .control-tile-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .control-tile-top > svg, .control-management-link > svg { color: #326c99; }
 .control-tile-label h3 { font-size: 14px; font-weight: 650; line-height: 1.25; }
-.control-tile-icon { display: grid; place-items: center; width: 35px; height: 35px; flex: 0 0 35px; border-radius: 8px; color: #115a8b; background: var(--control-mist); }
+.control-tile-icon { display: grid; place-items: center; width: 35px; height: 35px; flex: 0 0 35px; border-radius: var(--radius-md); color: #115a8b; background: var(--control-mist); }
 .control-tile-bar { height: 4px; border-radius: 4px; background: #e7eef5; overflow: hidden; }
 .control-tile-bar span { display: block; height: 100%; border-radius: inherit; background: #2384bc; }
 .control-tile p { font-size: 11px; color: var(--ui-secondary); }
@@ -137,7 +137,7 @@
   min-height: 54px;
   gap: 10px;
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   color: var(--ui-ink);
   text-decoration: none;
 }
@@ -160,7 +160,7 @@
   min-height: 38px;
   padding: 7px 12px;
   border: 1px solid var(--ui-border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: white;
   color: #25587e;
   font-weight: 600;
@@ -204,7 +204,7 @@
   gap: 9px;
   padding: 11px;
   border: 1px solid var(--ui-border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--ui-soft);
   color: var(--ui-ink);
 }
@@ -299,11 +299,11 @@
   padding: 4px;
   margin-bottom: 14px;
   background: #e4edf5;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 .registry-tabs button {
   min-height: 38px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
   padding: 6px 12px;
   background: transparent;
@@ -336,7 +336,7 @@
   gap: 10px;
   margin: 12px 0;
 }
-.registry-facts > div { border-radius: 8px; background: #edf5fb; min-width: 0; padding: 9px 11px; }
+.registry-facts > div { border-radius: var(--radius-md); background: #edf5fb; min-width: 0; padding: 9px 11px; }
 .registry-facts dt { color: #456781; font-size: 11px; }
 .registry-facts dd { margin: 3px 0 0; color: var(--ui-ink); font-weight: 600; overflow-wrap: anywhere; }
 .registry-section-heading { justify-content: space-between; }
@@ -359,7 +359,7 @@
   color: var(--ui-ink);
   background: #fff;
   border: 1px solid var(--ui-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 16px;
   cursor: pointer;
 }
@@ -388,12 +388,12 @@
 .signed-documents .registry-events li .text-button { display: inline-flex; align-items: center; gap: 5px; }
 .registry-events { display: grid; gap: 9px; }
 .registry-page .data-panel > .registry-events { padding: 0 15px 15px; }
-.registry-events li { border: 1px solid var(--ui-border); background: #fff; border-radius: 9px; padding: 11px 13px; overflow-wrap: anywhere; }
+.registry-events li { border: 1px solid var(--ui-border); background: #fff; border-radius: var(--radius-md); padding: 11px 13px; overflow-wrap: anywhere; }
 .registry-events p { margin-top: 4px; color: var(--ui-secondary); }
 .registry-note { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ui-secondary); }
 .registry-event-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 10px; margin-bottom: 4px; }
 .registry-event-heading > span { color: var(--ui-secondary); font-size: 12px; }
-.registry-badge { padding: 2px 7px; border-radius: 6px; background: var(--control-mist); }
+.registry-badge { padding: 2px 7px; border-radius: var(--radius-sm); background: var(--control-mist); }
 .registry-search-form { display: flex; align-items: flex-end; gap: 9px; margin-block: 12px; }
 .registry-search-form > .field { flex: 1 1 auto; margin: 0; }
 
@@ -443,7 +443,7 @@
   display: block;
   width: 100%;
   border: 1px solid var(--ui-border);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
 }
 
 @media (max-width: 1050px) {

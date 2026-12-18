@@ -14,7 +14,7 @@
   padding: 0;
   border: 0;
   border-left: 1px solid #d8e6f1;
-  border-radius: 0 9px 9px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: #f2f8fd;
   color: #24628f;
   cursor: pointer;
@@ -32,7 +32,7 @@
   margin-top: 5px;
   padding: 4px;
   border: 1px solid #c6ddeb;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: #ffffff;
   box-shadow: 0 5px 15px #193d5b0d;
 }
@@ -62,7 +62,7 @@
   min-height: 46px;
   padding: 9px 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: #ffffff;
   color: #234b68;
   font: inherit;
@@ -85,11 +85,11 @@
   position: absolute; inset-inline: 0; top: 100%; z-index: 20;
   max-height: min(240px, 35vh); overflow-y: auto; overscroll-behavior: contain;
   margin: 5px 0 0; padding: 4px; list-style: none;
-  border: 1px solid #c6ddeb; border-radius: 9px; background: #fff;
+  border: 1px solid #c6ddeb; border-radius: var(--radius-md); background: #fff;
   box-shadow: 0 8px 24px #193d5b24;
 }
 .workspace .filter-select-field.opens-up .filter-select-popup { top: auto; bottom: 100%; margin: 0 0 5px; }
-.workspace .filter-select-option { padding: 9px 11px; border-radius: 6px; color: #234b68; cursor: pointer; }
+.workspace .filter-select-option { padding: 9px 11px; border-radius: var(--radius-sm); color: #234b68; cursor: pointer; }
 .workspace .filter-select-option:is(:hover, .is-active, [aria-selected='true']) { background: #eaf4fc; color: var(--blue); }
 :root[data-theme='dark'] .workspace .filter-select-popup { background: var(--ui-surface); border-color: var(--ui-border); }
 :root[data-theme='dark'] .workspace .filter-select-option { color: var(--ui-ink); }

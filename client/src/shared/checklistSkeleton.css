@@ -26,7 +26,7 @@
 
 .checklist-skeleton span {
   min-height: 2.65rem;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, currentColor 9%, transparent);
   animation: checklist-loading 1.4s ease-in-out infinite alternate;
 }
@@ -34,7 +34,7 @@
 .checklist-skeleton-fields div > span:first-child {
   width: min(8rem, 40%);
   min-height: 0.65rem;
-  border-radius: 0.3rem;
+  border-radius: var(--radius-sm);
 }
 
 .checklist-skeleton-wide > span:last-child {

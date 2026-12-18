@@ -126,7 +126,7 @@
   gap: 12px;
   background: #f0f6fc;
   border: 1px solid #d9e7f4;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 13px 15px;
   margin-bottom: 22px;
   color: #345c7a;
@@ -205,7 +205,7 @@
 .dashboard-stat {
   padding: 21px 24px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: white;
   display: flex;
   flex-direction: column;
@@ -344,7 +344,7 @@
   background: #f3f7fb;
   border: 1px solid #e3ecf4;
   padding: 12px 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   line-height: 1.8;
   margin: 12px 0;
 }
@@ -356,7 +356,7 @@
 }
 .danger-button {
   border: 1px solid #b65355;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: #b65355;
   color: white;
   padding: 11px 17px;
@@ -458,7 +458,7 @@
 }
 .date-toolbar input {
   border: 1px solid #dce5ed;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 7px 9px;
   color: #527086;
   font: inherit;
@@ -469,7 +469,7 @@
   align-items: center;
   gap: 14px;
   border: 1px solid #d5e6f2;
-  border-radius: 20px;
+  border-radius: var(--radius-pill);
   font-size: 11px;
   padding: 8px 13px;
   background: #eef6fc;
@@ -498,7 +498,7 @@
 }
 .audit-comparison > section {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 18px;
   min-width: 0;
 }
@@ -549,7 +549,7 @@
 }
 .article-card {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 22px;
   display: flex;
   flex-direction: column;
@@ -636,7 +636,7 @@
   min-height: 300px;
   padding: 18px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   margin-bottom: 17px;
 }
 .knowledge-content {
@@ -675,7 +675,7 @@
   background: #eff4f9;
   border: 1px solid #e0e9f1;
   padding: 16px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   font-size: 11px;
 }
 .knowledge-content code {
@@ -772,7 +772,7 @@
 .knowledge-view-switch button {
   padding: 10px 15px;
   border: 1px solid #d6e4ef;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: white;
   color: #315675;
   font: inherit;
@@ -809,7 +809,7 @@
   min-width: 0;
   padding: 18px 14px 14px;
   border: 1px solid #d9e5ef;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: white;
 }
 .knowledge-catalog-panel > header {
@@ -842,7 +842,7 @@
   height: 390px;
   overflow: auto;
   border: 1px solid #dbe5ee;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   scrollbar-gutter: stable;
 }
 .knowledge-catalog-table { min-width: 0; width: 100%; table-layout: fixed; }
@@ -928,7 +928,7 @@
   padding: 28px;
   background: #fff;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
 }
 
 .label-view h1 {
@@ -985,7 +985,7 @@
   gap: 8px;
   margin: 0 0 18px;
   padding: 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: #eef5fb;
   color: var(--muted);
   font-size: 12px;
@@ -995,7 +995,7 @@
   width: min(100%, 244px);
   aspect-ratio: 4 / 3;
   object-fit: contain;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 2px 8px #163e5d26;
 }
 .zebra-settings .dialog-actions {
