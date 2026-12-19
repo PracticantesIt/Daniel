@@ -178,6 +178,15 @@
 .workspace .clippy-assistant[data-dragging='true'] * { transition: none; }
 @keyframes clippy-arrive { from { opacity: 0; transform: translateY(7px) rotate(-5deg); } to { opacity: 1; transform: translateY(0) rotate(0); } }
 @keyframes clippy-idle { 0%, 100% { transform: translateY(0) rotate(0); } 45% { transform: translateY(-4px) rotate(-2deg); } 65% { transform: translateY(-3px) rotate(1deg); } }
+/* En teléfono y tableta el ayudante ocupa menos: solo la figura y el asa para moverlo. */
+@media (max-width: 780px) {
+  .workspace .clippy-assistant .clippy-launcher { width: 64px; height: 64px; margin: 24px 4px 0 auto; }
+  .workspace .clippy-launcher::before { left: 12px; right: 12px; bottom: 4px; }
+  .workspace .clippy-sprite { width: 60px; height: 60px; }
+  .workspace .clippy-launcher-label { display: none; }
+  .workspace .clippy-assistant .clippy-move { display: flex; width: 44px; margin: 0 14px 0 auto; font-size: 0; gap: 0; }
+  .workspace .clippy-assistant .clippy-move svg { width: 18px; height: 18px; }
+}
 @media (max-width: 420px) {
   .workspace .clippy-panel { padding: 15px; border-radius: 13px; }
   .workspace .clippy-step { padding: 13px; }
