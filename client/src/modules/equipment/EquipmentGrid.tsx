@@ -31,12 +31,12 @@ export function equipmentColumns(type: DeviceType): Column[] {
         : r.responsibles?.map((person) => person.name).join(', ') || r.responsible },
     { key: 'area', label: 'Área', width: 135, value: (r) => r.area },
   ];
-  const notes: Column = { key: 'notes', label: 'Observaciones', width: 230, value: (r) => r.notes };
+  const notes: Column = { key: 'notes', label: 'Observaciones', width: 180, value: (r) => r.notes };
   if (type === 'TELEFONO')
     return [
       ...identity,
       { key: 'line', label: 'Número', width: 135, value: (r) => r.line ? displayPhoneNumber(r.line) : null },
-      { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
+      { key: 'model', label: 'Modelo', width: 240, value: (r) => r.model },
       {
         key: 'imeis',
         label: 'IMEI',
@@ -48,7 +48,7 @@ export function equipmentColumns(type: DeviceType): Column[] {
   if (type === 'OTRO')
     return [
       ...identity,
-      { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
+      { key: 'model', label: 'Modelo', width: 240, value: (r) => r.model },
       { key: 'description', label: 'Descripción', width: 230, value: (r) => r.description },
       { key: 'quantity', label: 'Cantidad', width: 100, value: () => '1' },
     ];
@@ -56,9 +56,9 @@ export function equipmentColumns(type: DeviceType): Column[] {
     ...identity,
     { key: 'location', label: 'Lugar', width: 150, value: (r) => r.location },
     { key: 'serial', label: 'No. de serie', width: 150, value: (r) => r.serial },
-    { key: 'model', label: 'Modelo', width: 180, value: (r) => r.model },
+    { key: 'model', label: 'Modelo', width: 240, value: (r) => r.model },
     { key: 'brand', label: 'Marca', width: 95, value: (r) => r.brand },
-    { key: 'components', label: 'Equipos', width: 150, value: accessories },
+    { key: 'components', label: 'Equipos', width: 130, value: accessories },
     notes,
   ];
 }
@@ -83,7 +83,7 @@ export function EquipmentGrid({
 }) {
   const columns = equipmentColumns(type);
   const preferredWidth = columns.reduce((total, column) => total + column.width, 0);
-  const minimumWidth = Math.round(preferredWidth * 0.57);
+  const minimumWidth = Math.round(preferredWidth * 0.66);
   return (
     <div
       className="table-scroll inventory-grid-scroll"

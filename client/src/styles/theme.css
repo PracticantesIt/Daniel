@@ -525,3 +525,16 @@
   box-shadow: inset 3px 0 var(--link-control-accent);
 }
 :root[data-theme='dark'] .workspace .nav-group a { border-color: transparent; }
+
+/* El modelo se lee completo en escritorio: hasta dos líneas en lugar de cortarse. */
+@media (min-width: 781px) {
+  .workspace .inventory-grid td[data-column='model'] .grid-open-button .link-button-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace .inventory-grid td[data-column='model'] { white-space: normal; }
+}
