@@ -284,6 +284,11 @@
 
 @media (max-width: 540px) {
   .topbar-actions { gap: 8px; }
+  /* Login en teléfono: solo el logo, para que quepan el selector de base y el tema. */
+  .topbar { height: 72px; }
+  .topbar-inner { padding: 0 16px; }
+  .topbar .brand img { width: 67px; }
+  .topbar .brand-caption, .topbar .brand-divider { display: none; }
   .workspace .workspace-header .theme-toggle { flex-basis: 36px; width: 36px; height: 36px; }
 }
 
