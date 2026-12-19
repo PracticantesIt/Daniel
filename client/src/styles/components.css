@@ -333,6 +333,7 @@
   .workspace .module-heading p:not(.eyebrow) { font-size: 13px; }
   .workspace .action-button { width: 100% !important; }
   .workspace .list-toolbar { padding: 15px; }
+  .workspace .list-toolbar > select.form-input { flex: 1 1 100%; width: 100%; min-width: 0; }
   .workspace .state-filter { flex-wrap: wrap; }
   .workspace .list-footer { flex-wrap: wrap; padding: 14px 15px; gap: 12px; }
   .workspace .admin-dialog { width: calc(100% - 20px); max-height: calc(100dvh - 20px); border-radius: var(--radius-lg); }
