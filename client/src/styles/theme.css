@@ -510,3 +510,18 @@
     justify-content: center;
   }
 }
+
+/* Barra lateral más ligera: sin borde por opción; solo la sección activa se resalta. */
+.workspace .nav-group a {
+  margin: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.workspace .nav-group a:hover { border-color: transparent; background: var(--link-control-hover); }
+.workspace .nav-group a[aria-current='page'] {
+  border-color: transparent;
+  background: var(--link-control-active);
+  box-shadow: inset 3px 0 var(--link-control-accent);
+}
+:root[data-theme='dark'] .workspace .nav-group a { border-color: transparent; }
