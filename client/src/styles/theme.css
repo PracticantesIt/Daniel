@@ -431,3 +431,82 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace :is(.control-metric, .control-tile):hover { transform: none; }
 }
+
+/* Tabla de equipos en teléfono y tableta: cada fila se muestra como tarjeta, con el modelo como
+   título, una línea por dato (etiqueta y valor) y las acciones al pie. Las celdas vacías
+   se ocultan. El HTML sigue siendo una tabla, así que los lectores de pantalla no cambian.
+   En tableta (hasta 780 px) las tarjetas forman dos columnas. */
+@media (max-width: 780px) {
+  .workspace .inventory-grid-scroll { max-height: none; overflow: visible; border-top: 1px solid var(--ui-border); }
+  .workspace .data-table.inventory-grid { display: block; min-width: 0 !important; background: transparent; }
+  .workspace .data-table.inventory-grid :is(colgroup, thead) { display: none; }
+  .workspace .data-table.inventory-grid tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 10px; padding: 12px; }
+  .workspace .data-table.inventory-grid tbody tr,
+  .workspace .data-table.inventory-grid tbody tr:nth-child(even),
+  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr,
+  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr:nth-child(even) {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 14px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-lg);
+    background: var(--ui-surface);
+    box-shadow: 0 1px 3px #10304a0d;
+  }
+  .workspace .data-table.inventory-grid tbody tr.selected-row,
+  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr.selected-row {
+    border-color: var(--focus-ring-color);
+    box-shadow: inset 3px 0 0 var(--blue);
+  }
+  .workspace .data-table.inventory-grid td,
+  .workspace[data-density='compact'] .data-table.inventory-grid td {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 14px;
+    height: auto;
+    padding: 5px 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 14px;
+    text-align: right;
+  }
+  .workspace .data-table.inventory-grid td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--ui-secondary);
+    font-size: 13px;
+    text-align: left;
+  }
+  .workspace .data-table.inventory-grid td[data-empty] { display: none; }
+  .workspace .inventory-grid .grid-cell { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+  .workspace .data-table.inventory-grid td[data-column='model'] {
+    order: -1;
+    margin-bottom: 4px;
+    padding: 2px 0 9px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .workspace .data-table.inventory-grid td[data-column='model']::before,
+  .workspace .data-table.inventory-grid td[data-column='actions']::before { content: none; }
+  .workspace .inventory-grid td[data-column='model'] .grid-open-button { max-width: 100%; min-height: 36px; padding: 6px 10px; font-size: 15px; font-weight: 600; }
+  .workspace .inventory-grid td[data-column='model'] .link-button-label { white-space: normal; text-align: left; }
+  .workspace .data-table.inventory-grid td[data-column='actions'] {
+    order: 1;
+    justify-content: flex-start;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .workspace .inventory-grid .row-actions { flex-wrap: wrap; gap: 8px; }
+  .workspace .inventory-grid .row-actions :is(.icon-button, .edit-button),
+  .workspace[data-density='compact'] .inventory-grid .row-actions :is(.icon-button, .edit-button) {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+}

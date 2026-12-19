@@ -135,8 +135,10 @@ export function EquipmentGrid({
               >
                 {columns.map((c) => {
                   const value = c.value(record);
+                  const available = c.key === 'responsible' && equipmentAvailable(record);
                   return (
-                    <td key={c.key} title={c.key === 'responsible' && record.warehouseReturner && equipmentStatusCode(record.type, record.stateCode) === 'ALMACEN'
+                    <td key={c.key} data-label={c.label} data-column={c.key}
+                      data-empty={!value && !available ? '' : undefined} title={c.key === 'responsible' && record.warehouseReturner && equipmentStatusCode(record.type, record.stateCode) === 'ALMACEN'
                       ? 'Última persona que entregó a almacén: ' + record.warehouseReturner : value ?? undefined}>
                       {c.key === 'model' ? (
                         <button
@@ -151,7 +153,7 @@ export function EquipmentGrid({
                           <span className="link-button-label">{value}</span>
                           <ArrowUpRight size={13} aria-hidden="true" />
                         </button>
-                      ) : c.key === 'responsible' && equipmentAvailable(record) ? (
+                      ) : available ? (
                         <span className="status-pill active">Disponible</span>
                       ) : (
                         <span className="grid-cell">{value || '—'}</span>
@@ -159,7 +161,7 @@ export function EquipmentGrid({
                     </td>
                   );
                 })}
-                <td className="inventory-actions-cell" onClick={(event) => event.stopPropagation()}>
+                <td className="inventory-actions-cell" data-column="actions" onClick={(event) => event.stopPropagation()}>
                   {actions(record)}
                 </td>
               </tr>
