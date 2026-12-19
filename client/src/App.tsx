@@ -67,6 +67,10 @@ export function App() {
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [error, setError] = useState('');
   const [density, setDensity] = useState<TableDensity>(readTableDensity);
+  function changeDensity(value: TableDensity) {
+    setDensity(value);
+    saveTableDensity(value);
+  }
   useEffect(() => {
     let active = true;
     currentSession()
@@ -193,20 +197,7 @@ export function App() {
             <small className="workspace-role">{roleLabel}</small>
           </div>
         </div>
-        <label className="workspace-view-control">
-          Vista
-          <select
-            value={density}
-            onChange={(event) => {
-              const value = event.target.value === 'compact' ? 'compact' : 'comfortable';
-              setDensity(value);
-              saveTableDensity(value);
-            }}
-          >
-            <option value="comfortable">Cómoda</option>
-            <option value="compact">Compacta</option>
-          </select>
-        </label>
+        <DensityControl className="workspace-view-control" density={density} onChange={changeDensity} />
         <ThemeToggle />
         <button
           className="secondary-button logout-button"
@@ -247,6 +238,7 @@ export function App() {
                   ))}
               </div>
             ))}
+          <DensityControl className="nav-view-control" density={density} onChange={changeDensity} />
           <div className="nav-footer">
             <span className="small-dot" />
             GRAMMER · Inventario IT
@@ -299,5 +291,25 @@ export function App() {
       </div>
       <FloatingAssistant moduleKey={moduleKey === 'admins' && !administrator ? 'home' : moduleKey} />
     </div>
+  );
+}
+
+/** Selector de densidad de tablas. En escritorio va en el encabezado; en móvil, dentro del menú. */
+function DensityControl({ className, density, onChange }: {
+  className: string;
+  density: TableDensity;
+  onChange: (value: TableDensity) => void;
+}) {
+  return (
+    <label className={className}>
+      Vista
+      <select
+        value={density}
+        onChange={(event) => onChange(event.target.value === 'compact' ? 'compact' : 'comfortable')}
+      >
+        <option value="comfortable">Cómoda</option>
+        <option value="compact">Compacta</option>
+      </select>
+    </label>
   );
 }

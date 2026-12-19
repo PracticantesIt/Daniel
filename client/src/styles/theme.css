@@ -382,16 +382,16 @@
   .workspace :is(.nav-group a, .equipment-tabs a, .registry-tabs button, .knowledge-view-switch button) {
     border-radius: var(--radius-lg);
   }
-  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
   .input-shell {
     border-color: var(--glass-control-edge);
     border-radius: var(--radius-lg);
     box-shadow: inset 0 1px 3px rgb(43 102 143 / 6%), 0 1px 0 rgb(255 255 255 / 80%);
   }
-  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
   .input-shell { background: var(--glass-control); }
   .input-shell input, .search-input input { background: transparent; }
-  :root[data-theme='dark'] .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select),
+  :root[data-theme='dark'] .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
   :root[data-theme='dark'] .input-shell { background: var(--glass-control); border-color: var(--glass-control-edge); }
   :root[data-theme='dark'] .input-shell input, :root[data-theme='dark'] .workspace .search-input input { background: transparent; }
   .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle), .theme-toggle {
