@@ -12,6 +12,6 @@
 - Respuestas genéricas de credenciales y errores sin SQL, contraseñas ni tokens.
 - La creación inicial ya se realizó por administración de base; no existe registro público.
 
-La limpieza de sesiones antiguas y contadores puede ejecutarse desde CLI con `php scripts/maintenance.php` usando una configuración privada local. En el hosting se puede programar esa limpieza con una tarea PHP protegida o una tarea CLI; todavía no se ha creado un cron. La caducidad de sesiones se aplica aunque no se haya ejecutado la limpieza.
+La limpieza de sesiones antiguas y contadores de ambas bases está en `api/private/maintenance.php`, que solo se ejecuta por CLI y se publica con cada deploy. Los pasos para programarla con un cron de Hostinger están en [despliegue.md](despliegue.md#limpieza-programada-cron). La caducidad de sesiones se aplica aunque no se haya ejecutado la limpieza.
 
 Referencias: [PHP password_hash](https://www.php.net/manual/en/function.password-hash.php), [PHP password_verify](https://www.php.net/manual/en/function.password-verify.php), [PDO](https://www.php.net/manual/en/class.pdo.php), [FTP Deploy Action](https://github.com/SamKirkland/FTP-Deploy-Action).

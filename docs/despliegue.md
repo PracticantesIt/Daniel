@@ -37,3 +37,31 @@ La API incluye:
 - `GET api/auth/me`: perfil y token CSRF.
 - `POST api/auth/logout`: revocación de sesión.
 - `POST api/auth/password`: cambio de contraseña y revocación de todas las sesiones.
+
+## Limpieza programada (cron)
+
+`api/private/maintenance.php` borra las sesiones vencidas o revocadas hace más de 7 días y los contadores de intentos antiguos, en Base vieja y, si existe `config-nueva.php`, también en Base nueva. Se publica con cada deploy dentro de `api/private`, que niega el acceso HTTP, y solo se ejecuta por línea de comandos. La caducidad de sesiones se aplica aunque no corra; la limpieza solo evita que esas tablas crezcan.
+
+Para programarla en hPanel (**Avanzado → Cron Jobs**):
+
+1. En el Administrador de archivos, abre `public_html/Daniel/inventarioIt/api/private/` y copia la ruta absoluta de `maintenance.php` (empieza con `/home/u909553968/`).
+2. Crea una tarea de tipo **Personalizado** con el comando `/usr/bin/php <ruta absoluta>/maintenance.php`, una vez al día en un horario de poco uso (por ejemplo, minuto 17, hora 3).
+3. Revisa la salida de la primera ejecución en el historial del cron. Debe mostrar una línea por base; si alguna dice «no se pudo completar», la tarea termina con código 1.
+
+En desarrollo, `php scripts/maintenance.php` ejecuta la misma limpieza con la configuración privada local.
+
+## Comprobar migraciones en ambas bases
+
+Las migraciones se importan a mano en phpMyAdmin, una vez por base. Para confirmar la 022 (firma de actas de devolución) y la 023 (envío de actas por correo), abre cada base en phpMyAdmin y ejecuta en la pestaña SQL:
+
+```sql
+SELECT TABLE_NAME FROM information_schema.TABLES
+WHERE TABLE_SCHEMA = DATABASE()
+  AND TABLE_NAME IN ('actas_devolucion_firmas', 'actas_devolucion_firma_asignaciones', 'actas_devolucion_correos');
+```
+
+- Tres filas: ambas migraciones están importadas.
+- Sin `actas_devolucion_firmas` ni `actas_devolucion_firma_asignaciones`: falta la 022. Impórtala antes que la 023, que depende de ella.
+- Sin `actas_devolucion_correos`: falta la 023.
+
+Las dos usan `CREATE TABLE IF NOT EXISTS`, así que importarlas de nuevo no duplica nada. Mientras falten, la aplicación sigue funcionando y solo desactiva la firma por enlace y el envío de actas por correo.
