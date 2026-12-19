@@ -764,11 +764,14 @@
 .knowledge-catalog-table tr.selected-row td { background: #deedf9; }
 .knowledge-catalog-table tbody tr { cursor: pointer; }
 .knowledge-catalog-row-button {
-  display: inline;
-  padding: 0;
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 2px;
+  border-radius: var(--radius-sm);
   border: 0;
   background: transparent;
-  color: #315d80;
+  color: var(--ui-ink);
   text-align: left;
   font: inherit;
   line-height: 1.5;

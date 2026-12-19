@@ -208,7 +208,7 @@ export function KnowledgeOptionPanel({
                   <td>
                     <button
                       type="button"
-                      className="text-button knowledge-catalog-row-button"
+                      className="knowledge-catalog-row-button"
                       onClick={(event) => {
                         event.stopPropagation();
                         select(option);
