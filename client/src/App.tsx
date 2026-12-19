@@ -96,6 +96,14 @@ export function App() {
     window.addEventListener('hashchange', changed);
     return () => window.removeEventListener('hashchange', changed);
   }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMenuOpen(false);
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
   const expired = useCallback(() => {
     setSession(null);
     setNotice('Tu sesión terminó. Inicia sesión nuevamente.');
@@ -244,6 +252,7 @@ export function App() {
             GRAMMER · Inventario IT
           </div>
         </nav>
+        {menuOpen && <div className="nav-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
         <main className="workspace-main" id="workspace-content" tabIndex={-1}>
           {error && (
             <div className="message error" role="alert">

@@ -98,6 +98,8 @@
 .workspace .workspace-view-control select { height: 36px; max-width: 134px; border: 1px solid var(--ui-border); border-radius: var(--radius-md); background: white; padding: 0 9px; color: var(--ui-ink); font: inherit; }
 .workspace .logout-button { white-space: nowrap; }
 .workspace .nav-view-control { display: none; }
+.workspace .nav-backdrop { display: none; }
+@keyframes nav-backdrop-in { from { opacity: 0; } }
 .workspace .nav-view-control select { height: 40px; min-width: 132px; border: 1px solid var(--ui-border); border-radius: var(--radius-md); background: white; padding: 0 9px; color: var(--ui-ink); font: inherit; }
 .workspace .workspace-body { min-height: calc(100dvh - var(--ui-header-height)); }
 .workspace .workspace-nav {
@@ -324,7 +326,8 @@
   .workspace .logout-button svg { width: 18px; }
   .workspace .mobile-menu { display: inline-flex; }
   .workspace .workspace-nav { display: none; }
-  .workspace .workspace-nav.open { display: flex; position: fixed; z-index: 9; top: var(--ui-header-height); bottom: 0; width: min(290px,86vw); height: auto; padding: 21px 14px; box-shadow: 12px 0 36px #12365320; }
+  .workspace .workspace-nav.open { display: flex; position: fixed; z-index: 20; top: var(--ui-header-height); bottom: 0; width: min(290px,86vw); height: auto; padding: 21px 14px; box-shadow: 12px 0 36px #12365320; }
+  .workspace .nav-backdrop { display: block; position: fixed; inset: var(--ui-header-height) 0 0; z-index: 19; background: #0b223666; backdrop-filter: blur(2px); animation: nav-backdrop-in .18s ease-out; }
   .workspace .workspace-main { padding: 23px 16px 36px; }
   .workspace .module-heading { gap: 17px; margin-bottom: 22px; }
   .workspace .module-heading p:not(.eyebrow) { font-size: 13px; }
