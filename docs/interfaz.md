@@ -10,7 +10,11 @@ El botón de luna o sol en la cabecera permite cambiar entre modo claro y oscuro
 
 Las páginas mantienen su carga independiente. Al enfocar o acercar el puntero a un enlace del menú se prepara su código para reducir la espera al navegar. Las solicitudes de la misma pantalla comparten la promesa de carga y un fallo permite un nuevo intento. No se agregan peticiones de datos para la guía ni dependencias a la aplicación.
 
-Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. En móvil se redistribuyen los controles y los paneles de catálogos; los textos de las acciones se conservan. La opción de saltar al contenido mantiene la sección activa.
+Las transiciones son breves y se desactivan con la preferencia de movimiento reducido. La opción de saltar al contenido mantiene la sección activa.
+
+En teléfono y tableta (hasta 780 px) la cabecera ocupa una sola fila: el menú, el logo, la base, el tema y un botón de salida con icono. El selector **Vista** pasa al final del menú lateral, que se abre sobre un fondo oscurecido y se cierra al tocar fuera, al elegir una sección o con Escape. Las tablas de equipos se muestran como tarjetas con el modelo como título, sus datos etiquetados y las acciones abajo; los campos vacíos se omiten. Los filtros de las listas ocupan todo el ancho y el ayudante se reduce a su figura y al asa para moverlo. Los botones y filas táctiles miden al menos 36 px y el texto más pequeño es de 11 px.
+
+En escritorio, la tabla de equipos muestra el modelo completo en hasta dos líneas. En pantallas medianas se desplaza en horizontal con la columna de acciones fija, en lugar de recortar los datos.
 
 Puedes dejar un formulario abierto y retomarlo horas después. Al volver a abrir el inventario en el mismo navegador, la página recupera y renueva la sesión. Si mantienes la pestaña abierta durante varios días, las consultas al inventario también permiten renovarla. «Cerrar sesión» termina el acceso desde ese navegador. Borrar las cookies, cambiar la contraseña o desactivar la cuenta obliga a identificarse nuevamente. La activación de Ciclo de activos se describe en [su guía](ciclo_activos.md).
 
