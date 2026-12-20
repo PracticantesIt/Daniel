@@ -240,23 +240,23 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
           {!people.error && (!people.data?.items.length || people.loading) && <EmptyState loading={people.loading}
             title="No se encontraron responsables con asignaciones" hint="Busca por nombre, nómina, modelo, serie, IMEI o licencia." />}
           {!people.loading && !!people.data?.items.length && <div className="table-scroll">
-            <table className="records-table registry-table" aria-label="Equipos y licencias por responsable">
+            <table className="records-table registry-table stacked-table" aria-label="Equipos y licencias por responsable">
               <thead><tr><th scope="col">Responsable</th><th scope="col">Equipos asignados</th><th scope="col">Licencias personales</th>
                 {writer && <th scope="col">Acciones</th>}</tr></thead>
               <tbody>{people.data.items.map((person) => (
                 <tr key={person.id}>
                   <td>{writer && person.equipment.length ? <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>{person.name}</button>
                     : <strong>{person.name}</strong>} <small>({person.equipment.length})</small></td>
-                  <td><div className="registry-person-equipment">{person.equipment.map((item) => (
+                  <td data-label="Equipos"><div className="registry-person-equipment">{person.equipment.map((item) => (
                     <button key={item.assignmentId} type="button" className="text-button"
                       title={typeLabels[item.type]+' · '+item.area}
                       onClick={() => writer ? setGroupReturn({person:person.id,initialAssignment:item.assignmentId})
                         : setTarget({kind:'equipo',id:item.id})}>{item.model}{item.identifier && ' · '+item.identifier}</button>
                   ))}{person.equipment.length === 0 && '—'}</div></td>
-                  <td><div className="registry-person-equipment">{person.licenses.map((item) => (
+                  <td data-label="Licencias"><div className="registry-person-equipment">{person.licenses.map((item) => (
                     <LinkButton key={item.id} href={licenseHref(item.id)}>{item.name}</LinkButton>
                   ))}{person.licenses.length === 0 && '—'}</div></td>
-                  {writer && <td>{person.equipment.length > 0 && <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
+                  {writer && <td data-column="actions">{person.equipment.length > 0 && <button type="button" className="text-button" onClick={() => setGroupReturn({person:person.id})}>
                     <FileText size={15} /> Generar acta
                   </button>}</td>}
                 </tr>
@@ -270,7 +270,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         {!assets.error && (!assets.data?.items.length || assets.loading) && <EmptyState loading={assets.loading} hint="Prueba otro filtro o busca por nombre o modelo del activo." />}
         {!assets.loading && !!assets.data?.items.length && (
           <div className="table-scroll">
-            <table className="records-table registry-table">
+            <table className="records-table registry-table stacked-table">
               <thead><tr>
                 <th scope="col">Activo</th><th scope="col">Categoría</th><th scope="col">Custodio</th>
                 <th scope="col">Propietario</th><th scope="col">Clasificación</th>
@@ -283,12 +283,12 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
                     <td><button className="text-button registry-item-link" onClick={() => setTarget(asset)}>
                       <span><strong>{asset.name}</strong>{(assetIdentifier(asset, asset.code) || asset.serial || asset.imeis) && <small>{assetIdentifier(asset, asset.code) || asset.serial || asset.imeis}</small>}</span><ArrowUpRight size={16} aria-hidden="true" />
                     </button></td>
-                    <td>{assetCategories[asset.category]}</td>
-                    <td>{asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian || '—'}</td>
-                    <td>{asset.owner ?? '—'}</td><td>{asset.classification ? assetClasses[asset.classification] : '—'}</td>
-                    <td>{calendarDate(asset.lastVerified)}</td><td>{assetStatus(asset)}</td>
-                    <td>{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>
-                    {writer && <td>{asset.kind === 'equipo' && !assetRetired(asset)
+                    <td data-label="Categoría">{assetCategories[asset.category]}</td>
+                    <td data-label="Custodio">{asset.responsibles?.map((person) => person.name).join(', ') || asset.custodian || '—'}</td>
+                    <td data-label="Propietario">{asset.owner ?? '—'}</td><td data-label="Clasificación">{asset.classification ? assetClasses[asset.classification] : '—'}</td>
+                    <td data-label="Verificación">{calendarDate(asset.lastVerified)}</td><td data-label="Estado">{assetStatus(asset)}</td>
+                    <td data-label="Seguimiento">{asset.followup === 'nuevo' ? 'Nuevo desde 18/11/2026' : 'Anterior'}</td>
+                    {writer && <td data-column="actions">{asset.kind === 'equipo' && !assetRetired(asset)
                       && !!asset.responsibles?.length && (
                         <button type="button" className="text-button"
                           title="Abrir el checklist de devolución" onClick={() => setReturnAct(asset)}>
