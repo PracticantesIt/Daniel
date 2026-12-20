@@ -538,3 +538,58 @@
   }
   .workspace .inventory-grid td[data-column='model'] { white-space: normal; }
 }
+
+/* Tablas sencillas apiladas en teléfono: cada fila es una tarjeta; la primera celda hace de título. */
+@media (max-width: 780px) {
+  .workspace .table-scroll:has(> .stacked-table) { overflow: visible; }
+  .workspace .data-table.stacked-table { display: block; min-width: 0; background: transparent; white-space: normal; }
+  .workspace .data-table.stacked-table thead { display: none; }
+  .workspace .data-table.stacked-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; padding: 12px; }
+  .workspace .data-table.stacked-table tbody tr,
+  :root[data-theme='dark'] .workspace .data-table.stacked-table tbody tr {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 14px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--radius-lg);
+    background: var(--ui-surface);
+    box-shadow: 0 1px 3px #10304a0d;
+  }
+  .workspace .data-table.stacked-table tbody tr:has(> td[colspan]) { padding: 0; border: 0; background: none; box-shadow: none; }
+  .workspace .data-table.stacked-table td,
+  .workspace[data-density='compact'] .data-table.stacked-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 6px 0;
+    border: 0;
+    font-size: 14px;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .workspace .data-table.stacked-table td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    color: var(--ui-secondary);
+    font-size: 13px;
+    text-align: left;
+  }
+  .workspace .data-table.stacked-table td:first-child:not([colspan]) {
+    justify-content: flex-start;
+    margin-bottom: 4px;
+    padding: 2px 0 10px;
+    border-bottom: 1px solid var(--ui-border);
+    text-align: left;
+  }
+  .workspace .data-table.stacked-table td:first-child strong { font-size: 15px; }
+  .workspace .data-table.stacked-table td[colspan] { display: block; padding: 0; }
+  .workspace .data-table.stacked-table td[data-column='actions'] {
+    justify-content: flex-start;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .workspace .data-table.stacked-table td[data-column='actions'] :is(.edit-button, .icon-button) { min-height: 40px; }
+  .workspace .data-table.stacked-table td[data-column='actions'] .icon-button { width: 40px; }
+}

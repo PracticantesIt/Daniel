@@ -21,7 +21,7 @@ export function CatalogTable({ tab, writer, loading, total, models, options, can
 }) {
   return (
     <div className="table-scroll" aria-busy={loading}>
-      <table className="data-table">
+      <table className="data-table stacked-table">
         <caption className="sr-only">{labels[tab]}</caption>
         <thead>
           <tr>
@@ -59,15 +59,15 @@ export function CatalogTable({ tab, writer, loading, total, models, options, can
                       <strong>{model.name}</strong>
                     </div>
                   </td>
-                  <td>{model.brand}</td>
-                  <td>{typeLabels[model.type]}</td>
-                  <td>
+                  <td data-label="Marca">{model.brand}</td>
+                  <td data-label="Tipo">{typeLabels[model.type]}</td>
+                  <td data-label="Estado">
                     <span className={'status-pill ' + (model.active ? 'active' : 'inactive')}>
                       {model.active ? 'Activo' : 'Inactivo'}
                     </span>
                   </td>
                   {writer && (
-                    <td>
+                    <td data-column="actions">
                       <button
                         className="edit-button"
                         aria-label={'Editar ' + model.name}
@@ -87,13 +87,13 @@ export function CatalogTable({ tab, writer, loading, total, models, options, can
                 <td>
                   <strong>{option.name}</strong>
                 </td>
-                <td>
+                <td data-label="Estado">
                   <span className={'status-pill ' + (option.active ? 'active' : 'inactive')}>
                     {option.active ? 'Activo' : 'Inactivo'}
                   </span>
                 </td>
                 {writer && (
-                  <td>
+                  <td data-column="actions">
                     <div className="row-actions">
                       <button
                         className="edit-button"
