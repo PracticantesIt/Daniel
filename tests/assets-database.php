@@ -1122,6 +1122,9 @@ scenario('MariaDB confirmación por enlace: PDF privado, custodia exacta, caduci
     $confirmed = $data($api('GET',$links));
     check($confirmed['complete'] && array_column($confirmed['people'],'verification')===['ENLACE_NOMINA','ENLACE'],
         'La constancia distingue cómo confirmó cada persona.');
+    check(callApi($repo,'/assets/custody/'.$doc.'/signed',[],$admin,['method'=>'POST',
+        'body'=>"%PDF-1.4\n% Firmado a mano despues del enlace\n%%EOF\n",'headers'=>['content-type'=>'application/pdf']])['status']===409,
+        'Un resguardo firmado por todos por enlace no acepta otro PDF firmado.');
     $library = $data($api('GET','/assets/documents',[],['q'=>'Prueba de confirmación por enlace']));
     check($library['linkConfirmations'] && $library['items'][0]['confirmed']===2 && $library['items'][0]['signedId']===null,
         'La biblioteca muestra ambos responsables confirmados junto al original.');
@@ -1202,6 +1205,28 @@ scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y ar
     $archived = $data($api('GET','/assets/documents',[],['q'=>'Prueba de resguardo por correo']))['items'][0];
     check($archived['signedByLinkAt']!==null && $archived['confirmed']===2 && $archived['signedId']===null,
         'Archiva el resguardo firmado por enlace sin exigir un PDF subido.');
+    $pdfHeaders = ['method'=>'POST','headers'=>['content-type'=>'application/pdf']];
+    check(callApi($repo,'/assets/custody/'.$doc->value.'/signed',[],$admin,$pdfHeaders+['body'=>"%PDF-1.4\n% Otro PDF firmado\n%%EOF\n"])['status']===409,
+        'Un resguardo firmado por enlace no acepta otro PDF firmado.');
+    $fixture = custodyFixture('computo');
+    try {
+        $paper = $repo->generateCustody($actor,$unit,[
+            'date'=>'2026-11-30','amount'=>'100.00','model'=>'Prueba de resguardo firmado en papel','priceId'=>null,
+            'savePrice'=>false,'priceLabel'=>null,'version'=>$item['version'],'shared'=>true,
+        ],$fixture['template'],'paper-document-test');
+    } finally { removeCustodyFixture($fixture); }
+    $paperLinks = '/assets/custody/'.$paper->documentId.'/confirmations';
+    check(callApi($repo,'/custody/'.$paper->documentId.'/pdf',[],$admin,$pdfHeaders+['body'=>$original])['status']===204,'Archiva el original en papel.');
+    check(callApi($repo,'/assets/custody/'.$paper->documentId.'/signed',[],$admin,$pdfHeaders+['body'=>"%PDF-1.4\n% Firmado en papel\n%%EOF\n"])['status']===201,
+        'Guarda el PDF firmado en papel.');
+    $paperRows = $migration->prepare('SELECT COUNT(*) FROM resguardo_confirmaciones WHERE resguardo_id=?');
+    check($api('POST',$paperLinks,['assignmentId'=>$first->value])['status']===409,'Un resguardo con PDF firmado no genera enlaces.');
+    try {
+        $repo->emailCustodyLink($actor,new Inventory\EntityId($paper->documentId),$first,$intent['email'],$deliver,'paper-mail');
+        throw new RuntimeException('Debía rechazar el envío.');
+    } catch (Inventory\HttpFailure $failure) { check($failure->status===409,'Un resguardo con PDF firmado no envía enlaces por correo.'); }
+    $paperRows->execute([$paper->documentId]);
+    check((int)$paperRows->fetchColumn()===0,'Rechazar el enlace no deja confirmaciones pendientes.');
 });
 
 scenario('MariaDB acta por correo: envía y firma la revisión exacta sin cerrar la devolución', function () use ($config,$data,$admin,$reader,$returnInputs,$migration) {

@@ -275,6 +275,14 @@ trait StoresSignedCustody
                     throw new HttpFailure(409,'Selecciona el PDF con las firmas.');
                 }
                 $assignment = new EntityId((string)$binding['id']);
+                if ($this->hasCustodyConfirmations() && $this->query(
+                    'SELECT EXISTS (SELECT 1 FROM resguardo_asignaciones WHERE resguardo_id=?)
+                        AND NOT EXISTS (SELECT 1 FROM resguardo_asignaciones l LEFT JOIN resguardo_confirmaciones c
+                            ON c.resguardo_id=l.resguardo_id AND c.asignacion_id=l.asignacion_id
+                            WHERE l.resguardo_id=? AND c.confirmada_en IS NULL)',
+                    [$document->value,$document->value])->fetchColumn()) {
+                    throw new HttpFailure(409,'Todas las personas ya firmaron este resguardo por enlace.');
+                }
             }
             $context = $this->query('SELECT equipo_id FROM asignaciones WHERE id=? AND responsable_id IS NOT NULL FOR UPDATE',
                 [$assignment?->value])->fetch();
