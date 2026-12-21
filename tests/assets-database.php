@@ -481,6 +481,7 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
         check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');
+        check(str_contains($xml,'>Marca<') && str_contains($xml,'>Modelo<'), 'El registro separa marca y modelo.');
         check(str_contains($xml,'Activos de apoyo') && str_contains($xml,'000000000000001'), 'Relaciones de apoyo e IMEI en el registro.');
         $transfers = $zip->getFromName('xl/worksheets/sheet3.xml');
         check(str_contains($transfers,'Resguardo firmado de prueba'), 'Evidencia vinculada a la asignación.');

@@ -96,7 +96,7 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
             $license = $asset['kind'] === 'catalogo' && $asset['category'] === 'SOFTWARE' ? ($managed[$asset['id']] ?? null) : null;
             yield [
                 $asset['id'],$asset['kind'] === 'equipo' ? 'Equipo' : 'Catálogo',$asset['code'],$asset['name'],
-                $asset['type'] ?? $asset['category'],$asset['brand'],$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
+                $asset['type'] ?? $asset['category'],$asset['brand'],$asset['kind'] === 'equipo' ? $asset['name'] : null,$asset['type'] === 'TELEFONO' ? null : $asset['serial'],$asset['imeis'],
                 ($asset['responsibles'] ?? []) !== [] ? implode(', ',array_column($asset['responsibles'],'name')) : $asset['custodian'],
                 $asset['department'],$asset['location'],$asset['purchaseDate'],$asset['owner'],workbookAssetStatus($asset),
                 $asset['classification'],$asset['confidentiality'],$asset['integrity'],$asset['availability'],$asset['lastVerified'],
@@ -247,7 +247,7 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
             ];
         }
     };
-    $assetColumns = ['ID','Origen','Código','Activo','Tipo','Marca','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra',
+    $assetColumns = ['ID','Origen','Código','Activo','Tipo','Marca','Modelo','Serie','IMEI','Custodio','Área','Ubicación','Fecha de compra',
         'Propietario','Estado','Clasificación','Confidencialidad','Integridad','Disponibilidad','Última verificación','Activos de apoyo',
         'Etapa de seguimiento','Registro en el sistema (UTC)','Fecha real de llegada','Proveedor','Inicio de vigencia','Fin de vigencia','Referencia del contrato'];
     $licenseColumns = ['ID','Código','Licencia o software','Responsable','Propietario','Área','Proveedor','Inicio de vigencia',
