@@ -7,7 +7,6 @@ import type { CustodyConfirmations } from '../../shared/custodyConfirmation';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 import { downloadPdf } from '../../shared/pdf';
 import { richLines } from '../../shared/pdfRender';
-import { formatDate } from '../../shared/records';
 import { calendarDate } from './assetModel';
 import type { ReturnSignature } from './returnSignature';
 
@@ -21,6 +20,13 @@ async function resource(url:string): Promise<Uint8Array<ArrayBuffer>> {
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (!bytes.length || bytes.length > custodyConfirmationLimit) throw new Error('El archivo supera el tamaño permitido.');
   return bytes;
+}
+
+/** La constancia es evidencia: la hora se fija en Querétaro para que no cambie según el navegador de quien la descarga. */
+export function evidenceDate(value:string): string {
+  const date = new Date(value.replace(' ','T')+(value.endsWith('Z') ? '' : 'Z'));
+  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat('es-MX',
+    { dateStyle:'medium', timeStyle:'short', timeZone:'America/Mexico_City' }).format(date)+' (hora de Querétaro)';
 }
 
 export async function renderCustodyConfirmation(
@@ -64,7 +70,7 @@ export async function renderCustodyConfirmation(
   for (const person of context.people) {
     const name = lines(person.name,12,content-30,true);
     const area = person.area ? lines(person.area,10,content-30) : [];
-    const date = formatDate(person.confirmedAt!)+'  ·  '+(person.verification==='ENLACE_NOMINA' ? 'Enlace y nómina' : 'Enlace personal');
+    const date = evidenceDate(person.confirmedAt!)+'  ·  '+(person.verification==='ENLACE_NOMINA' ? 'Enlace y nómina' : 'Enlace personal');
     const acceptance = lines(person.acceptance ?? '',10,content-30);
     const box = 49+name.length*16+area.length*13+acceptance.length*13;
     if (y-box < 96) ({page,y} = addPage());
