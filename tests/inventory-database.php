@@ -192,6 +192,11 @@ scenario('MariaDB equipos compartidos: responsables iguales sin duplicar la unid
         $item['responsibles'][1]['name']==='Persona compartida B','dos asignaciones del mismo equipo');
     $after=$repo->dashboard()['types']['PC'];
     check($after['total']===$before['total']+1 && $after['assigned']===$before['assigned']+1,'el equipo se cuenta una vez');
+    $pdo->prepare("UPDATE equipos SET estado_id=(SELECT id FROM estados_equipo WHERE codigo='MANTENIMIENTO') WHERE id=?")->execute([$item['id']]);
+    $maintained=$repo->dashboard()['types']['PC'];
+    check($maintained['assigned']===$after['assigned'] && $maintained['review']===$after['review']+1
+        && $maintained['assignedReview']===$after['assignedReview']+1,'un equipo en mantenimiento con responsables cuenta una vez en el traslape');
+    $pdo->prepare("UPDATE equipos SET estado_id=(SELECT id FROM estados_equipo WHERE codigo='OPERATIVO') WHERE id=?")->execute([$item['id']]);
     $available=moduleData($request('GET','/equipment',[],['available'=>'1','q'=>$body['serial']]));
     check($available['total']===0,'Un equipo compartido con custodios vigentes no aparece como disponible.');
     check(moduleData($request('GET','/equipment',[],['q'=>'Persona compartida B']))['total']===1,
@@ -461,6 +466,10 @@ scenario('MariaDB módulos: IDs de equipos superiores a JavaScript se conservan 
     $oldest=moduleData(moduleApi('GET','/equipment',[],'ADMIN',['q'=>'1']));check($oldest['items'][0]['id']==='1','coincidencia exacta del Id primero');
     $summary=$repo->dashboard();
     check($summary['types']['LAPTOP']['total']>=1&&$summary['types']['TELEFONO']['total']>=2,'resumen real');
+    foreach($summary['types'] as $name=>$t){
+        check($t['assignedReview']>=0&&$t['assignedReview']<=min($t['assigned'],$t['review']),'el traslape de '.$name.' cabe en asignados y en mantenimiento');
+        check($t['available']+($t['assigned']-$t['assignedReview'])+$t['review']<=$t['total'],'las etapas de '.$name.' no se cuentan dos veces');
+    }
     check(isset($summary['types']['TELEFONO']['available'],$summary['types']['TELEFONO']['review'])
         && $summary['types']['TELEFONO']['available']>=0&&$summary['types']['TELEFONO']['review']>=0,
         'resumen de dispositivos incluye disponibilidad y revisión');
