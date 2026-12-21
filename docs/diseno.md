@@ -39,7 +39,7 @@ Las fuentes se sirven desde `client/src/fonts/` porque la política de seguridad
 | Cifras que cuentan hacia arriba | `client/src/shared/useCountUp.ts` |
 | Página Cómo funciona | `client/src/modules/help/HelpPage.tsx` y `help.css` |
 
-El tablero del inicio usa solo los totales reales del resumen (disponibles, asignados y en mantenimiento). No muestra conteos de etapas que el sistema no calcula.
+El tablero del inicio usa solo los totales reales del resumen (disponibles, asignados y en mantenimiento). No muestra conteos de etapas que el sistema no calcula. Cada equipo cuenta en una sola etapa: un equipo en mantenimiento que conserva a su responsable cuenta como mantenimiento, y el resumen (`/dashboard`) incluye `assignedReview` para descontarlo de Asignados. Los equipos de baja, dañados o extraviados no están en ninguna etapa y el tablero los menciona aparte. El reparto está en `client/src/modules/lifecycleStages.ts`.
 
 ## Fases
 
