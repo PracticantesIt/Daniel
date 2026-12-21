@@ -23,4 +23,5 @@
 | [resguardos.md](resguardos.md) | Precios y hojas de resguardo. |
 | [responsables-compartidos.md](responsables-compartidos.md) | Varios responsables por equipo y trazabilidad. |
 | [interfaz.md](interfaz.md) | Tema, densidad de tablas y guías por sección. |
+| [diseno.md](diseno.md) | Sistema visual del rediseño: tokens, base activa y piezas. |
 | [ayudante.md](ayudante.md) | Ayudante flotante y GRAMMER Arcade. |

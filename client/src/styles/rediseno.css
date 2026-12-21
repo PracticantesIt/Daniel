@@ -243,3 +243,34 @@
   .lb-seg, .lb-stage, .lb-detail { transition: none; animation: none; }
   .lb-stage:hover { transform: none; }
 }
+
+/* Navegación, tablas y estados. */
+.workspace .nav-group a { transition: background-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
+.workspace .nav-group a[aria-current='page'] { box-shadow: none; }
+.workspace .nav-group a[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: var(--base-accent);
+}
+
+/* La fila seleccionada se marca con el color de la base activa. */
+.workspace .data-table tbody tr.selected-row > :first-child { box-shadow: inset 4px 0 var(--base-accent); }
+.workspace .data-table tbody tr { transition: background-color var(--dur-fast); }
+
+.status-pill { transition: background-color var(--dur-base), color var(--dur-base); }
+
+/* Entrada suave de cada sección y de sus tarjetas. */
+.workspace .module-page { animation: rd-rise var(--dur-base) var(--ease-out) both; }
+.control-tile, .control-management-link { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast), border-color var(--dur-fast); }
+.control-tile:hover, .control-management-link:hover { transform: translateY(-2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .login-panel, .workspace .module-page, .base-switch-thumb { animation: none; transition: none; }
+  .control-tile:hover, .control-management-link:hover, .workspace .nav-group a:hover { transform: none; }
+}
