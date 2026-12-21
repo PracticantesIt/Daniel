@@ -74,3 +74,109 @@
   .base-switch button { min-width: 0; padding: 0 12px; }
   .base-switch .base-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* Login: pantalla completa, recorrido animado de un equipo y panel de acceso. */
+.topbar { height: 76px; }
+.topbar .brand img { width: 84px; }
+.login-layout { width: 100%; max-width: none; margin: 0; flex: 1; border: 0; border-radius: 0; box-shadow: none; }
+.hero {
+  background-color: var(--deep);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, .07) 1.2px, transparent 1.4px);
+  background-size: 28px 28px;
+  padding: 56px clamp(32px, 5vw, 72px) 28px;
+  justify-content: center;
+  gap: 4px;
+}
+.hero::before { display: none; }
+.hero-topline { color: var(--amber); font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em; }
+.hero-line { background: var(--amber); width: 32px; }
+.hero h1 { font-size: clamp(40px, 4.6vw, 62px); line-height: 1.03; letter-spacing: -.035em; max-width: 620px; }
+.hero h1 span { color: #a9d3ee; }
+.hero-copy { max-width: 520px; font-size: 16px; line-height: 1.6; color: #c9dae8; }
+.hero-bottom { margin-top: auto; font-family: var(--font-mono); }
+
+.lifecycle-track { max-width: 640px; margin-top: 40px; }
+.lt-rail { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); height: 56px; }
+.lt-line { position: absolute; left: 12.5%; right: 12.5%; top: 27px; height: 2px; background: #2f5878; }
+.lt-node {
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f3a5c;
+  color: #9fb6c9;
+  animation: lt-lit 12s linear infinite;
+}
+.lt-chip {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 12.5%;
+  margin-left: -14px;
+  width: 28px;
+  height: 40px;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  animation: lt-travel 12s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+.lt-steps { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+.lt-steps li { display: flex; flex-direction: column; gap: 4px; }
+.lt-steps strong { font-family: var(--font-display); font-size: 16px; }
+.lt-steps span { font-size: 13px; line-height: 1.4; color: #c9dae8; }
+@keyframes lt-lit {
+  0%, 20% { background: var(--amber); color: var(--deep); transform: scale(1.12); }
+  25%, 100% { background: #0f3a5c; color: #9fb6c9; transform: scale(1); }
+}
+@keyframes lt-travel {
+  0% { left: 12.5%; opacity: 0; }
+  2% { opacity: 1; }
+  6% { left: 12.5%; }
+  25%, 31% { left: 37.5%; }
+  50%, 56% { left: 62.5%; }
+  75%, 81% { left: 87.5%; }
+  88% { opacity: 1; }
+  94% { left: 87.5%; opacity: 0; }
+  100% { left: 12.5%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-node, .lt-chip { animation: none; }
+}
+
+.login-panel { animation: rd-rise var(--dur-slow) var(--ease-out) both; }
+.base-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  margin-bottom: 14px;
+  border-radius: 15px;
+  background: var(--base-tint);
+  color: var(--base-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.base-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--base-accent); }
+.login-panel h2 { font-size: 32px; letter-spacing: -.02em; }
+.input-shell { height: 52px; border-radius: 12px; border-width: 1.5px; }
+.input-shell:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px #4b91c173; }
+.login-form .primary-button { height: 52px; border-radius: 12px; font-size: 14px; }
+.login-form .message.error { animation: rd-shake .4s; }
+@keyframes rd-rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes rd-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+@media (max-width: 780px) {
+  .login-layout { grid-template-columns: 1fr; }
+  .hero { padding: 32px 24px 24px; }
+  .lifecycle-track { margin-top: 24px; }
+  .lt-steps span { display: none; }
+}

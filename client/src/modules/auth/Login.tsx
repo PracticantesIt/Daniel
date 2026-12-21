@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowRight, LockKeyhole, UserRound, ShieldCheck, Laptop, Monitor, Smartphone, Boxes, CircleCheck, ArrowUpRight } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowRight, LockKeyhole, UserRound, ShieldCheck, CircleCheck, ArrowUpRight } from 'lucide-react';
 import { api, ApiError, currentSession } from '../../shared/api';
 import { errorMessage } from '../../shared/types';
 import type { Session } from '../../shared/types';
 import { Brand, PasswordField } from '../../shared/UI';
 import { ThemeToggle } from '../../shared/ThemeToggle';
 import { DatabaseSelector } from '../../shared/DatabaseSelector';
-import { inventoryBaseLabel } from '../../shared/inventoryDatabase';
-import { DeviceIllustration } from './DeviceIllustration';
-const deviceTypes: ReadonlyArray<readonly [string, LucideIcon]> = [['Laptops', Laptop], ['PC', Monitor], ['Teléfonos', Smartphone], ['Otros', Boxes]];
+import { inventoryBase, inventoryBaseLabel } from '../../shared/inventoryDatabase';
+import { LifecycleTrack } from '../../shared/LifecycleTrack';
 
 export function Login({ onLogin, notice }: { onLogin: (session: Session) => void; notice: string }) {
   const [username, setUsername] = useState('');
@@ -40,18 +38,15 @@ export function Login({ onLogin, notice }: { onLogin: (session: Session) => void
     </div></header>
     <main className="login-layout">
       <section className="hero">
-        <div className="hero-topline"><span className="hero-line" /> CONTROL DE ACTIVOS</div>
-        <h1>Todo tu inventario.<br /><span>En un solo lugar.</span></h1>
-        <p className="hero-copy">Un espacio para organizar los equipos que mantienen a nuestro equipo en movimiento.</p>
-        <DeviceIllustration />
-        <div className="asset-types">
-          {deviceTypes.map(([label, Icon]) =>
-            <div key={label}><Icon size={19} strokeWidth={1.6} /><span>{label}</span></div>)}
-        </div>
+        <div className="hero-topline"><span className="hero-line" /> CONTROL DE ACTIVOS · QUERÉTARO</div>
+        <h1>Sabe dónde está<br /><span>cada equipo.</span></h1>
+        <p className="hero-copy">Del almacén al responsable, con firma y trazabilidad. Así viaja un equipo por el sistema:</p>
+        <LifecycleTrack />
         <div className="hero-bottom"><span>TECNOLOGÍA QUE NOS CONECTA</span><span>GRAMMER IT <ArrowUpRight size={13} /></span></div>
       </section>
       <section className="login-panel" aria-labelledby="login-title">
         <div className="login-heading-icon"><LockKeyhole size={24} strokeWidth={1.7} /></div>
+        <p className="base-chip">{inventoryBaseLabel} · folios {inventoryBase === 'nueva' ? '2-' : '1-'}</p>
         <p className="eyebrow">TU ESPACIO DE TRABAJO</p>
         <h2 id="login-title">Bienvenido de nuevo</h2>
         <p className="intro">Ingresa con tu cuenta de {inventoryBaseLabel}.</p>
