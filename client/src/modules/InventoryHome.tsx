@@ -13,6 +13,7 @@ const managementCopy: Record<string, string> = {
   activos: 'Alta, devoluciones, bajas y auditoría',
   configuraciones: 'Catálogos y precios',
   conocimiento: 'Áreas, modelos, lugares y guías',
+  ayuda: 'El recorrido de un equipo, paso a paso',
   admins: 'Cuentas y permisos',
 };
 const number = new Intl.NumberFormat('es-MX');

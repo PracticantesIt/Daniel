@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Layers,
   KeyRound,
+  Route,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { DeviceType } from './types';
@@ -23,7 +24,8 @@ export type ModuleKey =
   | 'licencias'
   | 'activos'
   | 'configuraciones'
-  | 'conocimiento';
+  | 'conocimiento'
+  | 'ayuda';
 export interface ModuleDefinition {
   key: ModuleKey;
   label: string;
@@ -41,6 +43,7 @@ export const modules: readonly ModuleDefinition[] = [
   { key: 'activos', label: 'Activos e histórico', icon: Layers, group: 'Gestión', ready: true },
   { key: 'configuraciones', label: 'Configuraciones', icon: Settings, group: 'Gestión', ready: true },
   { key: 'conocimiento', label: 'Base de conocimiento', icon: BookOpen, group: 'Gestión', ready: true },
+  { key: 'ayuda', label: 'Cómo funciona', icon: Route, group: 'Gestión', ready: true },
   { key: 'admins', label: 'Admins', icon: ShieldCheck, group: 'Administración', ready: true },
 ];
 export const equipmentTypes: Partial<Record<ModuleKey, DeviceType>> = {

@@ -37,12 +37,16 @@ const loadAssets = createPagePreloader(() =>
 const loadLicenses = createPagePreloader(() =>
   import('./modules/assets/LicensesPage').then((module) => ({ default: module.LicensesPage })),
 );
+const loadHelp = createPagePreloader(() =>
+  import('./modules/help/HelpPage').then((module) => ({ default: module.HelpPage })),
+);
 const CatalogsPage = lazy(loadCatalogs);
 const AdminsPage = lazy(loadAdmins);
 const EquipmentPage = lazy(loadEquipment);
 const KnowledgePage = lazy(loadKnowledge);
 const AssetsPage = lazy(loadAssets);
 const LicensesPage = lazy(loadLicenses);
+const HelpPage = lazy(loadHelp);
 
 const sectionLoaders: Partial<Record<ModuleKey, () => Promise<unknown>>> = {
   licencias: loadLicenses,
@@ -50,6 +54,7 @@ const sectionLoaders: Partial<Record<ModuleKey, () => Promise<unknown>>> = {
   admins: loadAdmins,
   conocimiento: loadKnowledge,
   activos: loadAssets,
+  ayuda: loadHelp,
 };
 
 function preloadSection(key: ModuleKey) {
@@ -290,6 +295,8 @@ export function App() {
               <KnowledgePage session={session} onExpired={expired} />
             ) : moduleKey === 'activos' ? (
               <AssetsPage session={session} onExpired={expired} />
+            ) : moduleKey === 'ayuda' ? (
+              <HelpPage />
             ) : moduleKey === 'licencias' ? (
               <LicensesPage session={session} onExpired={expired} />
             ) : (
