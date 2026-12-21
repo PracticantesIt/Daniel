@@ -88,6 +88,10 @@ trait ManagesCustodyConfirmations
     private function editableCustodySigner(array $context, EntityId $assignment): array
     {
         $person = $this->custodySigner($context,$assignment);
+        // Un PDF firmado ya es la constancia del resguardo: un enlace nuevo dejaría dos constancias distintas.
+        if ($this->query('SELECT 1 FROM resguardos_firmados WHERE resguardo_id=?',[$context['documentId']])->fetchColumn()) {
+            throw new HttpFailure(409,'El resguardo ya tiene un PDF firmado. No requiere un enlace de firma.');
+        }
         if (!$person['active'] || $context['originalHash'] === null) {
             throw new HttpFailure(409,'Prepara el PDF y verifica que la asignación siga vigente.');
         }
