@@ -136,10 +136,10 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
       window.history.replaceState(window.history.state, '', '#activos?period=actual&pending=' + filter);
     }
   }
-  async function exportReport() {
+  async function exportReport(kind: 'equipos' | 'licencias') {
     setError('');
     setExporting(true);
-    try { await downloadWorkbook('/assets/report'); }
+    try { await downloadWorkbook('/assets/report?type=' + kind); }
     catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
@@ -154,8 +154,11 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         </div>
         {writer && (
           <div className="registry-actions">
-            <button className="secondary-button" onClick={exportReport} disabled={exporting}>
-              <Download size={17} /> {exporting ? 'Generando…' : 'Exportar Excel'}
+            <button className="secondary-button" onClick={() => exportReport('equipos')} disabled={exporting}>
+              <Download size={17} /> {exporting ? 'Generando…' : 'Excel de equipos'}
+            </button>
+            <button className="secondary-button" onClick={() => exportReport('licencias')} disabled={exporting}>
+              <Download size={17} /> {exporting ? 'Generando…' : 'Excel de licencias'}
             </button>
             <button className="primary-button" onClick={() => setCreating(true)}>
               <Plus size={18} /> Agregar activo

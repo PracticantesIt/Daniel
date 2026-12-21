@@ -86,8 +86,9 @@ function workbookAssetSupport(array $links): ?string
     return substr($text,0,$lastLine === false ? 0 : $lastLine) . "\nConsulta todos los vínculos en la ficha del activo.";
 }
 
-function assetWorkbook(array $report): DocumentDownload
+function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownload
 {
+    if (!in_array($kind, ['equipos','licencias'], true)) { throw new \InvalidArgumentException('ASSET_WORKBOOK_KIND'); }
     $managed = array_column($report['licenses'] ?? [],null,'id');
     $assetRows = static function (bool $unassigned = false) use ($report,$managed): iterable {
         foreach ($report['assets'] as $asset) {
@@ -269,9 +270,11 @@ function assetWorkbook(array $report): DocumentDownload
         ['Movimientos',['ID activo','Origen','Activo','Movimiento','Fecha','Registro (UTC)','Registró','Resultado','Custodio anterior',
             'Custodio nuevo','Ubicación anterior','Ubicación nueva','Detalle','Evidencia'],$traceRows()],
         ['Histórico de asignaciones',$assignmentColumns,$assignmentRows(false)],
-        ['Licencias',$licenseColumns,$licenseRows()],
     ];
-    if (isset($report['licenses'])) {
+    if ($kind === 'licencias') {
+        $sheets = [['Licencias',$licenseColumns,$licenseRows()]];
+    }
+    if ($kind === 'licencias' && isset($report['licenses'])) {
         $sheets[] = ['Asignaciones de licencias',['Código','Licencia','Modalidad','Destino','Asignada (UTC)','Asignó','Referencia de asignación',
             'Liberada (UTC)','Liberó','Referencia de retiro','Cuenta','Equipos instalados'],$licenseAssignments()];
         $sheets[] = ['Periodos de licencias',['Código','Licencia','Vigencia contractual','Inicio','Vencimiento','Cupos','Proveedor','Referencia',
@@ -329,7 +332,7 @@ function assetWorkbook(array $report): DocumentDownload
         if (!$zip->close()) { throw new \RuntimeException('ASSET_WORKBOOK_CLOSE'); }
         $bytes = file_get_contents($file);
         if ($bytes === false || $bytes === '') { throw new \RuntimeException('ASSET_WORKBOOK_READ'); }
-        return new DocumentDownload($bytes, 'inventario-activos-' . gmdate('Y-m-d') . '.xlsx', null, ASSET_WORKBOOK_MIME);
+        return new DocumentDownload($bytes, 'inventario-' . $kind . '-' . gmdate('Y-m-d') . '.xlsx', null, ASSET_WORKBOOK_MIME);
     } finally {
         unset($zip);
         unlink($file);

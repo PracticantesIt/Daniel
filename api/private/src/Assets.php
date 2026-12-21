@@ -288,8 +288,10 @@ function handleAssets(string $method, string $path, array $query, array $body, A
         return [200,$repo->assetMovements($query)];
     } elseif ($method === 'GET' && $path === '/assets/report') {
         if (!$editor) { throw new HttpFailure(403, 'La exportación completa requiere permiso de edición.'); }
-        queryFields($query, []);
-        return [200,assetWorkbook($repo->assetReport())];
+        queryFields($query, ['type']);
+        $kind = queryText($query, 'type', 20, 'equipos');
+        if (!in_array($kind, ['equipos','licencias'], true)) { throw new HttpFailure(400, 'Filtros inválidos.'); }
+        return [200,assetWorkbook($repo->assetReport(),$kind)];
     } elseif (preg_match('#^/assets/(equipo|catalogo)/([1-9][0-9]{0,19})(?:/(movements|links)(?:/([1-9][0-9]{0,19})/remove)?)?$#D', $path, $parts)) {
         $kind = $parts[1];
         $id = new EntityId($parts[2]);
