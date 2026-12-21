@@ -54,9 +54,9 @@ export function equipmentColumns(type: DeviceType): Column[] {
     ];
   return [
     ...identity,
-    { key: 'location', label: 'Lugar', width: 150, value: (r) => r.location },
-    { key: 'serial', label: 'No. de serie', width: 150, value: (r) => r.serial },
-    { key: 'model', label: 'Modelo', width: 240, value: (r) => r.model },
+    { key: 'location', label: 'Lugar', width: 140, value: (r) => r.location },
+    { key: 'serial', label: 'No. de serie', width: 140, value: (r) => r.serial },
+    { key: 'model', label: 'Modelo', width: 320, value: (r) => r.model },
     { key: 'brand', label: 'Marca', width: 95, value: (r) => r.brand },
     { key: 'components', label: 'Equipos', width: 130, value: accessories },
     notes,

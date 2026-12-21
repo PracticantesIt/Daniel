@@ -101,13 +101,6 @@
   font-size: .95rem;
   font-weight: 650;
 }
-.custody-payroll .form-input {
-  min-height: 52px;
-  font-size: 1.05rem;
-  color: var(--ui-ink);
-  background: var(--ui-surface);
-  border-color: var(--ui-border);
-}
 .custody-confirmation-card .custody-step-help,
 .custody-payroll small {
   margin: 0;
@@ -152,17 +145,10 @@
   margin-top: .1rem;
   accent-color: var(--blue);
 }
-.custody-confirmation-card .message svg {
-  vertical-align: text-bottom;
-  margin-right: .35rem;
-}
 .custody-link-copy {
   display: grid;
   gap: .65rem;
   margin-top: .7rem;
-}
-.custody-link-copy .form-input {
-  width: 100%;
 }
 .custody-confirmation-status {
   white-space: normal;
@@ -172,9 +158,6 @@
 }
 .record-body .custody-email-form {
   padding: .8rem 0 0;
-}
-.custody-email-form .field {
-  max-width: 28rem;
 }
 .custody-confirmation-details .custody-send-button {
   min-height: 48px;

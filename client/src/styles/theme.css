@@ -95,31 +95,6 @@
     border-color: var(--ui-border);
   }
 
-  :root[data-theme='dark'] :is(
-    .primary-button:hover:not(:disabled), .workspace .primary-button:hover:not(:disabled),
-    .control-action:hover, .workspace .clippy-step-actions button:last-child:hover:not(:disabled)
-  ) {
-    background: #176fa8;
-    color: #fff;
-  }
-
-  :root[data-theme='dark'] :is(.error, .message.error) {
-    background: #3d242e;
-    color: #ffbac1;
-    border-color: #814650;
-  }
-
-  :root[data-theme='dark'] :is(.success, .message.success, .workspace .status-pill.active) {
-    background: #19382f;
-    color: #9de3ba;
-    border-color: #386b55;
-  }
-
-  :root[data-theme='dark'] :is(.workspace .status-pill.inactive, .workspace .status-pill.legacy) {
-    background: var(--ui-soft);
-    color: var(--ui-secondary);
-  }
-
   :root[data-theme='dark'] .workspace :is(.dialog-actions .equipment-remove-button, .knowledge-catalog-actions .knowledge-catalog-remove) {
     color: #ffbac1;
     border-color: #814650;
@@ -132,10 +107,6 @@
 
   :root[data-theme='dark'] .workspace .clippy-panel-header {
     box-shadow: 0 6px 0 var(--ui-surface);
-  }
-
-  :root[data-theme='dark'] .workspace .admin-dialog::backdrop {
-    background: #00000099;
   }
 
   :root[data-theme='dark'] :is(.control-tile-bar, .workspace .section-loading > .loading-block) {
@@ -200,7 +171,7 @@
     border-radius: 19px;
     box-shadow: var(--glass-shadow);
   }
-  .login-layout, .workspace :is(.data-panel, .admin-dialog) { backdrop-filter: blur(12px); }
+  .login-layout{ backdrop-filter: blur(12px); }
   .login-panel { background: rgb(250 253 255 / 76%); }
   :root[data-theme='dark'] .login-panel { background: #142a3c; }
   .workspace .control-hero {
@@ -220,34 +191,24 @@
     border-color: #6295b3;
     box-shadow: 0 14px 30px rgb(0 0 0 / 30%), inset 0 1px rgb(191 225 246 / 18%);
   }
-  .input-shell{
-    border-color: var(--glass-control-edge);
-    border-radius: var(--radius-lg);
-    box-shadow: inset 0 1px 3px rgb(43 102 143 / 6%), 0 1px 0 rgb(255 255 255 / 80%);
-  }
-  .input-shell{ background: var(--glass-control); }
-  .input-shell input, .search-input input { background: transparent; }
-  :root[data-theme='dark'] .input-shell{ background: var(--glass-control); border-color: var(--glass-control-edge); }
-  :root[data-theme='dark'] .input-shell input, :root[data-theme='dark'] .workspace .search-input input { background: transparent; }
-  .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle), .theme-toggle {
+  .theme-toggle{
     border-color: var(--glass-control-edge);
     border-radius: var(--radius-lg);
     background: var(--glass-control);
     box-shadow: inset 0 1px rgb(255 255 255 / 85%), 0 2px 5px rgb(38 103 147 / 7%);
   }
-  :root[data-theme='dark'] .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle),
-  :root[data-theme='dark'] .theme-toggle {
+  :root[data-theme='dark'] .theme-toggle{
     background: var(--glass-control);
     border-color: var(--glass-control-edge);
     box-shadow: inset 0 1px rgb(200 229 246 / 12%), 0 3px 7px rgb(0 0 0 / 15%);
   }
-  .workspace .primary-button, .login-form .primary-button {
+  .login-form .primary-button{
     border-radius: var(--radius-lg);
     background: linear-gradient(160deg, #1683c1, var(--blue));
     border-color: #327dab;
     box-shadow: inset 0 1px rgb(222 246 255 / 45%), 0 6px 14px rgb(0 85 140 / 20%);
   }
-  :root[data-theme='dark'] .workspace .primary-button, :root[data-theme='dark'] .login-form .primary-button {
+  :root[data-theme='dark'] .login-form .primary-button{
     background: linear-gradient(160deg, #2185bb, #125789);
     border-color: #69b3dd;
     box-shadow: inset 0 1px rgb(226 247 255 / 25%), 0 6px 14px rgb(0 0 0 / 22%);
@@ -272,60 +233,6 @@
 /* El modelo se lee completo en escritorio: hasta dos líneas en lugar de cortarse. */
 
 /* Tablas sencillas apiladas en teléfono: cada fila es una tarjeta; la primera celda hace de título. */
-@media (max-width: 780px) {
-  .workspace .table-scroll:has(> .stacked-table) { overflow: visible; }
-  .workspace .stacked-table { display: block; min-width: 0; background: transparent; white-space: normal; }
-  .workspace .stacked-table thead { display: none; }
-  .workspace .stacked-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; padding: 12px; }
-  .workspace .stacked-table tbody tr,
-  :root[data-theme='dark'] .workspace .stacked-table tbody tr {
-    display: flex;
-    flex-direction: column;
-    padding: 10px 14px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--radius-lg);
-    background: var(--ui-surface);
-    box-shadow: 0 1px 3px #10304a0d;
-  }
-  .workspace .stacked-table tbody tr:has(> td[colspan]) { padding: 0; border: 0; background: none; box-shadow: none; }
-  .workspace .stacked-table td,
-  .workspace[data-density='compact'] .stacked-table td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 6px 0;
-    border: 0;
-    font-size: 14px;
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .workspace .stacked-table td[data-label]::before {
-    content: attr(data-label);
-    flex: 0 0 auto;
-    color: var(--ui-secondary);
-    font-size: 13px;
-    text-align: left;
-  }
-  .workspace .stacked-table td:first-child:not([colspan]) {
-    justify-content: flex-start;
-    margin-bottom: 4px;
-    padding: 2px 0 10px;
-    border-bottom: 1px solid var(--ui-border);
-    text-align: left;
-  }
-  .workspace .stacked-table td:first-child strong { font-size: 15px; }
-  .workspace .stacked-table td[colspan] { display: block; padding: 0; }
-  .workspace .stacked-table td[data-column='actions'] {
-    justify-content: flex-start;
-    margin-top: 6px;
-    padding-top: 10px;
-    border-top: 1px solid var(--ui-border);
-  }
-  .workspace .stacked-table td[data-column='actions'] :is(.edit-button, .icon-button) { min-height: 40px; }
-  .workspace .stacked-table td[data-column='actions'] .icon-button { width: 40px; }
-  .workspace .stacked-table td[data-column='actions']:empty { display: none; }
-}
 
 /* Tablero «Dónde están los equipos»: el azul de marca es muy oscuro sobre el tema oscuro. */
 :root[data-theme='dark'] .lb-stage-asignado svg { color: var(--theme-link); }

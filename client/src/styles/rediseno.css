@@ -166,9 +166,6 @@
 }
 .base-chip::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--base-accent); }
 .login-panel h2 { font-size: 32px; letter-spacing: -.02em; }
-.input-shell { height: var(--control-height); border-radius: var(--radius-md); border: var(--control-bw) solid var(--control-line); }
-.input-shell:hover { border-color: #2f5170; }
-.input-shell:focus-within { border-color: var(--blue); outline: 2px solid var(--focus-ring-color); outline-offset: 2px; box-shadow: none; }
 .login-form .primary-button { height: var(--control-height); border-radius: var(--radius-md); font-size: 15px; }
 .login-form .message.error { animation: rd-shake .4s; }
 @keyframes rd-fade { from { opacity: 0; } }
@@ -249,18 +246,13 @@
 /* Navegación, tablas y estados. */
 
 /* La fila seleccionada se marca con el color de la base activa. */
-.workspace .data-table tbody tr.selected-row > :first-child { box-shadow: inset 4px 0 var(--base-accent); }
-.workspace .data-table tbody tr { transition: background-color var(--dur-fast); }
-
-.status-pill { transition: background-color var(--dur-base), color var(--dur-base); }
 
 /* Entrada suave de cada sección y de sus tarjetas. */
-.workspace .module-page { animation: rd-rise var(--dur-enter) var(--ease-out) both; }
 .control-tile, .control-management-link { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast), border-color var(--dur-fast); }
 .control-tile:hover, .control-management-link:hover { transform: translateY(-2px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-panel, .workspace .module-page { animation: rd-fade var(--dur-fast) linear both; }
+  .login-panel{ animation: rd-fade var(--dur-fast) linear both; }
   .base-switch-thumb { transition: none; }
   .control-tile:hover,.control-management-link:hover{ transform: none; }
 }
@@ -270,70 +262,16 @@
 :where(button, input, select, textarea) { font-family: var(--font-body); }
 
 /* Campos y filtros: borde de 1.5px, 46px de alto (38px en los compactos). */
-.workspace .search-input,.workspace .state-filter select,.workspace .form-input{
-  border: var(--control-bw) solid var(--control-line);
-  border-radius: var(--radius-md);
-  transition: border-color var(--dur-base), box-shadow var(--dur-base);
-}
-.workspace .search-input:hover,.workspace .state-filter select:hover,.workspace .form-input:hover{ border-color: #2f5170; }
-.workspace .search-input:focus-within,
-.workspace .form-input:focus { border-color: var(--blue); box-shadow: none; }
 
 /* Botones: principal, secundario (fantasma), peligro y texto. */
-.workspace .primary-button { box-shadow: none; transition: background-color var(--dur-base), border-color var(--dur-base), transform var(--dur-fast); }
-.workspace .primary-button:hover:not(:disabled):not([aria-disabled='true']) { background: var(--deep); border-color: var(--deep); transform: none; }
-.workspace .secondary-button {
-  border: var(--control-bw) solid var(--control-line);
-  background: transparent;
-  color: var(--ui-ink);
-  transition: background-color var(--dur-base), border-color var(--dur-base);
-}
-.workspace .secondary-button:hover:not(:disabled):not([aria-disabled='true']) { border-color: #2f5170; background: var(--ui-soft); }
-.workspace .icon-button { border: var(--control-bw) solid var(--control-line); }
-.workspace .edit-button{ border-width: 1px; border-color: var(--ui-border); }
-.danger-button {
-  min-height: var(--control-height);
-  border: var(--control-bw) solid #e2a8a0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--err-fg);
-  font-size: 14px;
-  transition: background-color var(--dur-base), border-color var(--dur-base);
-}
-.danger-button:hover:not(:disabled) { background: var(--err-bg); border-color: var(--err-fg); }
 
 /* Una acción inactiva no se oculta: se ve atenuada, con el cursor que lo indica. */
-.primary-button:disabled,
-.primary-button[aria-disabled='true'],
-.danger-button:disabled { opacity: 1; cursor: not-allowed; }
-.primary-button:disabled,
-.primary-button[aria-disabled='true'] { background: #c9d6e0; border-color: #c9d6e0; color: #fff; box-shadow: none; transform: none; }
-.danger-button:disabled { color: #8a9baa; border-color: var(--ui-border); }
 
 /* Foco visible y uniforme: anillo sólido de 2px con separación de 2px. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
 
 /* Píldoras de estado: siempre con una palabra, nunca solo color. */
-.workspace .status-pill,
-.registry-badge {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-.workspace .status-pill.active { color: var(--ok-fg); background: var(--ok-bg); }
-.workspace .status-pill.inactive,
-.workspace .status-pill.legacy { color: var(--neutral-fg); background: #edf2f6; }
-.workspace .status-pill.legacy::before { background: var(--warn-fg); }
 
 /* Tablas: encabezado sobre fondo tenue, filas de 40px como mínimo. */
-.workspace .data-table th { background: #f7fbfe; color: var(--ui-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; }
-.workspace .data-table td { font-size: 14px; color: var(--ui-ink); }
-.workspace .data-table tbody tr { min-height: 40px; }
-.workspace .data-table tbody tr:hover { background: #f6f9fc; }
-.workspace .data-table tbody tr.selected-row { background: var(--selected); }
 
 /* Diálogos centrados con entrada de 240ms. */
-.admin-dialog { border-radius: var(--radius-xl); animation: rd-rise var(--dur-enter) var(--ease-out) both; }
-.workspace .admin-dialog::backdrop { background: rgba(23, 59, 88, .4); }

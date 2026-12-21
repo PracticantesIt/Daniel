@@ -3,8 +3,8 @@
  * Es la única hoja que define estas piezas (las reglas anteriores se eliminaron).
  * Todos los colores salen de las variables --ui-*, que el tema oscuro redefine.
  */
-:root[data-theme='dark'] { --selected: #254c6b; --neutral-bg: #1d354b; }
-:root { --neutral-bg: #edf2f6; --header-h: 72px; }
+:root[data-theme='dark'] { --selected: #254c6b; --neutral-bg: #1d354b; --eyebrow-ink: #8acbfa; }
+:root { --neutral-bg: #edf2f6; --header-h: 72px; --eyebrow-ink: #00558c; }
 
 .workspace { min-height: 100vh; display: flex; flex-direction: column; background: var(--ui-canvas); color: var(--ui-ink); font-family: var(--font-body); }
 .workspace-skip { position: absolute; left: 12px; top: -64px; z-index: 60; padding: 10px 16px; border-radius: var(--radius-md); background: var(--blue); color: #fff; font-weight: 600; text-decoration: none; transition: top var(--dur-base) var(--ease-out); }
@@ -93,7 +93,7 @@
 /* Encabezado de cada sección. */
 .workspace .module-heading h1 { font-size: 40px; line-height: 1.05; letter-spacing: -.03em; }
 .workspace .module-heading p:not(.eyebrow) { margin-top: 6px; font-size: 15px; color: var(--ui-secondary); }
-.workspace .module-heading .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.92px; text-transform: uppercase; color: var(--blue); }
+.workspace .module-heading .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.92px; text-transform: uppercase; color: var(--eyebrow-ink); }
 
 /* Guía de la sección: franja azul profunda. */
 .section-guide { display: flex; flex-wrap: wrap; }
@@ -139,8 +139,9 @@
 /* Tabla de equipos. */
 .workspace .inventory-grid-hint { margin: 0; padding: 2px 18px 12px; font-size: 13px; color: var(--ui-secondary); }
 .workspace .inventory-grid-scroll { max-height: min(68vh, 760px); overflow: auto; padding: 0 10px 10px; border: 0; scrollbar-gutter: stable; }
-.workspace .data-table.inventory-grid { --inventory-actions-width: 262px; width: 100%; border-collapse: separate; border-spacing: 0 4px; text-align: left; }
+.workspace .data-table.inventory-grid { --inventory-actions-width: 276px; width: 100%; border-collapse: separate; border-spacing: 0 4px; text-align: left; }
 .workspace .inventory-actions-column { width: var(--inventory-actions-width); }
+.workspace .data-table.inventory-grid :is(th, td) { text-align: left; }
 .workspace .data-table.inventory-grid th {
   position: sticky;
   top: 0;
@@ -213,10 +214,10 @@
 .workspace .inventory-grid .grid-open-button:hover { background: transparent; color: var(--blue); text-decoration: none; }
 
 /* Acciones por fila: planas, con el icono en tono secundario. */
-.workspace .inventory-grid .row-actions { display: flex; align-items: center; justify-content: flex-start; gap: 2px; white-space: nowrap; }
+.workspace .inventory-grid .row-actions { display: flex; align-items: center; justify-content: flex-start; gap: 0; white-space: nowrap; }
 .workspace .inventory-grid .row-actions .icon-button {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);

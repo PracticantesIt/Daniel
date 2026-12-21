@@ -33,6 +33,7 @@ Las fuentes se sirven desde `client/src/fonts/` porque la política de seguridad
 | Pieza | Archivo |
 | --- | --- |
 | Hoja de ajustes del rediseño | `client/src/styles/rediseno.css` |
+| Botones, campos, tablas, píldoras, mensajes, pestañas y diálogos (única definición) | `client/src/styles/sistema.css` |
 | Cabecera, menú, guía, barra de herramientas y tabla de equipos (única hoja que las define) | `client/src/styles/espacio.css` |
 | Interruptor de base | `client/src/shared/DatabaseSelector.tsx` |
 | Pista animada del recorrido (login) | `client/src/shared/LifecycleTrack.tsx` |

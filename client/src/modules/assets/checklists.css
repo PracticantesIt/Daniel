@@ -80,5 +80,4 @@
   background: var(--ui-soft);
 }
 .return-signature-panel .registry-section-heading { margin: 0; }
-.return-signature-panel .field-hint { margin: 0; }
 .workspace .return-signature-button { min-height: 44px; width: auto; white-space: normal; }
