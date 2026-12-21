@@ -44,6 +44,15 @@
     --theme-link: #8acbfa;
     --theme-raised: #182c3e;
     --theme-selected: #254c6b;
+    --selected: #254c6b;
+    /* Estados sobre fondo oscuro: texto claro sobre un tono apagado del mismo color (contraste mayor a 7:1). */
+    --ok-fg: #7fd1a0;
+    --ok-bg: #163a2a;
+    --warn-fg: #f5c84a;
+    --warn-bg: #3a2f0d;
+    --err-fg: #f0a49e;
+    --err-bg: #3d1f1d;
+    --neutral-fg: #acc1d2;
     color: var(--ui-ink);
     background: var(--ui-canvas);
   }
@@ -594,3 +603,7 @@
   .workspace .stacked-table td[data-column='actions'] .icon-button { width: 40px; }
   .workspace .stacked-table td[data-column='actions']:empty { display: none; }
 }
+
+/* Tablero «Dónde están los equipos»: el azul de marca es muy oscuro sobre el tema oscuro. */
+:root[data-theme='dark'] .lb-stage-asignado svg { color: var(--theme-link); }
+:root[data-theme='dark'] .lb-seg-asignado { background: var(--theme-link); }
