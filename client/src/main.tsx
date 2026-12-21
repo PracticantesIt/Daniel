@@ -4,6 +4,8 @@ import { App } from './App';
 import { LabelView } from './modules/equipment/LabelView';
 import { labelQrPrefix } from './shared/labelQr';
 import { custodyConfirmationPrefix, returnConfirmationPrefix } from './shared/custodyConfirmation';
+import { inventoryBase } from './shared/inventoryDatabase';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
@@ -15,7 +17,10 @@ import './shared/arcade/pacman-game.css';
 import './styles/theme.css';
 import './modules/assets/trace-filters.css';
 import './modules/assets/custody-confirmations.css';
+import './styles/rediseno.css';
 
+// El color de la base activa (ámbar o verde) se aplica desde el elemento raíz.
+document.documentElement.dataset.base = inventoryBase;
 const root = document.getElementById('root');
 if (!root) throw new Error('No se encontró el contenedor de la aplicación.');
 const ConfirmCustodyPage = lazy(() => import('./modules/assets/ConfirmCustodyPage').then(

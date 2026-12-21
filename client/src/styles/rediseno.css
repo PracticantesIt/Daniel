@@ -1,0 +1,32 @@
+/*
+ * Rediseño "Mesa de control". Se carga al final para ajustar las hojas anteriores sin reescribirlas.
+ * Los colores salen de las variables --ui-* (que el tema oscuro redefine) y de --base-* (base activa).
+ */
+
+/* Tema oscuro: la base activa conserva su color con contraste suficiente. */
+:root[data-theme='dark'] { --base-tint: #2d2509; --base-ink: #f5c84a; }
+:root[data-theme='dark'][data-base='nueva'] { --base-tint: #0f2f2b; --base-ink: #7fd1c3; }
+
+/* Tipografía: títulos en Space Grotesk, folios en JetBrains Mono. */
+.hero h1,
+.login-panel h2,
+.brand-caption strong,
+.workspace :where(h1, h2, h3),
+.workspace .control-tile-label strong,
+.workspace .control-metric-reading strong {
+  font-family: var(--font-display);
+}
+.workspace td[data-column='id'] { font-family: var(--font-mono); font-size: 12.5px; letter-spacing: .01em; }
+
+/* Franja de color de la base activa en la parte superior de cada cabecera. */
+.topbar,
+.workspace .workspace-header { position: relative; }
+.topbar::before,
+.workspace .workspace-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: var(--base-accent);
+  transition: background-color var(--dur-base) var(--ease-out);
+}
