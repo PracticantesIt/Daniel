@@ -77,7 +77,8 @@ trait AssignsEquipment
         return $id;
     }
 
-    private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId): bool
+    /** $keepCatalog: el destino es el área y la ubicación que el equipo ya tenía (p. ej. al devolverlo), aunque se hayan desactivado después. */
+    private function updateDestination(string $id, ?Destination $destination, UserId $actor, string $requestId, bool $keepCatalog = false): bool
     {
         $current=$this->query('SELECT a.*,ar.nombre AS area_nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id
             WHERE a.equipo_id=? AND a.vigente=1 ORDER BY a.responsable_id IS NULL,a.id FOR UPDATE',[$id])->fetchAll();
@@ -87,7 +88,7 @@ trait AssignsEquipment
             foreach (['areas'=>$destination->areaId,'ubicaciones'=>$destination->locationId] as $table=>$lookup) {
                 $option=$this->query('SELECT activo,nombre FROM '.$table.' WHERE id=?',[$lookup->value])->fetch();
                 $same=$current!==[] && (string)$current[0][$table==='areas'?'area_id':'ubicacion_id']===$lookup->value;
-                if (!$option || !$option['activo'] && !$same) { throw new HttpFailure(400,'Selecciona un área y una ubicación activas.'); }
+                if (!$option || !$option['activo'] && !$same && !$keepCatalog) { throw new HttpFailure(400,'Selecciona un área y una ubicación activas.'); }
                 if ($table === 'areas') { $areaName = $option['nombre']; }
             }
             $people=$destination->responsibles ?? [['id'=>$destination->responsibleId,'name'=>$destination->responsibleName,'payroll'=>$destination->payroll]];

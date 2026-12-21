@@ -54,7 +54,7 @@ trait ReadsEquipmentReports
             $sql .= " AND (".$this->responsibleMatches('r')." OR m.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '='
                 OR CONVERT(e.numero_serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='";
             array_push($args,...array_fill(0,5,searchLike($pattern)));
-            if (!$purchases) { $sql .= " OR l.numero_e164 LIKE ? ESCAPE '='"; $args[] = searchLike($pattern); }
+            if (!$purchases) { $sql .= " OR CONVERT(l.numero_e164 USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='"; $args[] = searchLike($pattern); }
             $sql .= ')';
         }
         $map = static fn(array $row): array => [

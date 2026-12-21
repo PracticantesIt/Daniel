@@ -86,7 +86,7 @@ trait ManagesAdmins
         $filter = ''; $values = [];
         if ($search !== '') {
             $like = '%' . str_replace(['=', '%', '_'], ['==', '=%', '=_'], $search) . '%';
-            $filter .= " AND (u.nombre_usuario LIKE ? ESCAPE '=' OR u.correo LIKE ? ESCAPE '=')";
+            $filter .= " AND (CONVERT(u.nombre_usuario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '=' OR u.correo LIKE ? ESCAPE '=')";
             $values = [$like, $like];
         }
         if ($state !== 'all') { $filter .= ' AND u.activo = ?'; $values[] = $state === 'active' ? 1 : 0; }

@@ -475,10 +475,9 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
     try {
         $zip = new ZipArchive();
         check($zip->open($temp) === true, 'ZIP válido.');
-        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 10, 'Diez pestañas.');
+        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 9, 'Nueve pestañas de equipos.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'r="AA1"'), 'Exporta correctamente columnas posteriores a Z.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet10.xml'),'Proveedor ficticio')
-            && str_contains($zip->getFromName('xl/worksheets/sheet10.xml'),'Contrato ficticio CT-01'), 'Exporta los datos de licencias.');
+        check(!str_contains($zip->getFromName('xl/workbook.xml'),'Licencias'), 'El Excel de equipos no mezcla licencias.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');
@@ -495,6 +494,15 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
             'El historial conserva la asignación inicial.');
         check(str_contains($zip->getFromName('xl/worksheets/sheet5.xml'),'Acta de prueba'), 'Evidencia de disposición.');
         $zip->close();
+        $licensesResponse = $api('GET','/assets/report',[],['type'=>'licencias']);
+        check($licensesResponse['status'] === 200, 'Excel de licencias.');
+        file_put_contents($temp,$licensesResponse['body']->bytes);
+        check($zip->open($temp) === true && str_contains($zip->getFromName('xl/workbook.xml'),'name="Licencias"')
+            && !str_contains($zip->getFromName('xl/workbook.xml'),'name="Activos"')
+            && str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'Proveedor ficticio')
+            && str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'Contrato ficticio CT-01'), 'Exporta solo los datos de licencias.');
+        $zip->close();
+        check($api('GET','/assets/report',[],['type'=>'otro'])['status'] === 400, 'Tipo de Excel inválido.');
         if (getenv('TEST_ASSET_REPORT')) { file_put_contents(getenv('TEST_ASSET_REPORT'),$bytes); }
     } finally { unlink($temp); }
 });
@@ -536,7 +544,8 @@ scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación ex
     check($resolve($access,'COMPLETADO','Sin confirmar SAP')['status']===400,'El cierre exige confirmación manual de SAP.');
     check($resolve($first,'COMPLETADO','Sin checklist')['status']===409,'El expediente exige el flujo con checklist.');
     [$return,$prepare] = $returnInputs($first['assignmentId']);
-    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $draft = $data($api('POST',$return,$prepare+['completeness'=>'COMPLETO','handover'=>[
+        'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Prueba','destination'=>'ALMACEN']]))['draft'];
     $data($api('POST',$return.'/print',['version'=>$draft['version']]));
     $receipt = $receiptFields+['version'=>$draft['version']];
     $equipmentRoute = '/assets/equipo/' . $equipment['id'];
@@ -553,7 +562,7 @@ scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación ex
     $data($api('POST',$return.'/complete',$receipt));
     $resolved = $data($api('GET',$url));
     $movement = array_column($resolved['items'],null,'id')[$first['id']]['movementId'];
-    check($movement !== null && $data($api('GET',$equipmentRoute))['asset']['assignmentId'] === null, 'Resuelve el punto y cierra la custodia.');
+    check($movement !== null && $data($api('GET',$equipmentRoute))['asset']['custodian'] === null, 'Resuelve el punto y cierra la custodia.');
     $data($api('POST',$return.'/complete',$receipt));
     check($data($api('GET',$equipmentRoute.'/movements'))['total'] === 1, 'Un reintento no duplica la devolución.');
 
@@ -569,7 +578,8 @@ scenario('MariaDB bajas: revisiones auditadas y devolución de la asignación ex
     $sync = $data($api('POST',$url.'/sync'));
     $lateItem = array_column($sync['items'],null,'equipmentId')[$late['id']];
     [$return,$prepare] = $returnInputs($lateItem['assignmentId']);
-    $draft = $data($api('POST',$return,$prepare))['draft'];
+    $draft = $data($api('POST',$return,$prepare+['completeness'=>'COMPLETO','handover'=>[
+        'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Prueba','destination'=>'ALMACEN']]))['draft'];
     $data($api('POST',$return.'/print',['version'=>$draft['version']]));
     $existing = $data($api('POST',$return.'/complete',$receiptFields+['version'=>$draft['version']]))['draft'];
     $linked = $data($api('GET',$url));
@@ -810,7 +820,7 @@ scenario('MariaDB licencias: migración, vigencia, cupos concurrentes, renovaci�
     $pending = $data($api('GET','/assets/pending',[],['period'=>'all']));
     check($data($api('GET',$endpoint,[],['status'=>'review','period'=>'all']))['total']===$pending['licenseReview'],
         'El contador y el listado consultan la misma vigencia.');
-    $report = $api('GET','/assets/report');
+    $report = $api('GET','/assets/report',[],['type'=>'licencias']);
     check($report['status']===200 && $report['body'] instanceof Inventory\DocumentDownload,'Descarga el Excel de licencias.');
     $excel = $report['body'];
     $file = tempnam(sys_get_temp_dir(),'report-license-test');
@@ -818,8 +828,8 @@ scenario('MariaDB licencias: migración, vigencia, cupos concurrentes, renovaci�
         file_put_contents($file,$excel->bytes);
         $zip = new ZipArchive();
         check($zip->open($file)===true,'Abre el Excel.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet11.xml'),'Retiro de prueba PX-03')
-            && str_contains($zip->getFromName('xl/worksheets/sheet12.xml'),'Renovación de prueba PX-02'),
+        check(str_contains($zip->getFromName('xl/worksheets/sheet2.xml'),'Retiro de prueba PX-03')
+            && str_contains($zip->getFromName('xl/worksheets/sheet3.xml'),'Renovación de prueba PX-02'),
             'El Excel incluye asignaciones y vigencias históricas.');
         $zip->close();
     } finally {
@@ -1366,3 +1376,70 @@ scenario('MariaDB acta por correo: envía y firma la revisión exacta sin cerrar
     $token->execute([$newLink['id']]);
     check(hash_equals(hash('sha256',$newLink['token'],true),$token->fetchColumn()),'La base conserva únicamente el hash del enlace.');
 });
+
+scenario('MariaDB devoluciones: cierre con área desactivada, checklist obligatorio y búsquedas con acentos', function () use ($config,$admin,$data,$migration,$returnInputs) {
+    $migration->exec('DELETE FROM auth_limites');
+    $purchases = $migration->query(file_get_contents(dirname(__DIR__).'/database/migrations/019_compras_instalaciones.sql'));
+    while ($purchases->nextRowset()) {}
+    $purchases->closeCursor();
+    $repo = new Inventory\DatabaseRepository($config);
+    $api = static fn(string $method, string $path, array $body = [], array $query = []): array =>
+        callApi($repo,$path,$body,$admin,['method'=>$method,'query'=>$query,'ip'=>'127.0.0.106']);
+    $options = $repo->equipmentOptions();
+    $catalogs = $options['catalogs'];
+    $states = array_column($options['states'],'id','code');
+    $model = array_values(array_filter($catalogs->models,static fn($m): bool=>$m->type->value==='LAPTOP' && $m->active))[0];
+    $base = ['type'=>'LAPTOP','code'=>null,'serial'=>null,'modelId'=>$model->id,'stateId'=>$states['ALMACEN'],'hostname'=>null,
+        'description'=>null,'notes'=>null,'imeis'=>[],'line'=>null,'version'=>null,'parentId'=>null,'destination'=>null,'purchaseDate'=>'2026-11-29'];
+    $assign = static function (string $serial, string $person, string $payroll) use ($api,$data,$base,$states,$catalogs): array {
+        $input = array_replace($base,['serial'=>$serial]);
+        $unit = $data($api('POST','/equipment',$input),201)['item']->jsonSerialize();
+        return $data($api('PATCH','/equipment/'.$unit['id'],array_replace($input,['version'=>$unit['version'],'stateId'=>$states['OPERATIVO'],
+            'destination'=>['areaId'=>$catalogs->areas[0]->id,'locationId'=>$catalogs->locations[0]->id,
+                'responsibleId'=>null,'responsibleName'=>$person,'payroll'=>$payroll]])))['item']->jsonSerialize();
+    };
+    $handover = ['reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Prueba','destination'=>'ALMACEN'];
+    $receipt = static fn(string $version): array => ['version'=>$version,'printed'=>true,'deliveredBy'=>'Persona de prueba','receivedBy'=>'TI de prueba','evidence'=>'Acta firmada'];
+
+    // Un área desactivada después de la asignación no bloquea la devolución.
+    $unit = $assign('DEVOLUCION-AREA-INACTIVA','Persona de área cerrada','00040001');
+    [$path,$prepare] = $returnInputs($unit['responsibles'][0]['assignmentId']);
+    $draft = $data($api('POST',$path,$prepare+['completeness'=>'COMPLETO','handover'=>$handover]))['draft'];
+    $printed = $data($api('POST',$path.'/print',['version'=>$draft['version']]))['draft'];
+    $migration->prepare('UPDATE areas SET activo=0 WHERE id=?')->execute([$unit['areaId']]);
+    try {
+        $closed = $api('POST',$path.'/complete',$receipt($printed['version']));
+        check($closed['status']===200,'La devolución cierra aunque el área se haya desactivado: '.json_encode($closed['body'],JSON_UNESCAPED_UNICODE));
+    } finally { $migration->prepare('UPDATE areas SET activo=1 WHERE id=?')->execute([$unit['areaId']]); }
+    $after = $api('GET','/equipment/'.$unit['id'])['body']->jsonSerialize();
+    check($after['responsibles']===[] && $after['stateCode']==='ALMACEN','El equipo queda en almacén sin responsable.');
+
+    // Sin el checklist de entrega no se cierra una devolución que libera el equipo.
+    $unit = $assign('DEVOLUCION-SIN-CHECKLIST','Persona sin checklist','00040002');
+    [$path,$prepare] = $returnInputs($unit['responsibles'][0]['assignmentId']);
+    $draft = $data($api('POST',$path,$prepare+['completeness'=>'COMPLETO']))['draft'];
+    $printed = $data($api('POST',$path.'/print',['version'=>$draft['version']]))['draft'];
+    check($api('POST',$path.'/complete',$receipt($printed['version']))['status']===409,'Exige el checklist de entrega para cerrar.');
+    $still = $api('GET','/equipment/'.$unit['id'])['body']->jsonSerialize();
+    check(count($still['responsibles'])===1 && $still['stateCode']==='OPERATIVO','Un cierre rechazado no deja el equipo a medias.');
+
+    // El cambio de credenciales del checklist no es un secreto; las contraseñas sí se ocultan.
+    $audit = Inventory\publicAudit(['handover'=>['credentialChange'=>'REALIZADO'],'password'=>'x','token'=>'y']);
+    check($audit['handover']['credentialChange']==='REALIZADO' && $audit['password']==='[Protegido]' && $audit['token']==='[Protegido]',
+        'El histórico muestra el checklist y protege contraseñas.');
+
+    // Los días del filtro del histórico son los de Querétaro: 01:00 UTC del 21 es la noche del 20.
+    $event = $data($api('GET','/history',[],['equipmentId'=>$unit['id']]))['items'][0]['id'];
+    $migration->prepare("UPDATE auditoria_eventos SET ocurrido_en='2026-12-21 01:00:00.000000' WHERE id=?")->execute([$event]);
+    $inDay = static fn(array $range): bool => in_array($event,array_column($data($api('GET','/history',[],['equipmentId'=>$unit['id']]+$range))['items'],'id'),true);
+    check($inDay(['from'=>'2026-12-20','to'=>'2026-12-20']) && !$inDay(['from'=>'2026-12-21','to'=>'2026-12-21']),
+        'El histórico filtra por el día local de la pantalla, no por el día UTC.');
+
+    // Buscar con acentos no rompe las pantallas que comparan contra columnas ASCII.
+    foreach (['/admins','/history','/equipment/reports/phones'] as $route) {
+        foreach (['José','ñ','😀'] as $term) {
+            check($api('GET',$route,[],['q'=>$term])['status']===200,'La búsqueda "'.$term.'" funciona en '.$route.'.');
+        }
+    }
+});
+

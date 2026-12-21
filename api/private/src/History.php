@@ -15,7 +15,7 @@ function publicAudit(mixed $value, int $depth = 0): mixed
     if (is_array($value)) {
         $safe=[];
         foreach ($value as $key=>$item) {
-            if (is_string($key) && preg_match('/password|contrase|token|secret|credential/i',$key)) { $safe[$key]='[Protegido]'; }
+            if (is_string($key) && preg_match('/password|contrase|token|secret|credential/i',$key) && $key!=='credentialChange') { $safe[$key]='[Protegido]'; }
             else { $safe[$key]=publicAudit($item,$depth+1); }
         }
         return $safe;
@@ -35,6 +35,9 @@ trait ReadsHistory
             e.codigo_inventario AS codigo_equipo,m.nombre AS modelo_equipo,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') ELSE NULL END AS fecha_original,
             COALESCE(STR_TO_DATE(CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.fechaOriginal') END,'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en) AS fecha_orden,
+            CASE WHEN a.entidad='bitacora_legacy'
+                THEN COALESCE(STR_TO_DATE(JSON_VALUE(a.despues,'$.fechaOriginal'),'%Y-%m-%d %H:%i:%s.%f'),a.ocurrido_en)
+                ELSE CONVERT_TZ(a.ocurrido_en,'+00:00','".(new \DateTimeImmutable('now',new \DateTimeZone('America/Mexico_City')))->format('P')."') END AS fecha_local,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.tipoOriginal') ELSE NULL END AS tipo_original,
             CASE WHEN a.entidad='bitacora_legacy' THEN JSON_VALUE(a.despues,'$.cuentaOriginal') ELSE NULL END AS cuenta_original
             FROM auditoria_eventos a LEFT JOIN usuarios u ON u.id=a.actor_usuario_id LEFT JOIN equipos e ON e.id=a.equipo_id
@@ -65,7 +68,7 @@ trait ReadsHistory
         if ($search!=='') {
             $personMatch = $this->responsibleMatches('persona');
             $actorPayroll = $this->responsiblePayroll('actor_persona');
-            $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR u.nombre_usuario LIKE ? ESCAPE '='
+            $where.=" AND (a.accion LIKE ? ESCAPE '=' OR a.motivo LIKE ? ESCAPE '=' OR CONVERT(u.nombre_usuario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR CONVERT(e.codigo_inventario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '='
                 OR EXISTS (SELECT 1 FROM asignaciones hx JOIN responsables persona ON persona.id=hx.responsable_id
@@ -76,8 +79,9 @@ trait ReadsHistory
         }
         $select=$this->historySelect().$where;
         $outer=' WHERE 1=1';
-        if ($from!=='') { $outer.=' AND h.fecha_orden >= ?'; $values[]=$from.' 00:00:00'; }
-        if ($to!=='') { $outer.=' AND h.fecha_orden < DATE_ADD(?,INTERVAL 1 DAY)'; $values[]=$to.' 00:00:00'; }
+        // Los días del filtro son los de la pantalla (Querétaro); los eventos se guardan en UTC.
+        if ($from!=='') { $outer.=' AND h.fecha_local >= ?'; $values[]=$from.' 00:00:00'; }
+        if ($to!=='') { $outer.=' AND h.fecha_local < DATE_ADD(?,INTERVAL 1 DAY)'; $values[]=$to.' 00:00:00'; }
         $total=(int)$this->query('SELECT COUNT(*) FROM ('.$select.') h'.$outer,$values)->fetchColumn();
         $rows=$this->query('SELECT * FROM ('.$select.') h'.$outer.' ORDER BY h.fecha_orden DESC,h.id DESC LIMIT 20 OFFSET '.(($page-1)*20),$values)->fetchAll();
         return ['items'=>array_map(fn(array $r):array=>$this->historyRecord($r),$rows),'total'=>$total,'page'=>$page,'pageSize'=>20];

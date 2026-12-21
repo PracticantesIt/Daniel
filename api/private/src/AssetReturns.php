@@ -144,6 +144,9 @@ trait ManagesAssetReturns
         }
         if ($sharedAttachment !== null) { $receipt['attachmentMovementId'] = $sharedAttachment; }
         $handover = $checklist['handover'] ?? null;
+        if ($context['otherResponsibles'] === 0 && $handover === null) {
+            throw new HttpFailure(409,'Falta el checklist de entrega (restablecimiento, credenciales y destino). Vuelve a abrir la devolución y guárdalo.');
+        }
         if ($context['otherResponsibles'] === 0 && $handover !== null) {
             $this->releaseReturnedEquipment($actor,$context,$handover['destination'],$input['deliveredBy'],$requestId);
         }
@@ -171,7 +174,7 @@ trait ManagesAssetReturns
         $before = $this->equipment(new EntityId($id))->jsonSerialize();
         $state = $this->query('SELECT id FROM estados_equipo WHERE codigo=?',[$destination])->fetchColumn();
         if ($state === false) { throw new \RuntimeException('RETURN_STATE_MISSING'); }
-        $this->updateDestination($id,new Destination(new EntityId($context['areaId']),new EntityId($context['locationId']),null,null,[]),$actor,$requestId);
+        $this->updateDestination($id,new Destination(new EntityId($context['areaId']),new EntityId($context['locationId']),null,null,[]),$actor,$requestId,true);
         $this->query('UPDATE equipos SET estado_id=?,actualizado_en=GREATEST(UTC_TIMESTAMP(6),DATE_ADD(actualizado_en,INTERVAL 1 MICROSECOND)) WHERE id=?',[$state,$id]);
         if ($destination === 'ALMACEN') {
             $returnerId = strcasecmp($context['responsible'],$deliveredBy) === 0 ? $context['responsibleId'] : null;
@@ -209,7 +212,7 @@ trait ManagesAssetReturns
                 }
                 throw new HttpFailure(409,'Esta devolución ya fue registrada.');
             }
-            if (!$context['active']) { throw new HttpFailure(409,'La asignación ya cambió. Abre la ficha vigente del equipo.'); }
+            if (!$context['active'] || $context['retired']) { throw new HttpFailure(409,'La asignación ya cambió. Abre la ficha vigente del equipo.'); }
             if ($action === 'prepare') { return $context + ['draft'=>$this->prepareReturn($actor,$assignment,$context,$draft,$input,$requestId)]; }
             if (!$draft || $draft['version'] !== $input['version'] || $draft['checklist']['equipmentVersion'] !== $context['equipmentVersion']) {
                 throw new HttpFailure(409,'Los datos cambiaron. Revisa y guarda el checklist antes de continuar.');
