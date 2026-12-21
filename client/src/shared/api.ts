@@ -98,6 +98,14 @@ const downloadFormats = {
   },
 } as const;
 
+/** El Excel completo puede pesar hasta 24 MB; los Word son pequeños. */
+const downloadTimeout = { docx: 20000, xlsx: 90000 } as const;
+function downloadFailure(error: unknown): Error {
+  return new Error(error instanceof DOMException && error.name === 'TimeoutError'
+    ? 'La descarga tardó demasiado. Revisa tu conexión e intenta nuevamente.'
+    : 'No pudimos descargar el archivo. Intenta nuevamente.');
+}
+
 async function download(
   endpoint: string,
   format: keyof typeof downloadFormats,
@@ -110,15 +118,15 @@ async function download(
     response = await fetch(apiPath(endpoint), {
       method,
       credentials: 'same-origin',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(downloadTimeout[format]),
       headers: {
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-  } catch {
-    throw new Error('No pudimos descargar el archivo. Intenta nuevamente.');
+  } catch (error: unknown) {
+    throw downloadFailure(error);
   }
   recordSessionResponse(response, endpoint, generation, renewSession);
   if (!response.ok) {
@@ -139,7 +147,12 @@ async function download(
   }
   if (!response.headers.get('content-type')?.startsWith(contentType))
     throw new Error('El servidor no devolvió un archivo ' + format.toUpperCase() + ' válido.');
-  const blob = await response.blob();
+  let blob: Blob;
+  try {
+    blob = await response.blob();
+  } catch (error: unknown) {
+    throw downloadFailure(error);
+  }
   if (blob.size === 0 || blob.size > maximumBytes)
     throw new Error('El documento recibido no tiene el tamaño esperado.');
   const url = URL.createObjectURL(blob);
