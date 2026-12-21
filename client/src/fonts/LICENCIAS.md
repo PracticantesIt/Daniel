@@ -1,11 +1,10 @@
 # Fuentes
 
-Las tres familias se distribuyen con la aplicación porque la política de seguridad del sitio (`font-src 'self'`) no permite cargarlas desde servicios externos. Todas están bajo la licencia SIL Open Font License 1.1 (https://openfontlicense.org).
+Las dos familias del sistema de diseño de GRAMMER se distribuyen con la aplicación porque la política de seguridad del sitio (`font-src 'self'`) no permite cargarlas desde servicios externos. Ambas están bajo la licencia SIL Open Font License 1.1 (https://openfontlicense.org).
 
-| Familia | Uso | Autoría |
-| --- | --- | --- |
-| Inter | Texto general | The Inter Project Authors |
-| Space Grotesk | Títulos | Florian Karsten |
-| JetBrains Mono | Folios, series y etiquetas técnicas | JetBrains s.r.o. |
+| Familia | Pesos | Uso | Autoría |
+| --- | --- | --- | --- |
+| Poppins | 500 y 600 | Títulos | Indian Type Foundry |
+| DM Sans | 400, 500 y 600 | Texto, botones, folios y series | The DM Sans Project Authors |
 
-Se incluye únicamente el subconjunto latino (variable), suficiente para español.
+Se incluye únicamente el subconjunto latino, suficiente para español.

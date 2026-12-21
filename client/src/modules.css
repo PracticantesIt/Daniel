@@ -779,7 +779,7 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.knowledge-catalog-row-button:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
+.knowledge-catalog-row-button:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 3px; }
 .knowledge-catalog-table .status-pill { margin-top: 5px; font-size: 9px; }
 .knowledge-catalog-panel .message { margin: 12px 0 0; padding: 10px; font-size: 11px; }
 .knowledge-articles .module-heading h2 { margin: 0 0 8px; font-size: 23px; }

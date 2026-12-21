@@ -20,7 +20,7 @@
   pointer-events: auto;
 }
 .workspace .clippy-assistant button:disabled { cursor: default; opacity: .48; }
-.workspace .clippy-assistant button:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
+.workspace .clippy-assistant button:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 3px; }
 .workspace .clippy-assistant .clippy-launcher {
   position: relative;
   display: block;

@@ -31,7 +31,7 @@
   cursor: pointer;
 }
 .workspace .arcade-choice:hover { background: #eaf4fc; border-color: #7aadd1; }
-.workspace .arcade-choice:focus-visible { outline: 3px solid var(--focus-ring-color); outline-offset: 3px; }
+.workspace .arcade-choice:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 3px; }
 .workspace .arcade-game-icon { display: flex; align-items: center; justify-content: center; flex: 0 0 48px; width: 48px; height: 48px; color: var(--blue); }
 .workspace .arcade-mascot img { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; }
 .workspace .arcade-game-copy { display: grid; gap: 6px; flex: 1; min-width: 0; }

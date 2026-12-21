@@ -7,8 +7,8 @@
   /* Marca */
   --blue: #00558c;
   --navy: #083e68;
-  --muted: #6b7c8e;
-  --line: #e4ebf1;
+  --muted: #526f86;
+  --line: #dce7f0;
 
   /* Superficies y texto (modo claro, fuera del espacio de trabajo) */
   --ui-surface: #ffffff;
@@ -22,18 +22,20 @@
   --ui-header-height: 82px;
 
   /* Foco accesible */
-  --focus-ring-color: #4b91c1;
+  --focus-ring-color: #00558c;
 
   /* Escala de radios: usar en estilos nuevos */
-  --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 12px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-xl: 16px;
-  --radius-pill: 999px;
+  --radius-pill: 99px;
 
   /* Altura de botones, campos y filtros del espacio de trabajo */
-  --control-height: 42px;
-  --control-height-sm: 34px;
+  --control-height: 46px;
+  --control-height-sm: 38px;
+  --control-bw: 1.5px;
+  --control-line: #4f6f8a;
   --disabled-opacity: .55;
 
   /* Escala tipográfica */
@@ -64,29 +66,39 @@
 }
 
 /*
- * Rediseño "Mesa de control": tipografía, movimiento y color de la base activa.
+ * Sistema de diseño GRAMMER: tipografía, movimiento y color de la base activa.
  * `data-base` lo establece main.tsx en <html>; cada base conserva su color en toda la interfaz.
  */
 :root {
-  --font-display: 'Space Grotesk', Inter, 'Segoe UI', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-display: Poppins, 'Avenir Next', 'Segoe UI', sans-serif;
+  --font-body: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
-  --dur-fast: 160ms;
-  --dur-base: 320ms;
-  --dur-slow: 900ms;
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-enter: 240ms;
 
-  --deep: #06263f;
-  --amber: #f5b301;
-  --teal: #0b6e62;
-  --coral: #a12b2b;
+  --deep: #083e68;
+  --hero-gradient: linear-gradient(125deg, #073b64 0%, #00558c 100%);
+  --on-hero-muted: #d1e4f1;
+  --hero-accent: #bbd5e7;
+
+  /* Estados: texto sobre fondo, siempre con una palabra o un icono. */
+  --ok-fg: #216644;
+  --ok-bg: #e5f1e7;
+  --warn-fg: #785215;
+  --warn-bg: #fbf0d9;
+  --err-fg: #933c37;
+  --err-bg: #fceae6;
+  --neutral-fg: #526f86;
+  --selected: #ddebf7;
 
   /* Base vieja (predeterminada) */
-  --base-accent: #c98f00;
-  --base-tint: #fff0cc;
-  --base-ink: #7a4e00;
+  --base-accent: var(--warn-fg);
+  --base-tint: var(--warn-bg);
+  --base-ink: var(--warn-fg);
 }
 :root[data-base='nueva'] {
-  --base-accent: #0b6e62;
-  --base-tint: #ddf3ef;
-  --base-ink: #0b6e62;
+  --base-accent: var(--ok-fg);
+  --base-tint: var(--ok-bg);
+  --base-ink: var(--ok-fg);
 }
