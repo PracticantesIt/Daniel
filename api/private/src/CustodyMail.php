@@ -65,7 +65,7 @@ function sendCustodyMail(array $config, string $transport, array $delivery, stri
     $sender = custodyMailAddress($config['custody_mail']['user']);
     $headers = $message['headers']+[
         'From'=>'Grammer IT <'.$sender.'>','To'=>'<'.$email.'>','Subject'=>$message['subject'],
-        'Date'=>gmdate('D, d M Y H:i:s').' +0000',
+        'Date'=>gmdate('D, d M Y H:i:s').' +0000','Message-ID'=>'<'.bin2hex(random_bytes(16)).'@'.substr(strrchr($sender,'@') ?: '@grammer.local',1).'>',
     ];
     $body = implode("\r\n",array_map(static fn(string $key,string $value): string=>$key.': '.$value,
         array_keys($headers),array_values($headers)))."\r\n\r\n".$message['content'];
@@ -114,6 +114,12 @@ trait SendsCustodyMail
             if ($person['status']!=='PENDIENTE') {
                 $this->createCustodyLink($actor,$document,$assignment,$context,$person,$requestId);
             }
+            if ($person['status']==='PENDIENTE') {
+                // Reenviar un enlace vigente le da al destinatario la vigencia completa, no las horas que le quedaban.
+                $this->query('UPDATE resguardo_confirmaciones SET vence_en=GREATEST(vence_en,DATE_ADD(UTC_TIMESTAMP(6),INTERVAL 7 DAY))
+                    WHERE resguardo_id=? AND asignacion_id=? AND confirmada_en IS NULL AND revocada_en IS NULL',
+                    [$document->value,$assignment->value]);
+            }
             $root = $this->query('SELECT token_sha256,vence_en FROM resguardo_confirmaciones
                 WHERE resguardo_id=? AND asignacion_id=?',[$document->value,$assignment->value])->fetch();
             $previous = $this->query("SELECT destinatario,estado,enviado_en,(solicitado_en > UTC_TIMESTAMP(6)-INTERVAL 40 SECOND) AS reciente
@@ -125,14 +131,11 @@ trait SendsCustodyMail
                     return ['email'=>$email,'sentAt'=>$previous['enviado_en']];
                 }
             }
-            $this->query('UPDATE resguardo_correos SET revocado_en=UTC_TIMESTAMP(6)
-                WHERE resguardo_id=? AND asignacion_id=? AND token_base_sha256=? AND destinatario<>? AND revocado_en IS NULL',
-                [$document->value,$assignment->value,$root['token_sha256'],$email]);
             $token = base64url(random_bytes(32));
             $this->query('INSERT INTO resguardo_correos
                 (resguardo_id,asignacion_id,token_sha256,token_base_sha256,destinatario,enviado_por) VALUES (?,?,?,?,?,?)',
                 [$document->value,$assignment->value,hash('sha256',$token,true),$root['token_sha256'],$email,$actor->value]);
-            return ['email'=>$email,'id'=>(string)$this->connection()->lastInsertId(),'token'=>$token,'expiresAt'=>$root['vence_en'],
+            return ['email'=>$email,'id'=>(string)$this->connection()->lastInsertId(),'token'=>$token,'rootHash'=>$root['token_sha256'],'expiresAt'=>$root['vence_en'],
                 'requiresPayroll'=>$person['requiresPayroll'],'name'=>$person['name'],'equipmentId'=>$context['equipmentId']];
         });
         if (isset($delivery['sentAt'])) { return $delivery; }
@@ -144,6 +147,10 @@ trait SendsCustodyMail
         }
         return $this->transaction(function () use ($actor,$document,$assignment,$delivery,$requestId): array {
             $this->query("UPDATE resguardo_correos SET estado='ENVIADO',enviado_en=UTC_TIMESTAMP(6) WHERE id=?",[$delivery['id']]);
+            // Los enlaces enviados a otro correo se revocan solo cuando el nuevo ya salió: un envío fallido no deja a la persona sin enlace.
+            $this->query('UPDATE resguardo_correos SET revocado_en=UTC_TIMESTAMP(6)
+                WHERE resguardo_id=? AND asignacion_id=? AND token_base_sha256=? AND id<? AND destinatario<>? AND revocado_en IS NULL',
+                [$document->value,$assignment->value,$delivery['rootHash'],$delivery['id'],$delivery['email']]);
             $this->query('UPDATE responsables r JOIN asignaciones a ON a.responsable_id=r.id
                 JOIN resguardo_correos m ON m.asignacion_id=a.id AND m.revocado_en IS NULL
                 SET r.correo=m.destinatario WHERE m.id=?',[$delivery['id']]);

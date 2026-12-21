@@ -1200,7 +1200,22 @@ scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y ar
         'El resguardo compartido sigue abierto con una firma pendiente.');
     $repo->emailCustodyLink($actor,$doc,$second,'recipient-b@example.test',$deliver,'mock-smtp-second');
     check(count($captured)===2 && $captured[1]['email']!==$captured[0]['email'],'Envía cada enlace a su propio responsable.');
-    $secondLink = array_replace($firstLink,['token'=>$captured[1]['token'],'payroll'=>'00030295']);
+    $secondFirst = ['token'=>$captured[1]['token'],'payroll'=>'00030295'];
+    $migration->prepare('UPDATE resguardo_confirmaciones SET vence_en=UTC_TIMESTAMP(6)+INTERVAL 1 HOUR WHERE resguardo_id=? AND asignacion_id=?')
+        ->execute([$doc->value,$second->value]);
+    try {
+        $repo->emailCustodyLink($actor,$doc,$second,'recipient-b2@example.test',static function (): void {
+            throw new Inventory\HttpFailure(502,'Fallo de correo simulado.');
+        },'move-failed');
+        throw new RuntimeException('Debía reportar el error de transporte.');
+    } catch (Inventory\HttpFailure $failure) { check($failure->status===502,'Se informa el fallo al cambiar de correo.'); }
+    check($public('revisar',$secondFirst)['status']===200,'Un envío fallido a otro correo conserva el enlace ya entregado.');
+    $repo->emailCustodyLink($actor,$doc,$second,'recipient-b2@example.test',$deliver,'move-ok');
+    check(count($captured)===3 && $public('revisar',$secondFirst)['status']===404,'Un envío exitoso a otro correo revoca el enlace anterior.');
+    $renewed = $migration->prepare('SELECT vence_en>UTC_TIMESTAMP(6)+INTERVAL 6 DAY FROM resguardo_confirmaciones WHERE resguardo_id=? AND asignacion_id=?');
+    $renewed->execute([$doc->value,$second->value]);
+    check((int)$renewed->fetchColumn()===1,'Reenviar un enlace pendiente renueva su vigencia.');
+    $secondLink = array_replace($firstLink,['token'=>$captured[2]['token'],'payroll'=>'00030295']);
     check($data($public('aceptar',$secondLink))['confirmed'],'Cierra la segunda firma.');
     $archived = $data($api('GET','/assets/documents',[],['q'=>'Prueba de resguardo por correo']))['items'][0];
     check($archived['signedByLinkAt']!==null && $archived['confirmed']===2 && $archived['signedId']===null,

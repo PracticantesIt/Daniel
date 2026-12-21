@@ -12,6 +12,8 @@ Cada generación archiva el Word completo y una instantánea de importe, moneda 
 
 Un resguardo tiene una sola constancia de firma: o el PDF firmado que se sube, o las confirmaciones por enlace. El servidor lo exige en ambos sentidos. Si ya existe un PDF firmado, no se generan ni se envían enlaces de firma (409). Si todas las personas vinculadas firmaron por enlace, no se acepta otro PDF firmado (409). La interfaz oculta las acciones que el servidor rechazaría. Con firmas parciales por enlace todavía se puede subir el PDF firmado, y con un enlace pendiente se puede revocar.
 
+Envío por correo: al cambiar el correo de una persona, el enlace anterior se revoca solo cuando el nuevo ya salió; si el envío falla, el enlace ya entregado sigue funcionando. Reenviar un enlace pendiente renueva su vigencia a 7 días, para que el correo no llegue con unas pocas horas restantes.
+
 La migración aditiva `004_resguardo_computo.sql` se aplica una sola vez después de 003. No reimportar 001 ni desactivar las llaves foráneas. Mantiene las filas y los archivos anteriores; agrega moneda, importe general y datos del equipo. El campo histórico `precio_mxn` sigue disponible para los documentos antiguos.
 
 Las plantillas Word, fondos PDF y archivos de composición con campos de las referencias se guardan exclusivamente en `api/private/templates`, bloqueado mediante `.htaccess`. Los archivos privados están excluidos de Git y se instalan mediante FTPS verificado; el deploy ordinario conserva esos archivos. Los manifiestos versionados verifican sus hashes. El fondo `resguardo-celular-responsable` corresponde a las instantáneas con destinatario. Los fondos `resguardo-celular` y `resguardo-computo` permiten volver a descargar sus formatos.
