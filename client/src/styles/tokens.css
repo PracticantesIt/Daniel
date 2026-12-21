@@ -55,14 +55,10 @@
   --space-6: 32px;
 }
 
-/* Espacio de trabajo autenticado: tono más frío y cabecera compacta. */
+/* Espacio de trabajo autenticado: mismos colores que el resto; solo cambia la altura de la cabecera. */
 .workspace {
-  --ui-canvas: #f3f8fc;
-  --ui-ink: #102b43;
-  --ui-secondary: #48647c;
-  --ui-border: #d9e5ef;
-  --ui-header-height: 74px;
-  --control-mist: #e7f2fb;
+  --ui-header-height: 72px;
+  --control-mist: #edf5fc;
 }
 
 /*

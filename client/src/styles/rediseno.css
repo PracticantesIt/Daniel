@@ -19,10 +19,8 @@
 .workspace td[data-column='id'] { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; }
 
 /* Franja de color de la base activa en la parte superior de cada cabecera. */
-.topbar,
-.workspace .workspace-header { position: relative; }
-.topbar::before,
-.workspace .workspace-header::before {
+.topbar{ position: relative; }
+.topbar::before{
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
@@ -248,19 +246,6 @@
 }
 
 /* Navegación, tablas y estados. */
-.workspace .nav-group a { transition: background-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
-.workspace .nav-group a[aria-current='page'] { box-shadow: none; }
-.workspace .nav-group a[aria-current='page']::after {
-  content: '';
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  margin-top: -3.5px;
-  border-radius: 50%;
-  background: var(--base-accent);
-}
 
 /* La fila seleccionada se marca con el color de la base activa. */
 .workspace .data-table tbody tr.selected-row > :first-child { box-shadow: inset 4px 0 var(--base-accent); }
@@ -276,7 +261,7 @@
 @media (prefers-reduced-motion: reduce) {
   .login-panel, .workspace .module-page { animation: rd-fade var(--dur-fast) linear both; }
   .base-switch-thumb { transition: none; }
-  .control-tile:hover, .control-management-link:hover, .workspace .nav-group a:hover { transform: none; }
+  .control-tile:hover,.control-management-link:hover{ transform: none; }
 }
 
 /* Convenciones GRAMMER: títulos, controles, botones, píldoras y tablas. */
@@ -284,22 +269,12 @@
 :where(button, input, select, textarea) { font-family: var(--font-body); }
 
 /* Campos y filtros: borde de 1.5px, 46px de alto (38px en los compactos). */
-.workspace .search-input,
-.workspace .state-filter select,
-.workspace .form-input,
-.workspace .workspace-view-control select,
-.workspace .nav-view-control select {
+.workspace .search-input,.workspace .state-filter select,.workspace .form-input{
   border: var(--control-bw) solid var(--control-line);
   border-radius: var(--radius-md);
   transition: border-color var(--dur-base), box-shadow var(--dur-base);
 }
-.workspace .workspace-view-control select { height: var(--control-height-sm); }
-.workspace .nav-view-control select { height: var(--control-height-sm); }
-.workspace .search-input:hover,
-.workspace .state-filter select:hover,
-.workspace .form-input:hover,
-.workspace .workspace-view-control select:hover,
-.workspace .nav-view-control select:hover { border-color: #2f5170; }
+.workspace .search-input:hover,.workspace .state-filter select:hover,.workspace .form-input:hover{ border-color: #2f5170; }
 .workspace .search-input:focus-within,
 .workspace .form-input:focus { border-color: var(--blue); box-shadow: none; }
 
@@ -314,8 +289,7 @@
 }
 .workspace .secondary-button:hover:not(:disabled):not([aria-disabled='true']) { border-color: #2f5170; background: var(--ui-soft); }
 .workspace .icon-button { border: var(--control-bw) solid var(--control-line); }
-.workspace .inventory-grid .row-actions .icon-button,
-.workspace .edit-button { border-width: 1px; border-color: var(--ui-border); }
+.workspace .edit-button{ border-width: 1px; border-color: var(--ui-border); }
 .danger-button {
   min-height: var(--control-height);
   border: var(--control-bw) solid #e2a8a0;

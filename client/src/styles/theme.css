@@ -60,52 +60,9 @@
     background: var(--ui-border);
   }
 
-  :root[data-theme='dark'] :is(
-    .workspace .list-toolbar, .workspace .dialog-heading, .workspace .dialog-actions,
-    .admin-dialog, .catalog-summary button, .article-card,
-    .workspace .catalog-choice-popup, .workspace .catalog-choice-option,
-    .control-metric, .registry-summary-card, .registry-events li, .label-view,
-    .workspace .clippy-panel, .workspace .clippy-panel-header
-  ) {
-    background: var(--ui-surface);
-    color: var(--ui-ink);
-    border-color: var(--ui-border);
-  }
-
-  :root[data-theme='dark'] :is(
-    .input-shell, .input-shell input, .workspace .state-filter select,
-    .workspace .date-toolbar input, .workspace .search-input,
-    .workspace .secondary-button, .secondary-button, .workspace .icon-button,
-    .workspace .edit-button, .workspace .section-guide-toggle, .equipment-tabs a,
-    .knowledge-view-switch button, .registry-tabs button,
-    .workspace .clippy-step-actions button, .workspace .clippy-panel-footer button,
-    .workspace .clippy-launcher-label
-  ) {
-    background: var(--ui-surface);
-    color: var(--ui-ink);
-    border-color: var(--ui-border);
-  }
-
   :root[data-theme='dark'] :is(input, textarea)::placeholder {
     color: #93aabe;
     opacity: 1;
-  }
-
-  :root[data-theme='dark'] :is(
-    .workspace .data-table th, .workspace .data-table.inventory-grid th,
-    .workspace .inventory-grid th:first-child, .workspace .knowledge-catalog-table th,
-    .registry-table th, .workspace .catalog-choice-toggle, .workspace .date-toolbar,
-    .workspace .section-guide-content, .inline-note, .workspace .custody-template-note,
-    .help p, .knowledge-content pre, .knowledge-content code,
-    .knowledge-content blockquote, .registry-facts > div, .registry-tabs,
-    .workspace .inventory-grid-hint, .zebra-settings .zebra-install-note,
-    .zebra-preview, .workspace .clippy-step, .workspace .clippy-close,
-    .workspace .clippy-panel-move, .login-heading-icon,
-    .workspace .section-guide-clippy, .user-icon, .filter-chip
-  ) {
-    background: var(--theme-raised);
-    color: var(--ui-ink);
-    border-color: var(--ui-border);
   }
 
   :root[data-theme='dark'] :is(
@@ -120,104 +77,13 @@
     color: var(--ui-ink);
   }
 
-  :root[data-theme='dark'] :is(
-    .eyebrow, .access-note, .access-note p, .access-note span, .footer,
-    .cell-secondary, .detail-grid dt, .detail-section p, .detail-section li,
-    .confirm-description, .audit-values dt, .audit-values dd, .event-meta,
-    .article-meta, .workspace .article-card > p, .workspace .article-card footer,
-    .workspace .article-category, .editor-tabs button, .editor-tabs > span,
-    .workspace .nav-group > p, .workspace .nav-footer, .workspace .list-footer,
-    .workspace .catalog-choice-detail, .workspace .catalog-choice-empty,
-    .control-hero-copy > p, .control-metric p, .workspace .clippy-caption,
-    .workspace .clippy-step p, .workspace .clippy-move,
-    .workspace .clippy-panel-header p, .workspace .clippy-progress
-  ) {
-    color: var(--ui-secondary);
-  }
-
-  :root[data-theme='dark'] :is(
-    .help summary, .visibility, .workspace .nav-group a, .workspace .nav-group a svg,
-    .workspace .workspace-avatar, .workspace .workspace-role, .audit-values summary,
-    .control-site, .control-metric strong, .control-tile-icon,
-    .control-tile-label strong, .control-metric-icon, .registry-summary-card strong,
-    .registry-summary-card svg, .login-heading-icon, .workspace .section-guide-clippy,
-    .workspace .catalog-summary button.selected span
-  ) {
-    color: var(--theme-link);
-  }
-
-  :root[data-theme='dark'] :is(
-    .workspace .secondary-button:hover:not(:disabled),
-    .secondary-button:hover:not(:disabled),
-    .workspace .icon-button:hover:not(:disabled), .workspace .edit-button:hover,
-    .workspace .catalog-choice-option:hover,
-    .workspace .catalog-choice-option.is-active,
-    .workspace .catalog-choice-toggle:hover:not(:disabled),
-    .workspace .section-guide-toggle:hover, .visibility:hover, .equipment-tabs a:hover,
-    .registry-tabs button:hover, .control-management-link:hover,
-    .registry-summary-card:hover,
-    .workspace .clippy-step-actions button:hover:not(:disabled),
-    .workspace .clippy-panel-footer button:hover:not(:disabled),
-    .workspace .clippy-launcher:hover .clippy-launcher-label,
-    .workspace .clippy-launcher[aria-expanded='true'] .clippy-launcher-label,
-    .workspace .clippy-move:hover, .workspace .clippy-close:hover,
-    .workspace .clippy-panel-move:hover
-  ) {
-    background: var(--ui-soft);
-    color: var(--ui-ink);
-  }
-
-  :root[data-theme='dark'] :is(
-    .workspace .nav-group a:hover, .workspace .nav-group a[aria-current='page'],
-    .equipment-tabs a[aria-current='page'], .registry-tabs button[aria-pressed='true'],
-    .workspace .knowledge-view-switch button.selected, .workspace .catalog-summary button.selected,
-    .workspace .catalog-choice-option[aria-selected='true'],
-    .workspace .clippy-animation-toggle[aria-pressed='true']
-  ) {
-    color: var(--theme-link);
-    background: var(--theme-selected);
-    border-color: #5783a3;
-  }
-
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr {
-    background: var(--ui-surface);
-  }
-
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid :is(th, td) {
-    border-color: var(--ui-border);
-  }
-
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr:nth-child(even) {
-    background: var(--theme-raised);
-  }
-
-  :root[data-theme='dark'] :is(
-    .workspace .data-table tbody tr:hover,
-    .workspace .data-table.inventory-grid tbody tr:hover,
-    .workspace .data-table.inventory-grid tbody tr:focus-within,
-    .workspace .knowledge-catalog-table tbody tr:hover td,
-    .registry-table tr:hover td
-  ) {
-    background: var(--ui-soft);
-  }
-
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr.selected-row,
-  :root[data-theme='dark'] .workspace .knowledge-catalog-table tr.selected-row td {
+  :root[data-theme='dark'] .workspace .knowledge-catalog-table tr.selected-row td{
     background: var(--theme-selected);
   }
 
   :root[data-theme='dark'] .control-hero {
     background: linear-gradient(113deg, #142535 10%, #19344b 60%, #1a405c 100%);
     border-color: var(--ui-border);
-  }
-
-  :root[data-theme='dark'] :is(
-    .primary-button, .control-action, .workspace .workspace-skip,
-    .workspace .clippy-step-actions button:last-child
-  ) {
-    color: #fff;
-    background: #14679e;
-    border-color: #4a9fd6;
   }
 
   :root[data-theme='dark'] :is(
@@ -266,20 +132,6 @@
   :root[data-theme='dark'] :is(.control-tile-bar, .workspace .section-loading > .loading-block) {
     background: var(--ui-soft);
   }
-
-  :root[data-theme='dark'] :is(.clippy-progress, .section-guide-progress) progress,
-  :root[data-theme='dark'] :is(.clippy-progress, .section-guide-progress) progress::-webkit-progress-bar {
-    background: var(--ui-soft);
-    accent-color: var(--theme-link);
-  }
-
-  :root[data-theme='dark'] :is(.clippy-progress, .section-guide-progress) progress::-webkit-progress-value {
-    background: var(--theme-link);
-  }
-
-  :root[data-theme='dark'] :is(.clippy-progress, .section-guide-progress) progress::-moz-progress-bar {
-    background: var(--theme-link);
-  }
 }
 
 @media (max-width: 540px) {
@@ -289,7 +141,6 @@
   .topbar-inner { padding: 0 16px; }
   .topbar .brand img { width: 67px; }
   .topbar .brand-caption, .topbar .brand-divider { display: none; }
-  .workspace .workspace-header .theme-toggle { flex-basis: 36px; width: 36px; height: 36px; }
 }
 
 @media print {
@@ -328,40 +179,16 @@
       linear-gradient(145deg, #0c1826, #102335 60%, #0b1c2b);
     background-attachment: fixed;
   }
-  .topbar, .workspace .workspace-header {
+  .topbar{
     background: rgb(248 253 255 / 87%);
     border-color: rgb(255 255 255 / 85%);
     box-shadow: 0 7px 24px rgb(36 91 132 / 9%), inset 0 -1px rgb(157 201 228 / 40%);
     backdrop-filter: blur(16px);
   }
-  .workspace .workspace-nav {
-    background: linear-gradient(165deg, rgb(255 255 255 / 91%), rgb(239 249 255 / 90%));
-    border-color: rgb(255 255 255 / 85%);
-    box-shadow: 6px 0 22px rgb(37 94 133 / 6%), inset -1px 0 rgb(161 202 227 / 32%);
-    backdrop-filter: blur(14px);
-  }
-  :root[data-theme='dark'] :is(.topbar, .workspace .workspace-header, .workspace .workspace-nav) {
-    background: rgb(21 40 57 / 93%);
-    border-color: var(--glass-edge);
-    box-shadow: var(--glass-shadow);
-  }
-  .login-layout, .workspace :is(
-    .data-panel, .article-card, .knowledge-catalog-panel, .control-metric,
-    .control-tile, .control-management, .registry-summary-card, .admin-dialog,
-    .section-guide
-  ) {
+  .login-layout{
     background: var(--glass-surface);
     border: 1px solid var(--glass-edge);
     border-radius: 19px;
-    box-shadow: var(--glass-shadow);
-  }
-  :root[data-theme='dark'] :is(.login-layout, .workspace :is(
-    .data-panel, .article-card, .knowledge-catalog-panel, .control-metric,
-    .control-tile, .control-management, .registry-summary-card, .admin-dialog,
-    .section-guide
-  )) {
-    background: var(--glass-surface);
-    border-color: var(--glass-edge);
     box-shadow: var(--glass-shadow);
   }
   .login-layout, .workspace :is(.data-panel, .admin-dialog) { backdrop-filter: blur(12px); }
@@ -384,20 +211,14 @@
     border-color: #6295b3;
     box-shadow: 0 14px 30px rgb(0 0 0 / 30%), inset 0 1px rgb(191 225 246 / 18%);
   }
-  .workspace :is(.nav-group a, .equipment-tabs a, .registry-tabs button, .knowledge-view-switch button) {
-    border-radius: var(--radius-lg);
-  }
-  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
-  .input-shell {
+  .input-shell{
     border-color: var(--glass-control-edge);
     border-radius: var(--radius-lg);
     box-shadow: inset 0 1px 3px rgb(43 102 143 / 6%), 0 1px 0 rgb(255 255 255 / 80%);
   }
-  .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
-  .input-shell { background: var(--glass-control); }
+  .input-shell{ background: var(--glass-control); }
   .input-shell input, .search-input input { background: transparent; }
-  :root[data-theme='dark'] .workspace :is(.form-input, .search-input, .state-filter select, .workspace-view-control select, .nav-view-control select),
-  :root[data-theme='dark'] .input-shell { background: var(--glass-control); border-color: var(--glass-control-edge); }
+  :root[data-theme='dark'] .input-shell{ background: var(--glass-control); border-color: var(--glass-control-edge); }
   :root[data-theme='dark'] .input-shell input, :root[data-theme='dark'] .workspace .search-input input { background: transparent; }
   .workspace :is(.secondary-button, .icon-button, .edit-button, .theme-toggle), .theme-toggle {
     border-color: var(--glass-control-edge);
@@ -436,108 +257,10 @@
    título, una línea por dato (etiqueta y valor) y las acciones al pie. Las celdas vacías
    se ocultan. El HTML sigue siendo una tabla, así que los lectores de pantalla no cambian.
    En tableta (hasta 780 px) las tarjetas forman dos columnas. */
-@media (max-width: 780px) {
-  .workspace .inventory-grid-scroll { max-height: none; overflow: visible; border-top: 1px solid var(--ui-border); }
-  .workspace .data-table.inventory-grid { display: block; min-width: 0 !important; background: transparent; }
-  .workspace .data-table.inventory-grid :is(colgroup, thead) { display: none; }
-  .workspace .data-table.inventory-grid tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 10px; padding: 12px; }
-  .workspace .data-table.inventory-grid tbody tr,
-  .workspace .data-table.inventory-grid tbody tr:nth-child(even),
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr,
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr:nth-child(even) {
-    display: flex;
-    flex-direction: column;
-    padding: 10px 14px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: var(--radius-lg);
-    background: var(--ui-surface);
-    box-shadow: 0 1px 3px #10304a0d;
-  }
-  .workspace .data-table.inventory-grid tbody tr.selected-row,
-  :root[data-theme='dark'] .workspace .data-table.inventory-grid tbody tr.selected-row {
-    border-color: var(--focus-ring-color);
-    box-shadow: inset 3px 0 0 var(--blue);
-  }
-  .workspace .data-table.inventory-grid td,
-  .workspace[data-density='compact'] .data-table.inventory-grid td {
-    position: static;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 14px;
-    height: auto;
-    padding: 5px 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    font-size: 14px;
-    text-align: right;
-  }
-  .workspace .data-table.inventory-grid td::before {
-    content: attr(data-label);
-    flex: 0 0 auto;
-    color: var(--ui-secondary);
-    font-size: 13px;
-    text-align: left;
-  }
-  .workspace .data-table.inventory-grid td[data-empty] { display: none; }
-  .workspace .inventory-grid .grid-cell { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
-  .workspace .data-table.inventory-grid td[data-column='model'] {
-    order: -1;
-    margin-bottom: 4px;
-    padding: 2px 0 9px;
-    border-bottom: 1px solid var(--ui-border);
-  }
-  .workspace .data-table.inventory-grid td[data-column='model']::before,
-  .workspace .data-table.inventory-grid td[data-column='actions']::before { content: none; }
-  .workspace .inventory-grid td[data-column='model'] .grid-open-button { max-width: 100%; min-height: 36px; padding: 6px 10px; font-size: 15px; font-weight: 600; }
-  .workspace .inventory-grid td[data-column='model'] .link-button-label { white-space: normal; text-align: left; }
-  .workspace .data-table.inventory-grid td[data-column='actions'] {
-    order: 1;
-    justify-content: flex-start;
-    margin-top: 6px;
-    padding-top: 10px;
-    border-top: 1px solid var(--ui-border);
-  }
-  .workspace .inventory-grid .row-actions { flex-wrap: wrap; gap: 8px; }
-  .workspace .inventory-grid .row-actions :is(.icon-button, .edit-button),
-  .workspace[data-density='compact'] .inventory-grid .row-actions :is(.icon-button, .edit-button) {
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    min-height: 40px;
-    padding: 0;
-    justify-content: center;
-  }
-}
 
 /* Barra lateral más ligera: sin borde por opción; solo la sección activa se resalta. */
-.workspace .nav-group a {
-  margin: 2px 0;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-.workspace .nav-group a:hover { border-color: transparent; background: var(--link-control-hover); }
-.workspace .nav-group a[aria-current='page'] {
-  border-color: transparent;
-  background: var(--link-control-active);
-  box-shadow: inset 3px 0 var(--link-control-accent);
-}
-:root[data-theme='dark'] .workspace .nav-group a { border-color: transparent; }
 
 /* El modelo se lee completo en escritorio: hasta dos líneas en lugar de cortarse. */
-@media (min-width: 781px) {
-  .workspace .inventory-grid td[data-column='model'] .grid-open-button .link-button-label {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .workspace .inventory-grid td[data-column='model'] { white-space: normal; }
-}
 
 /* Tablas sencillas apiladas en teléfono: cada fila es una tarjeta; la primera celda hace de título. */
 @media (max-width: 780px) {

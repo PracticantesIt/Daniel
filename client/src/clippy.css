@@ -1,6 +1,4 @@
 /* Ayudante GRAMMER: una ayuda local que acompaña sin bloquear la captura. */
-.workspace .section-guide-toggle { max-width: 100%; flex-wrap: wrap; text-align: left; }
-.workspace .section-guide-clippy { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 5px; background: #edf6fd; color: #527089; font-size: 11px; line-height: 1.5; white-space: nowrap; }
 .workspace .clippy-assistant {
   position: fixed;
   z-index: 18;

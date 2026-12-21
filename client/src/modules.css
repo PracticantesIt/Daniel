@@ -6,91 +6,6 @@
 }
 
 /* Cuadrícula compartida por los cuatro inventarios, siguiendo la tabla de referencia. */
-.inventory-grid-scroll {
-  max-height: min(66vh, 740px);
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  border-top: 1px solid #d8e2ec;
-}
-.data-table.inventory-grid {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-family: Arial, sans-serif;
-  font-size: 12px;
-  color: #263b4c;
-}
-.data-table.inventory-grid th,
-.data-table.inventory-grid td {
-  padding: 4px 8px;
-  height: 29px;
-  border-right: 1px solid #e0e6ec;
-  border-bottom: 1px solid #e5eaf0;
-  vertical-align: middle;
-  text-align: left;
-  white-space: nowrap;
-  font-weight: 400;
-}
-.data-table.inventory-grid th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  height: 34px;
-  background: #f5f9fd;
-  color: #174f7b;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-  border-bottom-color: #b9cfdf;
-}
-.inventory-grid .grid-cell {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 20px;
-}
-.data-table.inventory-grid tbody tr {
-  background: #fff;
-}
-.data-table.inventory-grid tbody tr:hover,
-.data-table.inventory-grid tbody tr:focus-within {
-  background: #eaf3fb;
-}
-.inventory-grid .inventory-open-row {
-  cursor: pointer;
-}
-.data-table.inventory-grid .selected-row {
-  background: #dcecf9;
-}
-.inventory-grid .grid-open-button {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #075a99;
-  text-align: left;
-  font: inherit;
-  line-height: 20px;
-  cursor: pointer;
-}
-.inventory-grid .grid-open-button:focus-visible {
-  outline: 2px solid var(--focus-ring-color);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-.inventory-grid .grid-open-button:hover {
-  text-decoration: underline;
-}
-.inventory-grid-hint {
-  margin: 0;
-  padding: 8px 18px;
-  font-size: 11px;
-  color: #5a778e;
-  border-top: 1px solid #edf1f6;
-}
 .workspace .dialog-actions .equipment-remove-button {
   margin-right: auto;
   color: #a13f3f;
@@ -98,24 +13,6 @@
 }
 .workspace .dialog-actions .equipment-remove-button:hover:not(:disabled) {
   background: #fff2f2;
-}
-.inventory-grid .row-actions {
-  gap: 2px;
-  justify-content: flex-start;
-}
-.inventory-grid .row-actions .icon-button {
-  width: 24px;
-  height: 24px;
-  padding: 3px;
-  border-color: transparent;
-  background: transparent;
-}
-.inventory-grid .row-actions .icon-button:hover {
-  background: #d5e8f7;
-  border-color: #c3dbee;
-}
-.inventory-grid .table-empty {
-  white-space: normal;
 }
 .module-page .catalog-summary {
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -152,9 +49,6 @@
   }
   .module-page .catalog-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .inventory-grid-scroll {
-    max-height: 65vh;
   }
 }
 .module-page > .message {
@@ -798,17 +692,8 @@
   .knowledge-catalog-toolbar { align-items: flex-start; flex-direction: column; }
 }
 @media print {
-  .workspace-header,
-  .workspace-nav,
-  .module-page > .module-heading,
-  .module-page > .data-panel,
-  .module-note,
-  .dialog-heading .icon-button,
-  .detail-actions {
+  .module-page > .module-heading,.module-page > .data-panel,.module-note,.dialog-heading .icon-button,.detail-actions{
     display: none !important;
-  }
-  .workspace-main {
-    padding: 0;
   }
   .record-dialog {
     position: absolute;

@@ -25,7 +25,7 @@ function accessories(record: EquipmentRecord): string | null {
 }
 export function equipmentColumns(type: DeviceType): Column[] {
   const identity: Column[] = [
-    { key: 'id', label: 'ID', width: 82, value: (r) => equipmentFolio(r.id) },
+    { key: 'id', label: 'ID', width: 100, value: (r) => equipmentFolio(r.id) },
     { key: 'responsible', label: 'Usuario', width: 150, value: (r) =>
       equipmentStatusCode(r.type, r.stateCode) === 'ALMACEN' ? (r.warehouseReturner ?? r.responsible)
         : r.responsibles?.map((person) => person.name).join(', ') || r.responsible },
