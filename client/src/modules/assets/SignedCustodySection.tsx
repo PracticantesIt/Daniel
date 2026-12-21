@@ -99,6 +99,7 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
     try {
       if (!file.name.toLowerCase().endsWith('.pdf')) throw new Error('Selecciona un PDF.');
       if (file.size > 8 * 1024 * 1024) throw new Error('El PDF supera 8 MB.');
+      if (await file.slice(0, 5).text() !== '%PDF-') throw new Error('El archivo no es un PDF válido.');
       await api((selectedDocument ? '/assets/custody/' + selectedDocument.id : '/assets/assignments/' + selected) + '/signed', {
         method: 'POST', body: file, csrf: session.csrfToken,
       });

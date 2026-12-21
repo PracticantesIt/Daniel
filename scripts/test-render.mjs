@@ -10,7 +10,7 @@ try {
   const result = await build({
     stdin: {
       contents:
-        "import './tests/render.test.tsx'; import './tests/snake.test.ts'; import './tests/easter-egg.test.ts'; import './tests/pacman.test.ts'; import './tests/session.test.ts'; import './tests/label-qr.test.tsx'; import './tests/lifecycle-stages.test.ts'; import './tests/custody-confirmation-pdf.test.ts';",
+        "import './tests/render.test.tsx'; import './tests/snake.test.ts'; import './tests/easter-egg.test.ts'; import './tests/pacman.test.ts'; import './tests/session.test.ts'; import './tests/label-qr.test.tsx'; import './tests/lifecycle-stages.test.ts'; import './tests/custody-confirmation-pdf.test.ts'; import './tests/api-timeout.test.ts';",
       resolveDir: process.cwd(),
       loader: 'tsx',
     },

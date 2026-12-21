@@ -19,6 +19,12 @@ interface Options {
   csrf?: string;
   signal?: AbortSignal;
 }
+/** 20 s para respuestas normales; las cargas de archivos suman 1 s por cada 100 KB, hasta 2 minutos. */
+export function requestTimeout(body?: object): number {
+  const size = body instanceof Blob ? body.size
+    : body instanceof FormData ? Array.from(body.values()).reduce((total, value) => total + (value instanceof Blob ? value.size : 0), 0) : 0;
+  return Math.min(120000, 20000 + Math.ceil(size / 102400) * 1000);
+}
 export async function api(
   endpoint: string,
   { method = 'GET', body, csrf, signal }: Options = {},
@@ -31,7 +37,7 @@ export async function api(
     response = await fetch(apiPath(endpoint), {
       method,
       credentials: 'same-origin',
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeout(body))]) : AbortSignal.timeout(requestTimeout(body)),
       headers: {
         ...(body && !form ? { 'Content-Type': file ? 'application/pdf' : 'application/json' } : {}),
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
@@ -40,6 +46,9 @@ export async function api(
     });
   } catch (error: unknown) {
     if (signal?.aborted) throw error;
+    if (error instanceof DOMException && error.name === 'TimeoutError') {
+      throw new Error('El servicio tardó demasiado en responder. Revisa tu conexión e intenta nuevamente.');
+    }
     throw new Error('No pudimos conectar con el servicio. Intenta nuevamente en unos momentos.');
   }
   recordSessionResponse(response, endpoint, generation, renewSession);

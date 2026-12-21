@@ -16,6 +16,8 @@ Envío por correo: al cambiar el correo de una persona, el enlace anterior se re
 
 La constancia de confirmación por enlace imprime la hora de cada firma en hora de Querétaro, con la zona indicada, sin depender del navegador de quien la descarga. Se niega a generarse si falta alguna firma o si el PDF original no coincide con el hash confirmado.
 
+Subida del PDF firmado: la interfaz comprueba antes de enviar que el archivo sea un PDF de hasta 8 MB, y el servidor vuelve a validarlo. El tiempo de espera de una carga crece con el tamaño del archivo (20 s más 1 s por cada 100 KB, hasta 2 minutos) para que una conexión lenta no la corte, y un tiempo agotado se informa como tal, no como falta de conexión.
+
 La migración aditiva `004_resguardo_computo.sql` se aplica una sola vez después de 003. No reimportar 001 ni desactivar las llaves foráneas. Mantiene las filas y los archivos anteriores; agrega moneda, importe general y datos del equipo. El campo histórico `precio_mxn` sigue disponible para los documentos antiguos.
 
 Las plantillas Word, fondos PDF y archivos de composición con campos de las referencias se guardan exclusivamente en `api/private/templates`, bloqueado mediante `.htaccess`. Los archivos privados están excluidos de Git y se instalan mediante FTPS verificado; el deploy ordinario conserva esos archivos. Los manifiestos versionados verifican sus hashes. El fondo `resguardo-celular-responsable` corresponde a las instantáneas con destinatario. Los fondos `resguardo-celular` y `resguardo-computo` permiten volver a descargar sus formatos.
