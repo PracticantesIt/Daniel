@@ -475,15 +475,15 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
     try {
         $zip = new ZipArchive();
         check($zip->open($temp) === true, 'ZIP válido.');
-        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 9, 'Nueve pestañas de equipos.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'r="AA1"'), 'Exporta correctamente columnas posteriores a Z.');
-        check(!str_contains($zip->getFromName('xl/workbook.xml'),'Licencias'), 'El Excel de equipos no mezcla licencias.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet8.xml'),'Transferencia'), 'Movimientos completos.');
-        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
+        check(substr_count($zip->getFromName('xl/workbook.xml'),'<sheet ') === 10, 'Diez pestañas de equipos.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet2.xml'),'r="AA1"'), 'Exporta correctamente columnas posteriores a Z.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet1.xml'),'Equipos registrados') && !str_contains($zip->getFromName('xl/workbook.xml'),'Licencias'), 'El Excel de equipos no mezcla licencias.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet9.xml'),'Transferencia'), 'Movimientos completos.');
+        $xml = $zip->getFromName('xl/worksheets/sheet2.xml');
         check(str_contains($xml,'=Prueba de texto') && !str_contains($xml,'<f>'), 'Datos tratados como texto literal.');
         check(str_contains($xml,'>Marca<') && str_contains($xml,'>Modelo<'), 'El registro separa marca y modelo.');
         check(str_contains($xml,'Activos de apoyo') && str_contains($xml,'000000000000001'), 'Relaciones de apoyo e IMEI en el registro.');
-        $transfers = $zip->getFromName('xl/worksheets/sheet3.xml');
+        $transfers = $zip->getFromName('xl/worksheets/sheet4.xml');
         check(str_contains($transfers,'Resguardo firmado de prueba'), 'Evidencia vinculada a la asignación.');
         check(str_contains($transfers,'REPORTE-TRANSFERENCIA') && str_contains($transfers,'Custodio anterior de reporte') &&
             str_contains($transfers,'Custodio nuevo de reporte'), 'La transferencia muestra ambos custodios.');
@@ -491,9 +491,9 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
             'El cambio de área y el periodo en almacén no crean transferencias adicionales.');
         check(!str_contains($transfers,'REPORTE-PRIMERA-ENTREGA'), 'La primera entrega no aparece como transferencia.');
         check(!str_contains($transfers,'SHARED-FIXTURE'), 'Compartir un equipo no se presenta como transferencia.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet9.xml'),'REPORTE-PRIMERA-ENTREGA'),
+        check(str_contains($zip->getFromName('xl/worksheets/sheet10.xml'),'REPORTE-PRIMERA-ENTREGA'),
             'El historial conserva la asignación inicial.');
-        check(str_contains($zip->getFromName('xl/worksheets/sheet5.xml'),'Acta de prueba'), 'Evidencia de disposición.');
+        check(str_contains($zip->getFromName('xl/worksheets/sheet6.xml'),'Acta de prueba'), 'Evidencia de disposición.');
         $zip->close();
         $licensesResponse = $api('GET','/assets/report',[],['type'=>'licencias']);
         check($licensesResponse['status'] === 200, 'Excel de licencias.');

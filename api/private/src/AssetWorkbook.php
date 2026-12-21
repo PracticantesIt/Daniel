@@ -24,12 +24,16 @@ function assetExcelColumn(int $number): string
 function assetWorksheet(array $columns, iterable $rows): string
 {
     $lastColumn = assetExcelColumn(count($columns));
+    $priority = 0;
     $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
         . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
         . '<sheetFormatPr defaultRowHeight="16"/><cols>';
     foreach ($columns as $index => $column) {
         $width = match ($column) {
+            'Indicador' => 54,
+            'Cantidad', 'Marca', 'Tipo', 'Estado', 'Origen' => 15,
             'Activo', 'Modelo', 'Detalle', 'Evidencia', 'Evidencia de recepción', 'Activos de apoyo', 'IMEI' => 34,
             'Custodio', 'Propietario', 'Ubicación', 'Área', 'Resultado' => 24,
             default => 19,
@@ -39,23 +43,41 @@ function assetWorksheet(array $columns, iterable $rows): string
     }
     $xml .= '</cols><sheetData>';
     $writeRow = static function (int $number, array $values): string {
-        $row = '<row r="' . $number . '">';
+        $section = count($values) === 1 && is_string($values[0]) && str_starts_with($values[0], '§');
+        if ($section) { $values = [substr($values[0], 2)]; }
+        $row = '<row r="' . $number . '"' . ($number === 1 ? ' ht="34" customHeight="1"' : '') . '>';
+        $style = $number === 1 ? 1 : ($section ? 3 : 2);
         foreach ($values as $i => $value) {
-            if ($value === null) { continue; }
-            $ref = assetExcelColumn($i + 1) . $number;
-            if (is_int($value)) {
-                $row .= '<c r="' . $ref . '"><v>' . $value . '</v></c>';
+            if ($value === null) {
+                if (!$section && $number > 1) { $row .= '<c r="' . assetExcelColumn($i + 1) . $number . '" s="2"/>'; }
                 continue;
             }
-            $row .= '<c r="' . $ref . '" t="inlineStr"' . ($number === 1 ? ' s="1"' : '')
-                . '><is><t xml:space="preserve">' . workbookText($value) . '</t></is></c>';
+            $ref = assetExcelColumn($i + 1) . $number;
+            if (is_int($value)) {
+                $row .= '<c r="' . $ref . '" s="2"><v>' . $value . '</v></c>';
+                continue;
+            }
+            $row .= '<c r="' . $ref . '" t="inlineStr" s="' . $style
+                . '"><is><t xml:space="preserve">' . workbookText($value) . '</t></is></c>';
         }
         return $row . '</row>';
     };
     $number = 1;
     $xml .= $writeRow($number, $columns);
     foreach ($rows as $row) { $xml .= $writeRow(++$number, $row); }
-    return $xml . '</sheetData><autoFilter ref="A1:' . $lastColumn . $number . '"/></worksheet>';
+    $xml .= '</sheetData>';
+    if (!in_array('Indicador', $columns, true)) { $xml .= '<autoFilter ref="A1:' . $lastColumn . $number . '"/>'; }
+    $status = array_search('Estado', $columns, true);
+    if ($status !== false && $number > 1) {
+        $range = assetExcelColumn($status + 1) . '2:' . assetExcelColumn($status + 1) . $number;
+        $xml .= '<conditionalFormatting sqref="' . $range . '">';
+        foreach (['Baja'=>0,'Extraviado'=>0,'Dañado'=>0,'Mantenimiento'=>1,'Por confirmar'=>1,'Operativo'=>2,'Activo'=>2] as $label => $dxf) {
+            $xml .= '<cfRule type="cellIs" dxfId="' . $dxf . '" priority="' . (++$priority) . '" operator="equal"><formula>"' . $label . '"</formula></cfRule>';
+        }
+        $xml .= '</conditionalFormatting>';
+    }
+    return $xml . '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>'
+        . '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
 
 function workbookAssetStatus(array $asset): string
@@ -258,7 +280,33 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
         'Ubicación anterior','Ubicación nueva','Fecha de transferencia (UTC)','ID asignación anterior','ID asignación nueva',
         'Entregó','Fecha recepción','Evidencia de recepción','ID PDF firmado'];
     $eventColumns = ['ID movimiento','ID activo','Origen','Código','Activo','Fecha','Resultado','Custodio','Registró','Detalle','Evidencia','ID asignación'];
+    $summaryRows = static function () use ($report): iterable {
+        $byStatus = $byType = [];
+        $equipment = $catalog = $unassigned = 0;
+        foreach ($report['assets'] as $asset) {
+            if ($asset['kind'] !== 'equipo') { $catalog++; continue; }
+            $equipment++;
+            $state = workbookAssetStatus($asset);
+            $byStatus[$state] = ($byStatus[$state] ?? 0) + 1;
+            $type = (string)($asset['type'] ?? 'Sin tipo');
+            $byType[$type] = ($byType[$type] ?? 0) + 1;
+            if ($asset['custodian'] === null && $state !== 'Baja') { $unassigned++; }
+        }
+        ksort($byStatus); ksort($byType);
+        yield ['§ Inventario de equipos'];
+        yield ['Equipos registrados',$equipment];
+        yield ['Equipos sin responsable (sin contar bajas)',$unassigned];
+        yield ['Activos de catálogo (información y apoyo)',$catalog];
+        yield ['§ Equipos por estado'];
+        foreach ($byStatus as $name => $count) { yield [$name,$count]; }
+        yield ['§ Equipos por tipo'];
+        foreach ($byType as $name => $count) { yield [$name,$count]; }
+        yield ['§ Registros del ciclo de vida'];
+        yield ['Asignaciones vigentes',count(array_filter($report['assignments'] ?? [],static fn(array $row): bool => $row['until'] === null))];
+        yield ['Generado (UTC)',gmdate('Y-m-d H:i')];
+    };
     $sheets = [
+        ['Resumen',['Indicador','Cantidad'],$summaryRows()],
         ['Activos',$assetColumns,$assetRows()],
         ['Asignaciones',$assignmentColumns,$assignmentRows(true)],
         ['Transferencias',$transferColumns,$transferRows()],
@@ -310,14 +358,26 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
             }
         }
         $styles = $prologue . '<styleSheet xmlns="' . $main . '">'
-            . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>'
-            . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
-            . '<fill><patternFill patternType="solid"><fgColor rgb="FF123C60"/><bgColor indexed="64"/></patternFill></fill></fills>'
-            . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
+            . '<font><b/><sz val="12"/><color rgb="FF123C60"/><name val="Calibri"/></font></fonts>'
+            . '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF123C60"/><bgColor indexed="64"/></patternFill></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FFDCE9F5"/><bgColor indexed="64"/></patternFill></fill></fills>'
+            . '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
+            . '<border><left style="thin"><color rgb="FFBFC8D2"/></left><right style="thin"><color rgb="FFBFC8D2"/></right>'
+            . '<top style="thin"><color rgb="FFBFC8D2"/></top><bottom style="thin"><color rgb="FFBFC8D2"/></bottom><diagonal/></border></borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
-            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
-            . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+            . '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
+            . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'
+            . '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs>'
+            . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+            . '<dxfs count="3">'
+            . '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'
+            . '<dxf><font><color rgb="FF9C5700"/></font><fill><patternFill><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf>'
+            . '<dxf><font><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf>'
+            . '</dxfs></styleSheet>';
         $parts = [
             '[Content_Types].xml'=>$types . '</Types>',
             '_rels/.rels'=>$prologue . '<Relationships xmlns="' . $package . 'relationships"><Relationship Id="workbook" Type="'
