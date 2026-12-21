@@ -1,6 +1,6 @@
 # Diseño de la interfaz
 
-Rediseño «Mesa de control». Este documento resume el sistema visual y las piezas que lo implementan.
+Interfaz basada en el sistema de diseño GRAMMER. Este documento resume el sistema visual y las piezas que lo implementan.
 
 ## Principios
 
@@ -11,15 +11,20 @@ Rediseño «Mesa de control». Este documento resume el sistema visual y las pie
 
 ## Tokens
 
-Definidos en `client/src/styles/tokens.css` (final del archivo).
+Definidos en `client/src/styles/tokens.css`.
 
 | Token | Uso |
 | --- | --- |
-| `--font-display` | Space Grotesk, títulos |
-| `--font-mono` | JetBrains Mono, folios y etiquetas técnicas |
-| `--ease-out`, `--dur-fast`, `--dur-base`, `--dur-slow` | Curva y duraciones de movimiento (160 ms, 320 ms, 900 ms) |
-| `--deep`, `--amber`, `--teal`, `--coral` | Azul profundo, ámbar, verde y coral de señal |
-| `--base-accent`, `--base-tint`, `--base-ink` | Color de la base activa. `main.tsx` fija `data-base` en `<html>` |
+| `--blue` `#00558c`, `--deep` `#083e68` | Color de marca y azul profundo del encabezado de acceso |
+| `--hero-gradient` | Degradado de 125° de `#073b64` a `#00558c` |
+| `--ok-*`, `--warn-*`, `--err-*`, `--neutral-fg` | Pares de texto y fondo de los estados. Siempre llevan una palabra |
+| `--font-display`, `--font-body` | Poppins (títulos, 600) y DM Sans (texto, botones y folios) |
+| `--radius-sm/md/lg/xl/pill` | 8, 10, 14, 16 y 99 px |
+| `--control-height`, `--control-height-sm` | 46 y 38 px. El borde de los controles es de 1.5 px (`--control-bw`, `--control-line`) |
+| `--ease-out`, `--dur-fast/base/enter` | `cubic-bezier(.2,.8,.2,1)` con 120, 180 y 240 ms |
+| `--base-accent`, `--base-tint`, `--base-ink` | Color de la base activa: ámbar oscuro `#785215` para Base vieja y verde `#216644` para Base nueva. `main.tsx` fija `data-base` en `<html>` |
+
+El foco es un anillo sólido de 2 px con separación de 2 px. Con `prefers-reduced-motion` las entradas se reducen a un desvanecimiento de 120 ms.
 
 Las fuentes se sirven desde `client/src/fonts/` porque la política de seguridad solo permite recursos del propio sitio. Sus licencias están en `client/src/fonts/LICENCIAS.md`.
 
