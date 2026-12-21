@@ -18,6 +18,8 @@ El dominio no se configura en el workflow. La ruta de la aplicación es `/Daniel
 
 La subida usa `basic-ftp` para conectar a `FTP_SERVER` con FTPS. Cuando ese secreto contiene una IP, el certificado se valida usando la identidad TLS `srv1290.hstgr.io`, correspondiente al panel de Hostinger facilitado. El servidor FTP y el servidor web pueden usar IP distintas; la conexión conserva la IP del secreto. Se verificó el certificado de Hostinger y la validación TLS permanece activa. Esta configuración pertenece a este hosting; si se migra a otro servidor deberá actualizarse su identidad TLS.
 
+Hostinger corta a veces el canal de control con un `Timeout (control socket)`. La subida y la limpieza del proyecto anterior abren una conexión nueva y se reintentan hasta tres veces (pausas de 15 y 30 s) solo ante fallos de red o respuestas FTP 4xx. Las credenciales rechazadas, una carpeta de destino distinta o una verificación fallida terminan de inmediato. Repetir la subida es seguro porque sobrescribe los mismos archivos.
+
 El hosting actual ejecuta PHP 8.1 con PDO MySQL y Argon2id. La API y CI se mantienen compatibles con esa version. Apache/LiteSpeed debe aplicar los archivos `.htaccess`. No se necesita ejecutar Node.js en el hosting: Node se usa para compilar React y para las herramientas de desarrollo.
 
 `api/private` tiene acceso HTTP denegado. Además, `config.php` se niega a entregar contenido si se solicita directamente. La configuración se genera después de compilar React, no se incluye en JavaScript, no se guarda en Git y no se genera un `.env` público. La codificación base64 dentro de ese PHP solo evita problemas de comillas; no es cifrado. Su protección depende de PHP y de la denegación HTTP de la carpeta privada.

@@ -8,7 +8,7 @@ import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { phpConfig } from '../scripts/php-config.mjs';
 import { deployRoot, legacyFiles, removeLegacyFiles } from '../scripts/legacy-files.mjs';
-import { ftpOptions } from '../scripts/ftp-connection.mjs';
+import { ftpOptions, transientFtpError, withFtpRetries } from '../scripts/ftp-connection.mjs';
 import { enterDeployDirectory } from '../scripts/deploy-directory.mjs';
 
 const fixture = { DB_HOST: 'localhost', DB_USER: 'fixture', DB_PASS: "Ficticia'\\\n<?php echo 123; ?>", DB_NAME: 'inventario_test' };
@@ -22,6 +22,26 @@ test('FTPS conserva la IP autorizada y verifica la identidad TLS de Hostinger', 
   assert.equal(ftpOptions({ ...env, FTP_SERVER: 'ftp.example' }).secureOptions.servername, 'ftp.example');
   assert.throws(() => ftpOptions({ ...env, FTP_SERVER: 'ftp.example\nserver=otro' }), /FTP_SERVER/);
   assert.throws(() => ftpOptions({ ...env, FTP_PASSWORD: '' }), /FTP_PASSWORD/);
+});
+test('los reintentos FTPS repiten solo fallos de red y respetan el limite', async () => {
+  const quiet = { log() {}, wait: async () => {} };
+  assert.equal(transientFtpError(new Error('Timeout (control socket)')), true);
+  assert.equal(transientFtpError(Object.assign(new Error('x'), { code: 'ECONNRESET' })), true);
+  assert.equal(transientFtpError(Object.assign(new Error('Login incorrecto'), { code: 530 })), false);
+  assert.equal(transientFtpError(Object.assign(new Error('Servicio no disponible'), { code: 421 })), true);
+  assert.equal(transientFtpError(new Error('Verificacion de subida fallida.')), false);
+  let calls = 0;
+  assert.equal(await withFtpRetries(async () => { if (++calls < 3) throw new Error('Timeout (control socket)'); return 'ok'; }, quiet), 'ok');
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(withFtpRetries(async () => { calls++; throw new Error('Timeout (control socket)'); }, quiet), /Timeout/);
+  assert.equal(calls, 3);
+  calls = 0;
+  await assert.rejects(withFtpRetries(async () => { calls++; throw Object.assign(new Error('Login incorrecto'), { code: 530 }); }, quiet), /Login/);
+  assert.equal(calls, 1);
+  const pauses = []; calls = 0;
+  await withFtpRetries(async () => { if (++calls < 3) throw new Error('Timeout (data socket)'); }, { log() {}, wait: async ms => { pauses.push(ms); } });
+  assert.deepEqual(pauses, [15000, 30000]);
 });
 test('la configuracion PHP conserva caracteres especiales sin ejecutar codigo ni divulgar claves', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'inventory-config-test-'));
