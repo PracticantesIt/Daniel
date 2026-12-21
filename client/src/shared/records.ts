@@ -213,7 +213,7 @@ export function parseEquipmentSaved(value: unknown): {
   return { item: parseEquipment(r.item), created: r.created, reassigned: r.reassigned };
 }
 export interface Dashboard {
-  types: Record<DeviceType, { total: number; assigned: number; available: number; review: number; retired: number }>;
+  types: Record<DeviceType, { total: number; assigned: number; assignedReview: number; available: number; review: number; retired: number }>;
   articles: number;
 }
 export function parseDashboard(value: unknown): Dashboard {
@@ -222,8 +222,8 @@ export function parseDashboard(value: unknown): Dashboard {
   const count = (type: DeviceType) => {
     const c = object(types[type]);
     return {
-      total: integer(c.total), assigned: integer(c.assigned), available: integer(c.available),
-      review: integer(c.review), retired: integer(c.retired),
+      total: integer(c.total), assigned: integer(c.assigned), assignedReview: integer(c.assignedReview),
+      available: integer(c.available), review: integer(c.review), retired: integer(c.retired),
     };
   };
   return {

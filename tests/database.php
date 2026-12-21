@@ -62,6 +62,26 @@ scenario('MariaDB: solo se actualizan las sesiones anteriores que aún eran vál
     $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 31 MINUTE WHERE token_hash = ?')->execute([$hash]);
     check(callApi($repo, '/auth/me', [], $session)['status'] === 200, 'Una sesión actualizada ya no está sujeta al plazo anterior.');
 });
+scenario('MariaDB: la actividad de la sesión se escribe como máximo una vez por minuto', function () use ($repo, $pdo) {
+    $session = login($repo);
+    $hash = hash('sha256', token($session), true);
+    $activity = static function () use ($pdo, $hash): string {
+        $statement = $pdo->prepare('SELECT ultima_actividad_en FROM sesiones_usuario WHERE token_hash = ?');
+        $statement->execute([$hash]);
+        return (string) $statement->fetchColumn();
+    };
+    $read = static fn() => callApi($repo, '/dashboard', [], $session, ['method' => 'GET']);
+    $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 10 SECOND WHERE token_hash = ?')->execute([$hash]);
+    $recent = $activity();
+    check($read()['status'] === 200, 'Una consulta con actividad reciente responde.');
+    check($activity() === $recent, 'Una actividad de hace segundos no se vuelve a escribir.');
+    $pdo->prepare('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) - INTERVAL 5 MINUTE WHERE token_hash = ?')->execute([$hash]);
+    $old = $activity();
+    check($read()['status'] === 200, 'Una consulta con actividad antigua responde.');
+    check($activity() > $old, 'Una actividad de hace minutos se actualiza.');
+    $me = callApi($repo, '/auth/me', [], $session);
+    check($me['status'] === 200 && in_array('ADMIN', $me['body']['user']['roles'], true), 'Los roles llegan en la misma consulta de la sesión.');
+});
 scenario('MariaDB: rollback si falla la auditoria durante login', function () use ($repo, $pdo) {
     $count = (int) $pdo->query('SELECT COUNT(*) FROM sesiones_usuario')->fetchColumn();
     $pdo->exec('RENAME TABLE auditoria_eventos TO auditoria_eventos_test_backup');

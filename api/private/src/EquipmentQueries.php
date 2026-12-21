@@ -139,14 +139,20 @@ trait QueriesEquipment
             'equipment'=>$r['equipo'],'type'=>$r['tipo'],'payroll'=>$r['nomina']], $rows);
     }
 
+    /**
+     * Totales por tipo. `assigned` y `review` se traslapan: un equipo en mantenimiento puede conservar a su
+     * responsable. `assignedReview` cuenta ese traslape para que quien consuma el resumen pueda repartir los
+     * equipos en etapas que no se cuentan dos veces.
+     */
     public function dashboard(): array
     {
         $counts = [];
-        foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'available'=>0,'review'=>0,'retired'=>0]; }
+        foreach (EquipmentType::cases() as $type) { $counts[$type->value]=['total'=>0,'assigned'=>0,'assignedReview'=>0,'available'=>0,'review'=>0,'retired'=>0]; }
         $available = $this->availableEquipmentCondition();
         $maintenance = $this->maintenanceEquipmentCondition();
         foreach ($this->query("SELECT t.codigo,COUNT(*) AS total,
                 SUM(a.responsable_id IS NOT NULL) AS assigned,
+                SUM(a.responsable_id IS NOT NULL AND $maintenance) AS assigned_review,
                 SUM($available) AS available,
                 SUM($maintenance) AS review,
                 SUM(s.codigo='BAJA') AS retired
@@ -158,7 +164,7 @@ trait QueriesEquipment
                 SELECT ax.id FROM asignaciones ax WHERE ax.equipo_id=e.id AND ax.vigente=1 ORDER BY ax.responsable_id IS NULL,ax.id LIMIT 1)
             GROUP BY t.codigo")->fetchAll() as $r) {
             $counts[$r['codigo']]=[
-                'total'=>(int)$r['total'],'assigned'=>(int)$r['assigned'],'available'=>(int)$r['available'],
+                'total'=>(int)$r['total'],'assigned'=>(int)$r['assigned'],'assignedReview'=>(int)$r['assigned_review'],'available'=>(int)$r['available'],
                 'review'=>(int)$r['review'],'retired'=>(int)$r['retired'],
             ];
         }

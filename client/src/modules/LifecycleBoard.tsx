@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, ClipboardCheck, PackageCheck, UserRound } from 'lucide-react';
 import { useCountUp } from '../shared/useCountUp';
+import { lifecycleStages } from './lifecycleStages';
+import type { LifecycleTotals } from './lifecycleStages';
 
-export type LifecycleTotals = { total: number; assigned: number; available: number; review: number };
+export type { LifecycleTotals };
 type StageKey = 'almacen' | 'asignado' | 'mantenimiento';
 
 const number = new Intl.NumberFormat('es-MX');
 
 /**
- * Dónde están hoy los equipos. Solo usa datos reales del resumen: disponibles (almacén),
- * asignados (con custodio vigente) y en mantenimiento.
+ * Dónde están hoy los equipos. Solo usa datos reales del resumen y reparte cada equipo en una sola etapa
+ * (ver `lifecycleStages`). Lo que queda fuera de las tres etapas se informa aparte.
  */
 export function LifecycleBoard(props: {
   totals: LifecycleTotals | undefined;
@@ -19,16 +21,18 @@ export function LifecycleBoard(props: {
 }) {
   const [selected, setSelected] = useState<StageKey>('almacen');
   const ready = props.totals !== undefined && !props.loading;
-  const available = useCountUp(ready ? props.totals?.available : undefined);
-  const assigned = useCountUp(ready ? props.totals?.assigned : undefined);
-  const review = useCountUp(ready ? props.totals?.review : undefined);
+  const split = props.totals ? lifecycleStages(props.totals) : undefined;
+  const available = useCountUp(ready ? split?.available : undefined);
+  const assigned = useCountUp(ready ? split?.assigned : undefined);
+  const review = useCountUp(ready ? split?.review : undefined);
+  const outside = split?.outside ?? 0;
   const stages = [
-    { key: 'almacen', label: 'En almacén', icon: PackageCheck, count: available, real: props.totals?.available, href: props.availableHref, newTab: true,
+    { key: 'almacen', label: 'En almacén', icon: PackageCheck, count: available, href: props.availableHref, newTab: true,
       text: 'Equipos sin custodio y listos para asignar a una persona.', action: 'Ver los disponibles' },
-    { key: 'asignado', label: 'Asignados', icon: UserRound, count: assigned, real: props.totals?.assigned, href: '#telefonos', newTab: false,
-      text: 'Equipos con un responsable vigente. Cada asignación queda en el historial del equipo.', action: 'Ver los dispositivos' },
-    { key: 'mantenimiento', label: 'En mantenimiento', icon: ClipboardCheck, count: review, real: props.totals?.review, href: props.maintenanceHref, newTab: true,
-      text: 'Equipos que están en revisión o reparación y no se pueden asignar todavía.', action: 'Ver los de mantenimiento' },
+    { key: 'asignado', label: 'Asignados', icon: UserRound, count: assigned, href: '#telefonos', newTab: false,
+      text: 'Equipos con un responsable vigente y sin mantenimiento. Cada asignación queda en el historial del equipo.', action: 'Ver los dispositivos' },
+    { key: 'mantenimiento', label: 'En mantenimiento', icon: ClipboardCheck, count: review, href: props.maintenanceHref, newTab: true,
+      text: 'Equipos en revisión o reparación. Algunos conservan a su responsable, pero no se pueden asignar todavía.', action: 'Ver los de mantenimiento' },
   ] as const;
   const active = stages.find((stage) => stage.key === selected) ?? stages[0];
   const total = props.totals?.total ?? 0;
@@ -40,10 +44,15 @@ export function LifecycleBoard(props: {
         <p>Elige una etapa para ver qué significa y abrir su lista.</p>
       </div>
       <div className="lb-bar" role="img" aria-label="Proporción de equipos por etapa">
-        <span className="lb-seg lb-seg-almacen" style={{ width: share(props.totals?.available) }} />
-        <span className="lb-seg lb-seg-asignado" style={{ width: share(props.totals?.assigned) }} />
-        <span className="lb-seg lb-seg-mantenimiento" style={{ width: share(props.totals?.review) }} />
+        <span className="lb-seg lb-seg-almacen" style={{ width: share(split?.available) }} />
+        <span className="lb-seg lb-seg-asignado" style={{ width: share(split?.assigned) }} />
+        <span className="lb-seg lb-seg-mantenimiento" style={{ width: share(split?.review) }} />
       </div>
+      {ready && outside > 0 && (
+        <p className="lb-note">
+          {number.format(outside)} {outside === 1 ? 'equipo más no está' : 'equipos más no están'} en estas etapas (baja, dañados o extraviados).
+        </p>
+      )}
       <div className="lb-stages" role="group" aria-label="Etapas">
         {stages.map((stage) => (
           <button type="button" key={stage.key} className={'lb-stage lb-stage-' + stage.key}

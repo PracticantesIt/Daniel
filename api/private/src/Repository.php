@@ -144,19 +144,24 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     public function findSession(string $hash, bool $renew = false): ?array
     {
         // Conserva las reglas anteriores solo para tokens emitidos por ocho horas y aún sin renovar.
+        // Los roles viajan en la misma consulta y la actividad se escribe como máximo una vez por minuto:
+        // varias solicitudes simultáneas de una pantalla ya no compiten por actualizar la misma fila.
         $user = $this->query('SELECT u.id, u.nombre_usuario,
-            s.expira_en <= DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY) AS renewal_due
+            s.expira_en <= DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY) AS renewal_due,
+            s.ultima_actividad_en <= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL ? SECOND) AS activity_due,
+            (SELECT GROUP_CONCAT(r.codigo ORDER BY r.codigo SEPARATOR \',\') FROM roles r JOIN usuario_roles ur ON ur.rol_id = r.id WHERE ur.usuario_id = u.id) AS role_list
             FROM sesiones_usuario s JOIN usuarios u ON u.id = s.usuario_id '
             . 'WHERE s.token_hash = ? AND s.revocada_en IS NULL AND s.expira_en > UTC_TIMESTAMP(6) '
             . 'AND (s.expira_en > DATE_ADD(s.creada_en, INTERVAL 8 HOUR) OR s.ultima_actividad_en > DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 30 MINUTE)) '
-            . 'AND u.activo = 1 AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta <= UTC_TIMESTAMP(6))', [SESSION_COOKIE_DAYS - 1, $hash])->fetch();
+            . 'AND u.activo = 1 AND (u.bloqueado_hasta IS NULL OR u.bloqueado_hasta <= UTC_TIMESTAMP(6))', [SESSION_COOKIE_DAYS - 1, SESSION_ACTIVITY_SECONDS, $hash])->fetch();
         if (!$user) { return null; }
         if ($renew) {
             $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6), expira_en = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL ? DAY) WHERE token_hash = ? AND revocada_en IS NULL', [SESSION_COOKIE_DAYS, $hash]);
-        } else {
+        } elseif ((int) $user['activity_due'] === 1) {
             $this->query('UPDATE sesiones_usuario SET ultima_actividad_en = UTC_TIMESTAMP(6) WHERE token_hash = ? AND revocada_en IS NULL', [$hash]);
         }
-        $user['roles'] = $this->roles((string) $user['id']);
+        $user['roles'] = $user['role_list'] === null ? [] : explode(',', (string) $user['role_list']);
+        unset($user['role_list'], $user['activity_due']);
         return $user;
     }
     public function endSession(string $hash, array $user, string $requestId): void

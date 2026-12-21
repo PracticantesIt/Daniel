@@ -39,10 +39,11 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
         (totals, type) => ({
           total: totals.total + type.total,
           assigned: totals.assigned + type.assigned,
+          assignedReview: totals.assignedReview + type.assignedReview,
           available: totals.available + type.available,
           review: totals.review + type.review,
         }),
-        { total: 0, assigned: 0, available: 0, review: 0 },
+        { total: 0, assigned: 0, assignedReview: 0, available: 0, review: 0 },
       )
     : undefined;
   const metrics = [

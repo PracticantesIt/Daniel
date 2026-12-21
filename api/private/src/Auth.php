@@ -8,6 +8,8 @@ final class HttpFailure extends \RuntimeException
     public function __construct(public int $status, string $message, public array $headers = []) { parent::__construct($message); }
 }
 const SESSION_COOKIE_DAYS = 400;
+/** La actividad de la sesión se guarda como máximo una vez por este intervalo; la inactividad se mide en minutos. */
+const SESSION_ACTIVITY_SECONDS = 60;
 
 function base64url(string $value): string { return rtrim(strtr(base64_encode($value), '+/', '-_'), '='); }
 function publicUser(array $user): array { return ['id' => (string) $user['id'], 'nombre_usuario' => $user['nombre_usuario'], 'roles' => $user['roles'] ?? []]; }
