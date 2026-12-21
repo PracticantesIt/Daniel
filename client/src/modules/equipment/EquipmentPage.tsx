@@ -6,7 +6,9 @@ import type { EquipmentRecord, parseEquipmentSaved } from '../../shared/records'
 import type { DeviceType, Session } from '../../shared/types';
 import { PageFooter } from '../../shared/RecordsUI';
 import { EquipmentEditor } from './EquipmentEditor';
-import { EquipmentGrid } from './EquipmentGrid';
+import { EquipmentGrid, equipmentColumns, requiredColumns } from './EquipmentGrid';
+import { GridColumnMenu } from './GridColumnMenu';
+import { useGridPreferences } from './useGridPreferences';
 import { SecureDisposalDialog } from './SecureDisposalDialog';
 import { CustodyDialog } from './CustodyDialog';
 import { LabelPrintDialog } from './LabelPrintDialog';
@@ -43,6 +45,7 @@ export function EquipmentPage({
   const { list, query, draft, setDraft, page, setPage, availableOnly, changeAvailableOnly, search, exportPage } =
     useEquipmentList(type, onExpired);
   const { options, modelAdded, optionAdded } = useEquipmentOptions(type, onExpired);
+  const grid = useGridPreferences(type, requiredColumns);
   const [assignment, setAssignment] = useState<EquipmentRecord | 'choose' | null>(null);
   const assignmentInvoker = useRef<HTMLElement | null>(null);
   const [editor, setEditor] = useState<{
@@ -204,6 +207,15 @@ export function EquipmentPage({
             list.reload();
             options.reload();
           }}
+          viewMenu={
+            <GridColumnMenu
+              columns={equipmentColumns(type).map((column) => ({ key: column.key, label: column.label, required: requiredColumns.includes(column.key) }))}
+              preferences={grid.preferences}
+              onToggle={grid.toggle}
+              onWrap={grid.setWrap}
+              onReset={grid.reset}
+            />
+          }
         />
         {list.error && (
           <div className="message error table-error" role="alert">
@@ -223,6 +235,8 @@ export function EquipmentPage({
           onOpen={openRecord}
           openLabel={writer ? 'Editar' : 'Ver'}
           selectedId={editor.record?.id ?? view?.id}
+          hiddenColumns={grid.preferences.hidden}
+          wrapText={grid.preferences.wrap}
           actions={(record) => (
             <EquipmentRowActions
               record={record}

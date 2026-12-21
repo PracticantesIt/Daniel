@@ -1,4 +1,5 @@
 import { Download, Printer, RefreshCw, Search } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { DeviceType } from '../../shared/types';
 
 const searchPrompts: Record<DeviceType, string> = {
@@ -11,7 +12,7 @@ const searchPrompts: Record<DeviceType, string> = {
 /** Filtro de disponibles, búsqueda y acciones de la tabla de equipos. */
 export function EquipmentListToolbar({
   type, writer, availableOnly, draft, loading, exportable,
-  onAvailableOnly, onDraft, onSearch, onLabelSettings, onExport, onReload,
+  onAvailableOnly, onDraft, onSearch, onLabelSettings, onExport, onReload, viewMenu,
 }: {
   type: DeviceType;
   writer: boolean;
@@ -25,6 +26,8 @@ export function EquipmentListToolbar({
   onLabelSettings: () => void;
   onExport: () => void;
   onReload: () => void;
+  /** Menú para elegir columnas y ajuste de texto. */
+  viewMenu?: ReactNode;
 }) {
   return (
     <div className="list-toolbar">
@@ -54,6 +57,7 @@ export function EquipmentListToolbar({
           <Search size={17} />
         </button>
       </form>
+      {viewMenu}
       {writer && (
         <button
           type="button"
