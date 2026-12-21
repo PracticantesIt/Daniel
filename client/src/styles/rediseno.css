@@ -30,3 +30,47 @@
   background: var(--base-accent);
   transition: background-color var(--dur-base) var(--ease-out);
 }
+
+/* Interruptor de base (reemplaza el selector «Conectar a:»). */
+.base-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  flex-shrink: 0;
+  height: 42px;
+  padding: 3px;
+  border-radius: 21px;
+  background: var(--ui-soft, #e4eff8);
+}
+.base-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: 36px;
+  border-radius: 18px;
+  background: var(--base-accent);
+  transition: transform var(--dur-base) var(--ease-out), background-color var(--dur-base);
+}
+.base-switch[data-base='nueva'] .base-switch-thumb { transform: translateX(100%); }
+.base-switch button {
+  position: relative;
+  z-index: 1;
+  min-width: 88px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ui-secondary, #4a6479);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color var(--dur-fast);
+}
+.base-switch button[aria-pressed='true'] { color: #fff; }
+.base-switch[data-base='vieja'] button[aria-pressed='true'] { color: var(--deep); }
+@media (max-width: 680px) {
+  .base-switch button { min-width: 0; padding: 0 12px; }
+  .base-switch .base-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

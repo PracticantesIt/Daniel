@@ -1,6 +1,6 @@
 # Bases de Inventario IT
 
-El selector **Conectar a** determina qué base usa la pestaña. La aplicación abre una sesión propia para cada base. Al alternar entre dos sesiones activas, la aplicación carga la vista de la base elegida. La Base vieja usa el acceso que ya existía.
+El interruptor **Base vieja / Base nueva** de la cabecera determina qué base usa la pestaña. La base activa también se distingue por color: ámbar para Base vieja y verde para Base nueva, en el interruptor, en la franja superior de la cabecera y en el prefijo de los folios. La aplicación abre una sesión propia para cada base. Al alternar entre dos sesiones activas, la aplicación carga la vista de la base elegida. La Base vieja usa el acceso que ya existía.
 
 - Los equipos de **Base vieja** tienen folios como `1-42`. Los de **Base nueva** tienen folios como `2-42`. El prefijo distingue los equipos cuando coinciden sus IDs internos. Busca el folio completo en la categoría del equipo.
 - La nómina es obligatoria al registrar a un responsable o asignarle un equipo. El sistema reutiliza la nómina guardada y conserva los ceros iniciales. Los registros anteriores admiten capturar la nómina al editar el equipo. Usa el número para buscar en inventario, activos, histórico, resguardos o licencias.
