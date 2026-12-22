@@ -258,7 +258,10 @@ scenario('MariaDB teléfonos: IMEI con ceros iniciales, dual SIM y upsert',funct
 });
 scenario('MariaDB equipos: identidades contradictorias y versiones obsoletas no cambian datos',function()use(&$laptop,$phone,$pdo){
     $before=(int)$pdo->query('SELECT COUNT(*) FROM equipos')->fetchColumn();
-    check(moduleApi('POST','/equipment',equipmentBody('TELEFONO',['serial'=>$laptop['serial'],'imeis'=>$phone['imeis']]))['status']===409,'dos identidades');
+    $conflict=moduleApi('POST','/equipment',equipmentBody('TELEFONO',['serial'=>$laptop['serial'],'imeis'=>$phone['imeis']]));
+    check($conflict['status']===409&&str_contains(json_encode($conflict['body'],JSON_UNESCAPED_UNICODE),'El serial y el IMEI'),'dos identidades');
+    if($laptop['code']!==null){$codeTaken=moduleApi('PATCH','/equipment/'.$phone['id'],editEquipment($phone,['code'=>$laptop['code']]));
+    check($codeTaken['status']===409&&str_contains(json_encode($codeTaken['body'],JSON_UNESCAPED_UNICODE),'El código de inventario ya está registrado en otro equipo'),'el aviso nombra el código duplicado');}else{echo "AVISO: el equipo de prueba no tiene código\n";}
     $stale=editEquipment($laptop,['notes'=>'Primera edición']);$saved=moduleData(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale));
     check(moduleApi('PATCH','/equipment/'.$laptop['id'],$stale)['status']===409,'versión obsoleta');$laptop=$saved['item'];
     check((int)$pdo->query('SELECT COUNT(*) FROM equipos')->fetchColumn()===$before,'sin duplicados');

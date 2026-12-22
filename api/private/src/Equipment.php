@@ -39,6 +39,27 @@ trait ManagesEquipment
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='responsables' AND COLUMN_NAME IN ('numero_nomina','area_origen_id')")->fetchColumn() === 2);
     }
 
+    /** Nombra qué identidad (código, serial o IMEI) pertenece a otro equipo para que el aviso sea accionable. */
+    private function identityConflictMessage(EquipmentInput $input, ?EntityId $target): string
+    {
+        $owners=[];
+        $lookups=['El código de inventario'=>['SELECT e.id FROM equipos e WHERE e.codigo_inventario=?',$input->code],
+            'El serial'=>['SELECT e.id FROM equipos e WHERE e.numero_serie=?',$input->serial]];
+        foreach ($input->imeis as $imei) { $lookups['El IMEI '.$imei['value']]=['SELECT i.equipo_id FROM equipo_imeis i WHERE i.imei=?',$imei['value']]; }
+        foreach ($lookups as $label=>[$sql,$value]) {
+            if ($value===null) { continue; }
+            $found=$this->query($sql,[$value])->fetchColumn();
+            if ($found!==false) { $owners[$label]=(string)$found; }
+        }
+        if (count(array_unique($owners))>1 || ($target!==null && $owners!==[] && count(array_filter($owners,static fn(string $id): bool => $id!==$target->value))>0)) {
+            $other=$target===null ? array_keys($owners) : array_keys(array_filter($owners,static fn(string $id): bool => $id!==$target->value));
+            $other=array_map(static fn(string $label,int $i): string => $i===0 ? $label : lcfirst($label),$other,array_keys($other));
+            $joined=implode(' y ',$other);
+            return $target===null ? $joined.' pertenecen a equipos distintos. Revisa los datos; no se unieron los registros.'
+                : $joined.' ya está'.(count($other)>1?'n':'').' registrado'.(count($other)>1?'s':'').' en otro equipo. Revisa los datos; no se unieron los registros.';
+        }
+        return 'El serial, IMEI o código corresponde a equipos distintos. Revisa sus identidades; no se unieron los registros.';
+    }
     private function matchingEquipment(EquipmentInput $input, ?EntityId $target): ?string
     {
         $conditions=[]; $params=[];
@@ -47,7 +68,9 @@ trait ManagesEquipment
         foreach ($input->imeis as $imei) { $conditions[]='EXISTS (SELECT 1 FROM equipo_imeis i WHERE i.equipo_id=e.id AND i.imei=?)'; $params[]=$imei['value']; }
         if ($conditions===[]) { return null; }
         $matches=$this->query('SELECT e.id FROM equipos e WHERE '.implode(' OR ',$conditions).' ORDER BY e.id FOR UPDATE',$params)->fetchAll(\PDO::FETCH_COLUMN);
-        if (count($matches)>1 || $target!==null && count($matches)===1 && (string)$matches[0]!==$target->value) { throw new HttpFailure(409,'El serial, IMEI o código corresponde a equipos distintos. Revisa sus identidades; no se unieron los registros.'); }
+        if (count($matches)>1 || $target!==null && count($matches)===1 && (string)$matches[0]!==$target->value) {
+            throw new HttpFailure(409,$this->identityConflictMessage($input,$target));
+        }
         return $matches===[]?null:(string)$matches[0];
     }
     public function saveEquipment(UserId $actor, ?EntityId $target, EquipmentInput $input, string $requestId): array
