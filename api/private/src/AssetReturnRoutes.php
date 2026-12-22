@@ -122,9 +122,10 @@ function handoverInput(mixed $value): array
 {
     if (!$value instanceof \stdClass) { throw new HttpFailure(400,'Completa la preparación del equipo.'); }
     $data = get_object_vars($value);
-    exactFields($data,['reset','credentialChange','documents','destination']);
+    exactFields($data,['reset','credentialChange','documents','destination',...(array_key_exists('review',$data) ? ['review'] : [])]);
     $options = ['REALIZADO','NO_APLICA','PENDIENTE'];
     return [
+        ...(array_key_exists('review',$data) ? ['review'=>assetChoice($data['review'],$options,'Indica el resultado de la revisión del equipo.')] : []),
         'reset'=>assetChoice($data['reset'],$options,'Indica el resultado del restablecimiento.'),
         'credentialChange'=>assetChoice($data['credentialChange'],$options,'Indica el resultado del cambio de contraseña del equipo.'),
         'documents'=>dataText($data['documents'],500,true),

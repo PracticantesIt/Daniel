@@ -8,6 +8,7 @@ export type PhysicalCondition = keyof typeof physicalConditions;
 export const handoverResults = { REALIZADO: 'Realizado', NO_APLICA: 'No aplica', PENDIENTE: 'Pendiente' } as const;
 export const handoverDestinations = { ALMACEN: 'Almacén · disponible', MANTENIMIENTO: 'Mantenimiento · por revisar', COMPARTIDO: 'Custodia compartida vigente' } as const;
 export interface ReturnHandover {
+  review?: keyof typeof handoverResults;
   reset: keyof typeof handoverResults;
   credentialChange: keyof typeof handoverResults;
   documents: string;
@@ -151,6 +152,7 @@ export function checklistInput(data: ReturnDetail, form: FormData, prefix = '', 
     ...(form.get('receivedBy') ? { receivedBy:String(form.get('receivedBy')).trim() } : {}),
     ...(amount ? { valuation:{ amount,currency:get('missingCurrency') } } : {}),
     handover:{
+      review:data.otherResponsibles > 0 ? 'NO_APLICA' : get('review'),
       reset:data.otherResponsibles > 0 ? 'NO_APLICA' : get('reset'),
       credentialChange:data.otherResponsibles > 0 ? 'NO_APLICA' : get('credentialChange'),
       documents:String(get('documents') ?? '').trim() || 'Sin documentos adicionales',
@@ -161,10 +163,13 @@ export function checklistInput(data: ReturnDetail, form: FormData, prefix = '', 
 
 function parseHandover(value: unknown): ReturnHandover {
   const data = object(value);
+  const review = data.review === undefined || data.review === null ? undefined : text(data.review);
+  if (review !== undefined && !Object.hasOwn(handoverResults, review)) return invalid();
   const reset = text(data.reset), credentialChange = text(data.credentialChange), destination = text(data.destination);
   if (!Object.hasOwn(handoverResults, reset) || !Object.hasOwn(handoverResults, credentialChange)
     || !Object.hasOwn(handoverDestinations, destination)) return invalid();
   return {
+    ...(review === undefined ? {} : { review: review as ReturnHandover['reset'] }),
     reset: reset as ReturnHandover['reset'], credentialChange: credentialChange as ReturnHandover['credentialChange'],
     destination: destination as ReturnHandover['destination'], documents: text(data.documents),
   };

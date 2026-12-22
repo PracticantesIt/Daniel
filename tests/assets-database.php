@@ -403,7 +403,7 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check($api('POST',$url,$ret)['status'] === 409, 'La recepción de equipos requiere el checklist.');
     [$return,$prepare] = $returnInputs($phone['assignmentId']);
     $prepare += ['completeness'=>'COMPLETO','handover'=>[
-        'reset'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Resguardo y acuse de prueba','destination'=>'ALMACEN',
+        'reset'=>'REALIZADO','review'=>'REALIZADO','credentialChange'=>'REALIZADO','documents'=>'Resguardo y acuse de prueba','destination'=>'ALMACEN',
     ]];
     check($api('POST',$return,array_replace($prepare,['identityConfirmed'=>false]))['status']===400,'Identidad obligatoria.');
     $wrongIdentifier = $api('POST',$return,array_replace($prepare,['identifier'=>'IMEI-INCORRECTO']));
@@ -413,6 +413,8 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check($api('POST',$return,array_replace($prepare,['damage'=>'']))['status']===400,'Inspección obligatoria.');
     check($api('POST',$return,array_replace($prepare,['completeness'=>'INCOMPLETO']))['status']===400,'Una entrega incompleta no queda disponible.');
     check($api('POST',$return,array_replace_recursive($prepare,['handover'=>['reset'=>'PENDIENTE']]))['status']===400,'El reset pendiente impide ofrecerlo como disponible.');
+    check($api('POST',$return,array_replace_recursive($prepare,['handover'=>['review'=>'PENDIENTE']]))['status']===400,'La revisión pendiente impide ofrecerlo como disponible.');
+    check($api('POST',$return,array_replace_recursive($prepare,['handover'=>['review'=>'TAL VEZ']]))['status']===400,'La revisión solo acepta resultados válidos.');
     $incomplete = array_replace_recursive($prepare,[
         'completeness'=>'INCOMPLETO','damage'=>'Falta cargador','valuation'=>['amount'=>'650','currency'=>'MXN'],
         'handover'=>['destination'=>'MANTENIMIENTO'],

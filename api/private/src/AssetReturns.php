@@ -115,7 +115,7 @@ trait ManagesAssetReturns
         if ($context['otherResponsibles'] === 0 && $input['handover'] !== null
             && $input['handover']['destination'] === 'ALMACEN'
             && ($input['condition'] === 'DANADO' || $input['completeness'] !== 'COMPLETO'
-                || in_array('PENDIENTE',[$input['handover']['reset'],$input['handover']['credentialChange']],true))) {
+                || in_array('PENDIENTE',[$input['handover']['reset'],$input['handover']['credentialChange'],$input['handover']['review'] ?? 'REALIZADO'],true))) {
             throw new HttpFailure(400,'Envía el equipo a revisión si tiene daños, faltantes o tareas pendientes.');
         }
         if ($draft && $draft['checklist'] === $data) { return $draft; }

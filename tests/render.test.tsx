@@ -70,7 +70,7 @@ test('Acta de devolución: campos transparentes, texto multilínea editable y ac
       model: 'Computadora de prueba', responsible: 'Persona que entrega', receivedBy: 'María Jiménez',
       area: 'Calidad', location: 'Nave de prueba', identifierLabel: 'Número de serie', identifier: 'DEMO-631',
       date: '2026-12-04', accessories, condition: 'BUENO', damage: 'Sin daños.', backup: null, completeness: 'COMPLETO',
-      handover: { reset: 'REALIZADO', credentialChange: 'REALIZADO', documents: 'Acuse de recepción', destination: 'ALMACEN' },
+      handover: { review: 'REALIZADO', reset: 'REALIZADO', credentialChange: 'REALIZADO', documents: 'Acuse de recepción', destination: 'ALMACEN' },
     },
   };
   const pdf = await PDFDocument.load(await renderReturnAct([draft]));

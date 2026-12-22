@@ -293,6 +293,7 @@ export function ReturnChecklistFields({ data, people, busy, prefix = '' }: {
         </label>
         {data.otherResponsibles === 0 && <>
           {([
+            ['review', 'Revisión del equipo'],
             ['reset', 'Restablecimiento del equipo'],
             ['credentialChange', 'Cambio de contraseña del equipo'],
           ] as const).map(([key, title]) => (

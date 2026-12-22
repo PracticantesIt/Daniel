@@ -186,7 +186,7 @@ export async function renderReturnAct(drafts: readonly ReturnDraft[], forSignatu
     if (data.handover) {
       const destination = handoverDestinations[data.handover.destination];
       const preparation = data.handover.destination !== 'COMPARTIDO'
-        ? 'Restablecimiento ' + handoverResults[data.handover.reset] + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]
+        ? (data.handover.review ? 'Revisión ' + handoverResults[data.handover.review] + '  /  ' : '') + 'Restablecimiento ' + handoverResults[data.handover.reset] + '  /  Cambio de contraseña ' + handoverResults[data.handover.credentialChange]
         : '';
       field('Otros documentos', data.handover.documents,'Otros documentos'+suffix);
       if (suffix) {
