@@ -52,6 +52,12 @@ Para programarla en hPanel (**Avanzado → Cron Jobs**):
 
 En desarrollo, `php scripts/maintenance.php` ejecuta la misma limpieza con la configuración privada local.
 
+## Resumen diario de pendientes (cron)
+
+`api/private/alerts.php` envía por correo a los administradores activos de Base nueva que tengan correo capturado el mismo resumen del tablero «Requiere atención»: resguardos sin firmar, licencias vencidas y por vencer, responsables sin nómina y equipos de 4 años o más. Solo lleva cifras y enlaces, sin datos personales, y no envía nada si no hay pendientes. Usa el buzón de resguardos (`CUSTODY_SMTP_USER` y `CUSTODY_SMTP_PASS`); sin él termina con código 1.
+
+En hPanel (**Avanzado → Cron Jobs**) crea una tarea **Personalizada** con `/usr/bin/php <ruta absoluta>/alerts.php`, una vez al día en la mañana, y revisa la salida de la primera ejecución. Los administradores capturan su correo en **Admins**.
+
 ## Comprobar migraciones en ambas bases
 
 Las migraciones se importan a mano en phpMyAdmin, una vez por base. Para confirmar la 022 (firma de actas de devolución) y la 023 (envío de actas por correo), abre cada base en phpMyAdmin y ejecuta en la pestaña SQL:

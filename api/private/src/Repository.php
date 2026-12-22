@@ -11,6 +11,7 @@ require_once __DIR__ . '/Assets.php';
 require_once __DIR__ . '/History.php';
 require_once __DIR__ . '/Knowledge.php';
 require_once __DIR__ . '/Custody.php';
+require_once __DIR__ . '/AttentionDigest.php';
 
 interface AuthRepository
 {
@@ -40,6 +41,7 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     use StoresMovementEvidence;
     use ManagesAssetReturns;
     use ReadsAssetTrace;
+    use ReadsAttentionRecipients;
     private ?\PDO $pdo = null;
     public function __construct(private array $config) {}
 

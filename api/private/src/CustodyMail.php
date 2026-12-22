@@ -53,8 +53,12 @@ function custodyMailTransport(array $config): ?string
 
 function sendCustodyMail(array $config, string $transport, array $delivery, string $link, bool $returnAct = false): void
 {
-    $email = custodyMailAddress($delivery['email']);
-    $message = custodyMailMessage($delivery,$link,$returnAct);
+    deliverMail($config,$transport,custodyMailAddress($delivery['email']),custodyMailMessage($delivery,$link,$returnAct));
+}
+
+/** Entrega un mensaje ya armado (asunto, contenido y cabeceras MIME) por el transporte disponible. */
+function deliverMail(array $config, string $transport, string $email, array $message): void
+{
     if ($transport==='hosting') {
         // El servicio de correo local asigna el remitente verificado del alojamiento.
         if (!@mail($email,$message['subject'],$message['content'],$message['headers'])) {
