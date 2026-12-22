@@ -168,6 +168,41 @@ trait QueriesEquipment
                 'review'=>(int)$r['review'],'retired'=>(int)$r['retired'],
             ];
         }
-        return ['types'=>$counts,'articles'=>(int)$this->query("SELECT COUNT(*) FROM articulos_conocimiento WHERE estado='PUBLICADO'")->fetchColumn()];
+        return ['types'=>$counts,'articles'=>(int)$this->query("SELECT COUNT(*) FROM articulos_conocimiento WHERE estado='PUBLICADO'")->fetchColumn(),
+            'attention'=>$this->dashboardAttention()];
+    }
+
+    /** Pendientes que requieren acción. Cada cifra es null cuando el esquema que la sustenta aún no está aplicado. */
+    private function dashboardAttention(): array
+    {
+        $attention = ['unsignedCustodies'=>null,'unsignedOverWeek'=>null,'licensesDue'=>null,'licensesExpired'=>null,
+            'withoutPayroll'=>null,'agingEquipment'=>null];
+        if ($this->hasCustodyArchive()) {
+            $signedByLink = $this->hasCustodyMailSchema() ? 'd.firmado_por_enlace_en IS NULL' : '1=1';
+            $row = $this->query("SELECT COUNT(*) AS total,COALESCE(SUM(d.creado_en<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY)),0) AS old
+                FROM resguardos d LEFT JOIN resguardos_firmados f ON f.resguardo_id=d.id
+                WHERE f.id IS NULL AND $signedByLink
+                AND EXISTS (SELECT 1 FROM resguardo_asignaciones l JOIN asignaciones x ON x.id=l.asignacion_id
+                    WHERE l.resguardo_id=d.id AND x.vigente=1)")->fetch();
+            $attention['unsignedCustodies'] = (int)$row['total'];
+            $attention['unsignedOverWeek'] = (int)$row['old'];
+        }
+        if ($this->hasLicenseSchema()) {
+            $states = $this->query("SELECT vigencia,COUNT(*) FROM (".$this->licenseOverview().") licencias GROUP BY vigencia")->fetchAll(\PDO::FETCH_KEY_PAIR);
+            $attention['licensesDue'] = (int)($states['POR_VENCER'] ?? 0);
+            $attention['licensesExpired'] = (int)($states['VENCIDA'] ?? 0);
+        }
+        if ($this->hasIdentitySchema()) {
+            $attention['withoutPayroll'] = (int)$this->query("SELECT COUNT(DISTINCT r.id) FROM asignaciones a
+                JOIN responsables r ON r.id=a.responsable_id AND r.activo=1 AND r.tipo='PERSONA' AND r.numero_nomina IS NULL
+                JOIN equipos e ON e.id=a.equipo_id JOIN estados_equipo s ON s.id=e.estado_id
+                WHERE a.vigente=1 AND s.codigo NOT IN ('BAJA','LEGADO_3')")->fetchColumn();
+        }
+        if ($this->hasEquipmentPurchaseSchema()) {
+            $attention['agingEquipment'] = (int)$this->query("SELECT COUNT(*) FROM equipos e JOIN estados_equipo s ON s.id=e.estado_id
+                WHERE e.fecha_compra IS NOT NULL AND e.fecha_compra<=DATE_SUB(UTC_DATE(),INTERVAL 4 YEAR)
+                AND s.codigo NOT IN ('BAJA','LEGADO_3')")->fetchColumn();
+        }
+        return $attention;
     }
 }

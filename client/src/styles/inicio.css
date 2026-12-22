@@ -154,3 +154,16 @@
   .control-metric, .control-tile, .control-action, .control-metric-reading svg { transition: none; }
   .control-metric:hover, .control-tile:hover, .control-action:hover { transform: none; }
 }
+
+/* Panel «Requiere atención» del inicio */
+.control-attention { margin: 28px 24px 0; }
+.control-attention-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.control-attention-item { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 14px 16px;
+  border: 1px solid var(--border, #d8dde6); border-radius: 10px; background: var(--surface, #fff); color: inherit; text-decoration: none; }
+.control-attention-item:hover { border-color: var(--accent, #1e3a5f); }
+.control-attention-item[data-pending='true'] { border-left: 4px solid var(--warn-fg, #a15c00); }
+.control-attention-item[data-pending='false'] svg:first-child { color: var(--ok-fg, #216644); }
+.control-attention-item[data-pending='true'] svg:first-child { color: var(--warn-fg, #a15c00); }
+.control-attention-item small { display: block; opacity: .75; }
+.control-attention-item b { font-size: 1.4rem; }
+@media (max-width: 640px) { .control-attention { margin-inline: 0; } }

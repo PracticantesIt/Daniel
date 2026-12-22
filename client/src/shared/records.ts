@@ -215,7 +215,10 @@ export function parseEquipmentSaved(value: unknown): {
 export interface Dashboard {
   types: Record<DeviceType, { total: number; assigned: number; assignedReview: number; available: number; review: number; retired: number }>;
   articles: number;
+  /** Cada cifra es null si el esquema que la sustenta no está aplicado. */
+  attention: Record<'unsignedCustodies' | 'unsignedOverWeek' | 'licensesDue' | 'licensesExpired' | 'withoutPayroll' | 'agingEquipment', number | null>;
 }
+const attentionKeys = ['unsignedCustodies', 'unsignedOverWeek', 'licensesDue', 'licensesExpired', 'withoutPayroll', 'agingEquipment'] as const;
 export function parseDashboard(value: unknown): Dashboard {
   const r = object(value);
   const types = object(r.types);
@@ -229,6 +232,7 @@ export function parseDashboard(value: unknown): Dashboard {
   return {
     types: { LAPTOP: count('LAPTOP'), PC: count('PC'), TELEFONO: count('TELEFONO'), OTRO: count('OTRO') },
     articles: integer(r.articles),
+    attention: Object.fromEntries(attentionKeys.map((key) => [key, object(r.attention)[key] == null ? null : integer(object(r.attention)[key])])) as Dashboard['attention'],
   };
 }
 export type JsonValue = null | string | number | boolean | JsonValue[] | { [key: string]: JsonValue };

@@ -1031,6 +1031,11 @@ scenario('MariaDB compras y directorio: fecha e identidad fijas, altas disponibl
         $migration->prepare('UPDATE responsables SET numero_nomina=? WHERE numero_nomina IS NULL AND nombre=?')
             ->execute(['00030295',$directory['items'][1]['person']]);
     }
+    $attention = $data($api('GET','/dashboard',[],[],true))['attention'];
+    check(array_keys($attention)===['unsignedCustodies','unsignedOverWeek','licensesDue','licensesExpired','withoutPayroll','agingEquipment']
+        && $attention['withoutPayroll']>=1 && $attention['agingEquipment']>=1 && $attention['unsignedCustodies']>=1
+        && $attention['licensesDue']>=1 && $attention['licensesExpired']>=1,
+        'El tablero cuenta resguardos sin firmar, licencias por vencer y vencidas, responsables sin nómina y equipos antiguos. '.json_encode($attention));
 });
 
 scenario('MariaDB licencias nominativas: tres instalaciones, un cupo y renovación', function () use ($config,$admin,$data) {

@@ -8,6 +8,7 @@ import { LinkButton } from '../shared/LinkButton';
 import type { Session } from '../shared/types';
 import { EquipmentLocations, maintenanceHash, warehouseHash } from './equipment/EquipmentLocations';
 import { LifecycleBoard } from './LifecycleBoard';
+import { AttentionPanel } from './AttentionPanel';
 
 const managementCopy: Record<string, string> = {
   activos: 'Alta, devoluciones, bajas y auditoría',
@@ -88,6 +89,7 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
           {dashboard.error}<button className="text-button" onClick={dashboard.reload}>Reintentar</button>
         </div>
       )}
+      {admin && <AttentionPanel attention={dashboard.data?.attention} loading={dashboard.loading} />}
       <LifecycleBoard totals={deviceTotals} loading={dashboard.loading} availableHref={availableLink} maintenanceHref={maintenanceLink} />
       <div className="control-board">
         <section aria-labelledby="control-equipment-title">

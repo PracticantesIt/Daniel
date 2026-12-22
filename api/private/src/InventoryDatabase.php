@@ -11,7 +11,7 @@ function inventoryDatabase(string $path, array $old, callable $loadNew): array
         || empty($new['db']['database']) || empty($new['db']['user'])
         || strcasecmp($new['db']['database'],$old['db']['database']) === 0
         || strcasecmp($new['db']['user'],$old['db']['user']) === 0) {
-        throw new HttpFailure(503,'Base nueva pendiente de configuración. Puedes volver a Base vieja desde el selector.');
+        throw new HttpFailure(503,'Base nueva pendiente de configuración. Contacta a TI para completar la configuración.');
     }
     // Keep the original cookie, origin and paths for Base vieja.
     $config = array_replace($old, [
