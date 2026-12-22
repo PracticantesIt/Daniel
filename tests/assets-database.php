@@ -485,6 +485,7 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
         check(str_contains($xml,'Activos de apoyo') && str_contains($xml,'000000000000001'), 'Relaciones de apoyo e IMEI en el registro.');
         $transfers = $zip->getFromName('xl/worksheets/sheet4.xml');
         check(str_contains($transfers,'Resguardo firmado de prueba'), 'Evidencia vinculada a la asignación.');
+        check(preg_match('/<c r="J\d+" s="[45]"><v>\d{5}(?:\.\d+)?<\/v><\/c>/',$transfers) === 1, 'Las fechas se exportan como fechas de Excel.');
         check(str_contains($transfers,'REPORTE-TRANSFERENCIA') && str_contains($transfers,'Custodio anterior de reporte') &&
             str_contains($transfers,'Custodio nuevo de reporte'), 'La transferencia muestra ambos custodios.');
         check(substr_count($transfers,'REPORTE-TRANSFERENCIA') === 1,

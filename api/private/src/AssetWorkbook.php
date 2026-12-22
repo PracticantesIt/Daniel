@@ -21,10 +21,26 @@ function assetExcelColumn(int $number): string
     return $column;
 }
 
+/** Convierte 'AAAA-MM-DD' o 'AAAA-MM-DD HH:MM[:SS]' en número de serie de Excel; null si no es una fecha válida. */
+function workbookDateSerial(string $value): ?array
+{
+    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/D', $value, $m)) { return null; }
+    $hour = (int)($m[4] ?? 0); $minute = (int)($m[5] ?? 0); $second = (int)($m[6] ?? 0);
+    if ((int)$m[1] < 1901 || !checkdate((int)$m[2], (int)$m[3], (int)$m[1]) || $hour > 23 || $minute > 59 || $second > 59) { return null; }
+    $days = intdiv(gmmktime(0, 0, 0, (int)$m[2], (int)$m[3], (int)$m[1]) - gmmktime(0, 0, 0, 12, 30, 1899), 86400);
+    $fraction = ($hour * 3600 + $minute * 60 + $second) / 86400;
+    return [rtrim(rtrim(sprintf('%.10F', $days + $fraction), '0'), '.'), isset($m[4])];
+}
+
 function assetWorksheet(array $columns, iterable $rows): string
 {
     $lastColumn = assetExcelColumn(count($columns));
     $priority = 0;
+    $dateColumns = [];
+    foreach ($columns as $index => $column) {
+        if (preg_match('/fecha|desde|hasta|\(UTC\)|inicio|fin de|vencimiento|verificación|asignada|liberada|renovación|^registro|compra|llegada/iu', $column)
+            && !preg_match('/evidencia|referencia|código|serie|cuenta/iu', $column)) { $dateColumns[$index] = true; }
+    }
     $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         . '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
@@ -42,7 +58,7 @@ function assetWorksheet(array $columns, iterable $rows): string
         $xml .= '<col min="' . $index . '" max="' . $index . '" width="' . $width . '" customWidth="1"/>';
     }
     $xml .= '</cols><sheetData>';
-    $writeRow = static function (int $number, array $values): string {
+    $writeRow = static function (int $number, array $values) use ($dateColumns): string {
         $section = count($values) === 1 && is_string($values[0]) && str_starts_with($values[0], '§');
         if ($section) { $values = [substr($values[0], 2)]; }
         $row = '<row r="' . $number . '"' . ($number === 1 ? ' ht="34" customHeight="1"' : '') . '>';
@@ -55,6 +71,10 @@ function assetWorksheet(array $columns, iterable $rows): string
             $ref = assetExcelColumn($i + 1) . $number;
             if (is_int($value)) {
                 $row .= '<c r="' . $ref . '" s="2"><v>' . $value . '</v></c>';
+                continue;
+            }
+            if ($number > 1 && isset($dateColumns[$i]) && is_string($value) && ($date = workbookDateSerial($value)) !== null) {
+                $row .= '<c r="' . $ref . '" s="' . ($date[1] ? 5 : 4) . '"><v>' . $date[0] . '</v></c>';
                 continue;
             }
             $row .= '<c r="' . $ref . '" t="inlineStr" s="' . $style
@@ -358,6 +378,7 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
             }
         }
         $styles = $prologue . '<styleSheet xmlns="' . $main . '">'
+            . '<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm"/></numFmts>'
             . '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>'
             . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
             . '<font><b/><sz val="12"/><color rgb="FF123C60"/><name val="Calibri"/></font></fonts>'
@@ -368,10 +389,12 @@ function assetWorkbook(array $report, string $kind = 'equipos'): DocumentDownloa
             . '<border><left style="thin"><color rgb="FFBFC8D2"/></left><right style="thin"><color rgb="FFBFC8D2"/></right>'
             . '<top style="thin"><color rgb="FFBFC8D2"/></top><bottom style="thin"><color rgb="FFBFC8D2"/></bottom><diagonal/></border></borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>'
-            . '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs>'
+            . '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+            . '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf>'
+            . '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top"/></xf></cellXfs>'
             . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             . '<dxfs count="3">'
             . '<dxf><font><b/><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'
