@@ -254,7 +254,7 @@ function handleEquipment(string $method, string $path, array $query, array $body
         return [200,$repo->equipmentResponsibles(queryText($query,'q',260),$id)];
     }
     if ($method==='GET' && $path==='/equipment') { return [200,$repo->equipmentPage($query)]; }
-    if ($method==='GET' && preg_match('#^/equipment/reports/(purchases|phones)$#D',$path,$report)) {
+    if ($method==='GET' && preg_match('#^/equipment/reports/(purchases|phones|payroll)$#D',$path,$report)) {
         return [200,$repo->equipmentReport($report[1],$query)];
     }
     if ($method==='GET' && preg_match('#^/equipment/([1-9][0-9]{0,19})/delivery-label$#D',$path,$label)) {

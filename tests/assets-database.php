@@ -1020,6 +1020,17 @@ scenario('MariaDB compras y directorio: fecha e identidad fijas, altas disponibl
     $directory = $data($api('GET','/equipment/reports/phones',[],['q'=>'4429918844'],true));
     check($directory['total']===2 && array_column($directory['items'],'payroll')===['00030294','00030295']
         && $directory['items'][0]['phone']==='+524429918844','Un teléfono compartido aparece para ambas personas con línea vigente.');
+    check($data($api('GET','/equipment/reports/payroll',[],['q'=>'COMPRA-TELEFONO-01']))['total']===0,
+        'El reporte de nómina no incluye a quien ya tiene nómina.');
+    $migration->prepare('UPDATE responsables SET numero_nomina=NULL WHERE numero_nomina=?')->execute(['00030295']);
+    try {
+        $missing = $data($api('GET','/equipment/reports/payroll',[],['q'=>'COMPRA-TELEFONO-01'],true));
+        check($missing['total']===1 && $missing['items'][0]['id']===$cell['id'] && $missing['items'][0]['payroll']===null,
+            'El reporte lista a la persona con equipo vigente y sin nómina.');
+    } finally {
+        $migration->prepare('UPDATE responsables SET numero_nomina=? WHERE numero_nomina IS NULL AND nombre=?')
+            ->execute(['00030295',$directory['items'][1]['person']]);
+    }
 });
 
 scenario('MariaDB licencias nominativas: tres instalaciones, un cupo y renovación', function () use ($config,$admin,$data) {

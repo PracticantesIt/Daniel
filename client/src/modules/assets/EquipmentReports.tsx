@@ -8,10 +8,11 @@ import { deviceType, downloadCsv, parsePage, typeLabels } from '../../shared/rec
 import { entityId, errorMessage, nullableText, object, text } from '../../shared/types';
 import { calendarDate } from './assetModel';
 
-const reports = { purchases: 'Compras de equipos', phones: 'Directorio de celulares' } as const;
+const reports = { purchases: 'Compras de equipos', phones: 'Directorio de celulares', payroll: 'Responsables sin nómina' } as const;
 type Report = keyof typeof reports;
 const purchaseColumns = ['Responsable', 'Nómina', 'Área', 'Equipo', 'Tipo', 'ID', 'Serie', 'Fecha de compra'];
 const phoneColumns = ['Usuario', 'Nómina', 'Área', 'Número de teléfono', 'Equipo', 'ID'];
+const payrollColumns = ['Responsable', 'Área', 'Equipo', 'Tipo', 'ID', 'Serie'];
 
 function parseReport(value: unknown) {
   return parsePage(value, (item) => {
@@ -25,8 +26,10 @@ function parseReport(value: unknown) {
 }
 
 export function EquipmentReports({ onExpired }: { onExpired: () => void }) {
-  const [report, setReport] = useState<Report>(() => new URLSearchParams(window.location.hash.split('?')[1]).get('report')
-    === 'phones' ? 'phones' : 'purchases');
+  const [report, setReport] = useState<Report>(() => {
+    const requested = new URLSearchParams(window.location.hash.split('?')[1]).get('report');
+    return requested === 'phones' || requested === 'payroll' ? requested : 'purchases';
+  });
   return <section aria-label="Reportes de inventario">
     <div className="registry-tabs" aria-label="Tipo de reporte">
       {Object.entries(reports).map(([key, label]) =>
@@ -52,10 +55,11 @@ function ReportTable({ report, onExpired }: { report: Report; onExpired: () => v
   const params = new URLSearchParams({ q:search, ...(purchases ? { type,from,to } : {}) });
   const endpoint = '/equipment/reports/' + report + '?' + params;
   const result = useResource(invalidRange ? null : endpoint + '&page=' + page,parseReport,onExpired);
-  const headers = purchases ? purchaseColumns : phoneColumns;
+  const headers = purchases ? purchaseColumns : report === 'payroll' ? payrollColumns : phoneColumns;
   const values = (row: ReturnType<typeof parseReport>['items'][number], exporting = false) => purchases
     ? [row.person ?? 'Sin responsable',row.payroll,row.area,row.model,typeLabels[row.type],equipmentFolio(row.id),row.serial,
         exporting ? row.purchaseDate : calendarDate(row.purchaseDate)]
+    : report === 'payroll' ? [row.person,row.area,row.model,typeLabels[row.type],equipmentFolio(row.id),row.serial]
     : [row.person,row.payroll,row.area,displayPhoneNumber(row.phone ?? ''),row.model,equipmentFolio(row.id)];
   async function exportReport() {
     setExporting(true);
@@ -63,7 +67,7 @@ function ReportTable({ report, onExpired }: { report: Report; onExpired: () => v
     try {
       const exported = parseReport(await api(endpoint+'&export=1'));
       downloadCsv(headers,exported.items.map((row) => values(row,true)),
-        purchases ? 'compras-equipos.csv' : 'directorio-celulares.csv');
+        purchases ? 'compras-equipos.csv' : report === 'payroll' ? 'responsables-sin-nomina.csv' : 'directorio-celulares.csv');
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status === 401) onExpired();
       else setError(errorMessage(failure));
@@ -73,7 +77,7 @@ function ReportTable({ report, onExpired }: { report: Report; onExpired: () => v
     <div className="list-toolbar">
       <label className="registry-search"><Search size={17} aria-hidden="true" />
         <input className="form-input" type="search" aria-label="Buscar en el reporte" value={query} maxLength={100}
-          placeholder={purchases ? 'Usuario, nómina, modelo o serie' : 'Usuario, nómina o número de teléfono'}
+          placeholder={purchases ? 'Usuario, nómina, modelo o serie' : report === 'payroll' ? 'Responsable, área, modelo o serie' : 'Usuario, nómina o número de teléfono'}
           onChange={(event) => setQuery(event.target.value)} />
       </label>
       {purchases && <>
@@ -102,7 +106,7 @@ function ReportTable({ report, onExpired }: { report: Report; onExpired: () => v
     </p>}
     {!invalidRange && !result.error && (result.loading || !result.data?.items.length
       ? <EmptyState loading={result.loading} title="Sin resultados"
-        hint={purchases ? 'El reporte incluye equipos con fecha de compra registrada.' : 'El directorio incluye teléfonos con usuario y línea vigentes.'} />
+        hint={purchases ? 'El reporte incluye equipos con fecha de compra registrada.' : report === 'payroll' ? 'Todas las personas con equipo vigente ya tienen nómina.' : 'El directorio incluye teléfonos con usuario y línea vigentes.'} />
       : <div className="table-scroll">
         <table className="records-table registry-table">
           <thead><tr>{headers.map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>

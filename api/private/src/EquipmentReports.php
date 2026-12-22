@@ -40,6 +40,13 @@ trait ReadsEquipmentReports
             if ($from !== '') { $sql .= " AND $date>=?"; $args[] = assetDate($from); }
             if ($to !== '') { $sql .= " AND $date<=?"; $args[] = assetDate($to); }
             $order = ' ORDER BY (responsable_id IS NULL),responsable,fecha_compra DESC,equipo_id,responsable_id';
+        } elseif ($report === 'payroll') {
+            $sql = "SELECT $columns,NULL AS fecha_compra,NULL AS telefono $inventory
+                JOIN asignaciones a ON a.equipo_id=e.id AND a.vigente=1
+                JOIN responsables r ON r.id=a.responsable_id AND r.activo=1 AND r.tipo='PERSONA'
+                JOIN areas ar ON ar.id=a.area_id
+                WHERE s.codigo NOT IN ('BAJA','LEGADO_3')".($this->hasIdentitySchema() ? ' AND r.numero_nomina IS NULL' : '');
+            $order = ' ORDER BY responsable,responsable_id,equipo_id';
         } else {
             $sql = "SELECT $columns,NULL AS fecha_compra,l.numero_e164 AS telefono $inventory
                 JOIN asignaciones a ON a.equipo_id=e.id AND a.vigente=1
@@ -54,7 +61,7 @@ trait ReadsEquipmentReports
             $sql .= " AND (".$this->responsibleMatches('r')." OR m.nombre LIKE ? ESCAPE '=' OR ar.nombre LIKE ? ESCAPE '='
                 OR CONVERT(e.numero_serie USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='";
             array_push($args,...array_fill(0,5,searchLike($pattern)));
-            if (!$purchases) { $sql .= " OR CONVERT(l.numero_e164 USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='"; $args[] = searchLike($pattern); }
+            if ($report === 'phones') { $sql .= " OR CONVERT(l.numero_e164 USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='"; $args[] = searchLike($pattern); }
             $sql .= ')';
         }
         $map = static fn(array $row): array => [
