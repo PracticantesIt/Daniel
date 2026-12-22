@@ -27,9 +27,9 @@ import { api } from '../../shared/api';
 import { equipmentGuides } from '../../shared/sectionGuides';
 
 const identificationNotes: Record<DeviceType, string> = {
-  LAPTOP: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
-  PC: 'Números de serie únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
-  TELEFONO: 'IMEI únicos. Las reasignaciones y bajas quedan registradas en el histórico.',
+  LAPTOP: 'Números de serie únicos. Las asignaciones y bajas quedan registradas en el histórico.',
+  PC: 'Números de serie únicos. Las asignaciones y bajas quedan registradas en el histórico.',
+  TELEFONO: 'IMEI únicos. Las asignaciones y bajas quedan registradas en el histórico.',
   OTRO: 'Cada dispositivo conserva su histórico de asignaciones y bajas.',
 };
 
