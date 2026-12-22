@@ -84,6 +84,21 @@ try{
             $rename->execute([$record['responsible'],$record['responsibleId']]);
         }
     });
+    scenario('MariaDB resguardos: edita fecha, importe y modelo y regenera el documento',function()use($repo,$actor,$equipment,$body,$fixture,$pdo){
+        $request=array_replace($body,['priceId'=>null,'savePrice'=>false,'priceLabel'=>null,'amount'=>'1500.00']);
+        $generated=$repo->generateCustody($actor,$equipment,$request,$fixture['template'],'editar-fixture');
+        $id=new Inventory\EntityId($generated->documentId);
+        $archive=(bool)$pdo->query("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='resguardos' AND COLUMN_NAME='pdf_sha256'")->fetchColumn();
+        if($archive){$pdo->prepare('UPDATE resguardos SET pdf=?,pdf_sha256=UNHEX(SHA2(?,256)) WHERE id=?')->execute(['%PDF-viejo','%PDF-viejo',$id->value]);}
+        $edited=$repo->editCustody($actor,$id,['date'=>'2026-03-04','amount'=>'1800.50','model'=>'Modelo corregido'],$fixture['template'],'editar-resguardo');
+        check($edited['amount']==='1800.50'&&$edited['model']==='Modelo corregido'&&$edited['date']==='2026-03-04','cambios guardados');
+        $row=$pdo->query('SELECT archivo_sha256,archivo'.($archive?',pdf,pdf_sha256':'').' FROM resguardos WHERE id='.(int)$id->value)->fetch();
+        if($archive){check($row['pdf']===null&&$row['pdf_sha256']===null,'el PDF anterior se invalida');}
+        check(hash_equals($row['archivo_sha256'],hash('sha256',$row['archivo'])),'Word regenerado íntegro');
+        check($repo->custodyDownload($id)->bytes!==$generated->bytes,'el Word cambió');
+        check((int)$pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion='RESGUARDO_EDITADO'")->fetchColumn()>=1,'auditoría');
+        try{$repo->editCustody($actor,$id,['date'=>'2026-03-04','amount'=>'1','model'=>'X','extra'=>1],$fixture['template'],'editar-extra');throw new RuntimeException('campo extra aceptado');}catch(Inventory\HttpFailure $e){check($e->status===400,'rechaza campos extra');}
+    });
     scenario('MariaDB resguardos: rechaza precio desactivado, precio alterado, versión y modelo ajeno',function()use($repo,$actor,$equipment,$body,$fixture,$price,$pdo){
         $count=(int)$pdo->query('SELECT COUNT(*) FROM resguardos')->fetchColumn();
         foreach([['priceId'=>$price['id'],'amount'=>'7100'],['version'=>'2000-01-01 00:00:00.000000']]as$change){try{$repo->generateCustody($actor,$equipment,array_replace($body,$change),$fixture['template'],'fixture');throw new RuntimeException('aceptado');}catch(Inventory\HttpFailure $e){check($e->status===409,'conflicto');}}

@@ -11,6 +11,7 @@ import { assetHref } from './assetModel';
 import { parseCustodyLibrary, parseSignedCustodies } from './operationalModel';
 import { equipmentFolio, normalizeEquipmentFolio } from '../../shared/inventoryDatabase';
 import { CustodyLinksDialog } from './CustodyLinksDialog';
+import { CustodyEditForm } from './CustodyEditForm';
 import { parseCustodyConfirmations } from '../../shared/custodyConfirmation';
 
 function AuditSearch({ query, onSearch, children }: { query: string; onSearch: (q: string) => void; children?: ReactNode }) {
@@ -35,6 +36,7 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
   const [assignment, setAssignment] = useState('');
   const [document, setDocument] = useState<EntityId | null>(null);
   const [links, setLinks] = useState<EntityId | null>(null);
+  const [editing, setEditing] = useState<EntityId | null>(null);
   const [legacy, setLegacy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -191,6 +193,10 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                     onClick={() => void prepareOriginal(item.id)}><FileText size={15} aria-hidden="true" /> Preparar PDF</button>}
                   <LinkButton href={apiPath('/custody/'+item.id)} download>Descargar Word</LinkButton>
                 </>}
+                {item.kind === 'resguardo' && !item.signedId && !item.signedByLinkAt && !item.confirmed && !item.closed && <button
+                  type="button" className="text-button" disabled={busy} onClick={() => { setEditing(item.id); setDocument(null); setFile(null); }}>
+                  Editar datos
+                </button>}
                 {item.kind === 'resguardo' && !item.signedId && !item.signedByLinkAt && item.linked && !item.closed && <button type="button" className="text-button"
                   disabled={busy} onClick={() => { setDocument(item.id); setFile(null); setError(''); }}>
                   <Upload size={16} /> Subir PDF firmado
@@ -200,6 +206,9 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                   <Link2 size={16} aria-hidden="true" /> {item.signedByLinkAt || item.signedId ? 'Ver firmas' : 'Enviar para firma'}
                 </button>}
               </div>
+              {editing === item.id && <CustodyEditForm id={item.id} session={session} onExpired={onExpired}
+                onCancel={() => setEditing(null)}
+                onSaved={() => { setEditing(null); setNotice('Resguardo actualizado. Prepara el PDF de nuevo antes de enviarlo a firma.'); reload(); }} />}
               {selectedDocument?.id === item.id && item.kind === 'resguardo' && (
                 <form className="signed-upload" onSubmit={upload}>
                   {fileField}

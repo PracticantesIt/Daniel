@@ -11,6 +11,7 @@ interface CustodyRepository
     public function savePrice(UserId $actor, ?EntityId $id, array $body, string $requestId): array;
     public function generateCustody(UserId $actor, EntityId $equipment, array $body, CustodyTemplate $template, string $requestId): DocumentDownload;
     public function custodyList(EntityId $equipment): array;
+    public function editCustody(UserId $actor, EntityId $id, array $body, CustodyTemplate $template, string $requestId): array;
     public function custodyDownload(EntityId $id): DocumentDownload;
     public function custodySnapshot(EntityId $id): array;
     public function archiveCustodyPdf(UserId $actor, EntityId $id, string $bytes, string $requestId): void;
@@ -145,6 +146,41 @@ trait ManagesCustody
         return array_map(static fn(array $r):array=>['id'=>(string)$r['id'],'date'=>$r['fecha'],'model'=>$r['modelo_texto'],'amount'=>(string)$r['importe'],'currency'=>$r['moneda'],'createdAt'=>$r['creado_en']],
             $this->query('SELECT id,fecha,modelo_texto,COALESCE(precio_monto,precio_mxn) AS importe,moneda,creado_en FROM resguardos WHERE equipo_id=? ORDER BY id DESC LIMIT 30',[$equipment->value])->fetchAll());
     }
+    /** Corrige fecha, importe o modelo de un resguardo que aún no entra a firma; el PDF guardado se invalida. */
+    public function editCustody(UserId $actor, EntityId $id, array $body, CustodyTemplate $template, string $requestId): array
+    {
+        exactFields($body,['date','amount','model']);
+        $fields=CustodyFields::parse($body);
+        return $this->transaction(function () use ($actor,$id,$fields,$template,$requestId): array {
+            $this->lockInventory();
+            $this->lockEditor($actor);
+            $row=$this->query('SELECT * FROM resguardos WHERE id=? FOR UPDATE',[$id->value])->fetch();
+            if (!$row) { throw new HttpFailure(404,'Resguardo no encontrado.'); }
+            $locked=($this->hasCustodyArchive() && $this->query('SELECT 1 FROM resguardos_firmados WHERE resguardo_id=? LIMIT 1',[$id->value])->fetchColumn())
+                || ($this->hasCustodyConfirmations() && $this->query('SELECT 1 FROM resguardo_confirmaciones WHERE resguardo_id=? LIMIT 1',[$id->value])->fetchColumn())
+                || ($this->hasCustodyMailSchema() && $this->query('SELECT 1 FROM resguardo_correos WHERE resguardo_id=? LIMIT 1',[$id->value])->fetchColumn())
+                || ($this->hasCustodyMailSchema() && $row['firmado_por_enlace_en'] !== null);
+            if ($locked) {
+                throw new HttpFailure(409,'Este resguardo ya se envió a firma o está firmado. Genera uno nuevo para corregirlo.');
+            }
+            $snapshot=$row['datos_equipo']===null ? null : json_decode($row['datos_equipo'],true,16,JSON_THROW_ON_ERROR);
+            if (!is_array($snapshot)) { throw new HttpFailure(409,'Este resguardo es anterior al registro de datos. Genera uno nuevo.'); }
+            $equipmentData=CustodyEquipment::fromSnapshot($snapshot);
+            $template=$template->forEquipmentType($equipmentData->type);$currency=$template->currency();
+            if ($row['moneda']!==$currency->value) { throw new HttpFailure(409,'La moneda del resguardo no coincide con la plantilla. Genera uno nuevo.'); }
+            $fields=new CustodyFields($fields->date,$fields->amount,$fields->model,$equipmentData);
+            $bytes=$template->render($fields);
+            $old=['date'=>$row['fecha'],'model'=>$row['modelo_texto'],'amount'=>(string)($row['precio_monto'] ?? $row['precio_mxn'])];
+            $sameAmount=$old['amount']===$fields->amount->value;
+            $this->query('UPDATE resguardos SET fecha=?,modelo_texto=?,precio_monto=?,precio_mxn=?,precio_id=?,plantilla_sha256=?,archivo_sha256=?,archivo=?'
+                .($this->hasCustodyArchive() ? ',pdf=NULL,pdf_sha256=NULL' : '').' WHERE id=?',
+                [$fields->date,$fields->model,$fields->amount->value,$currency===Currency::MXN ? $fields->amount->value : null,
+                    $sameAmount ? $row['precio_id'] : null,$template->sourceHash(),hash('sha256',$bytes),$bytes,$id->value]);
+            $this->changeAudit('RESGUARDO_EDITADO','resguardos',$id->value,$actor,$old,
+                ['date'=>$fields->date,'model'=>$fields->model,'amount'=>$fields->amount->value],$requestId,(string)$row['equipo_id']);
+            return $this->custodySnapshot($id);
+        });
+    }
     public function custodyDownload(EntityId $id): DocumentDownload
     {
         $row=$this->query('SELECT archivo,archivo_sha256 FROM resguardos WHERE id=?',[$id->value])->fetch();
@@ -226,6 +262,7 @@ function handleCustody(string $method,string $path,array $query,array $body,Cust
         if ($method==='GET') { queryFields($query,[]);return [200,$repo->custodySnapshot(new EntityId($m[1]))]; }
     } elseif (preg_match('#^/custody/([1-9][0-9]{0,19})$#D',$path,$m)) {
         if ($method==='GET') { return [200,$repo->custodyDownload(new EntityId($m[1]))]; }
+        if ($method==='PATCH') { return [200,$repo->editCustody($actor,new EntityId($m[1]),$body,new CustodyTemplate(),$requestId)]; }
     } else { throw new HttpFailure(404,'Recurso no encontrado.'); }
     throw new HttpFailure(405,'Método no permitido.');
 }

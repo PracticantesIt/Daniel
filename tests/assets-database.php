@@ -1254,6 +1254,12 @@ scenario('MariaDB resguardos por correo: vincula el destinatario, reintenta y ar
     } catch (Inventory\HttpFailure $failure) { check($failure->status===409,'Un resguardo con PDF firmado no envía enlaces por correo.'); }
     $paperRows->execute([$paper->documentId]);
     check((int)$paperRows->fetchColumn()===0,'Rechazar el enlace no deja confirmaciones pendientes.');
+    foreach ([$paper->documentId,$copy->documentId] as $signedDocument) {
+        try {
+            $repo->editCustody($actor,new Inventory\EntityId($signedDocument),['date'=>'2026-12-01','amount'=>'1.00','model'=>'Edición bloqueada'],new Inventory\CustodyTemplate(),'edit-signed');
+            throw new RuntimeException('Debía bloquear la edición.');
+        } catch (Inventory\HttpFailure $failure) { check($failure->status===409,'Un resguardo firmado no se edita.'); }
+    }
 });
 
 scenario('MariaDB acta por correo: envía y firma la revisión exacta sin cerrar la devolución', function () use ($config,$data,$admin,$reader,$returnInputs,$migration) {

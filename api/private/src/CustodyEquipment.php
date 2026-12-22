@@ -31,6 +31,14 @@ final class CustodyEquipment implements \JsonSerializable
         $line=preg_match('/^\+52([1-9][0-9]{9})$/D',$number,$matches)===1?$matches[1]:$number;
         return new self($r['type'],$r['responsible']??'',$r['serial']??'',$r['hostname']??'',$r['description']??'',$r['stateName'],$accessories,$quantity,$jobTitle,$signers,$signers ? array_column($r['imeis'],'value') : [],$signers ? $line : '');
     }
+    /** Reconstruye la captura guardada del equipo para volver a generar el documento sin leer datos vivos. */
+    public static function fromSnapshot(array $data): self
+    {
+        $text = static fn(string $key): string => is_string($data[$key] ?? null) ? $data[$key] : '';
+        return new self($text('type'),$text('recipient'),$text('serial'),$text('hostname'),$text('specifications'),
+            $text('condition'),$text('accessories'),$text('accessoryCount'),$text('jobTitle'),
+            is_array($data['signers'] ?? null) ? $data['signers'] : [],is_array($data['imeis'] ?? null) ? $data['imeis'] : [],$text('line'));
+    }
     public function jsonSerialize(): array { return ['type'=>$this->type,'recipient'=>$this->recipient,'jobTitle'=>$this->jobTitle,'serial'=>$this->serial,'hostname'=>$this->hostname,'specifications'=>$this->specifications,'condition'=>$this->condition,'accessories'=>$this->accessories,'accessoryCount'=>$this->accessoryCount,'signers'=>$this->signers,'imeis'=>$this->imeis,'line'=>$this->line]; }
     public function devicePhrase(): string { return match($this->type){'LAPTOP'=>' cómputo portátil (Laptop) para','PC'=>' cómputo de escritorio (PC) para',default=>' cómputo o dispositivo para'}; }
     public function receiptPhrase(): string { return match($this->type){'LAPTOP'=>'Resguardo el siguiente equipo de computo portátil recibido:','PC'=>'Resguardo el siguiente equipo de cómputo de escritorio recibido:',default=>'Resguardo el siguiente dispositivo recibido:'}; }
