@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Archive, FileText, Pause, PenLine, Play, RotateCcw, ShoppingCart, UserRound } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { inventoryBase, inventoryBaseLabel } from '../../shared/inventoryDatabase';
 import { LinkButton } from '../../shared/LinkButton';
 import './help.css';
 
@@ -81,15 +80,6 @@ export function HelpPage() {
       </section>
 
       <div className="help-columns">
-        <section className="help-card" aria-labelledby="help-bases-title">
-          <h2 id="help-bases-title">Dos bases, un solo sistema</h2>
-          <p>Cada pestaña trabaja con una base a la vez. Usa el interruptor de la cabecera para cambiar; el color te recuerda en cuál estás.</p>
-          <ul className="help-bases">
-            <li data-base="vieja" aria-current={inventoryBase === 'vieja'}><span className="help-dot" /><div><strong>Base vieja</strong><small>Color ámbar. Folios como 1-42.</small></div></li>
-            <li data-base="nueva" aria-current={inventoryBase === 'nueva'}><span className="help-dot" /><div><strong>Base nueva</strong><small>Color verde. Folios como 2-42.</small></div></li>
-          </ul>
-          <p className="help-note">Ahora estás en <strong>{inventoryBaseLabel}</strong>. Al cambiar de base, el sistema vuelve a Inicio y recarga los datos de esa base.</p>
-        </section>
         <section className="help-card" aria-labelledby="help-access-title">
           <h2 id="help-access-title">Acceso</h2>
           <p>Lo que puedes hacer depende del acceso de tu cuenta: algunas cuentas consultan y otras también editan.</p>

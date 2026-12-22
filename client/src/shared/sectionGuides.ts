@@ -128,7 +128,6 @@ const guides: Readonly<Record<ModuleKey, SectionGuideDefinition>> = {
     steps: [
       { title: 'Elige una etapa', description: 'Selecciona una de las seis etapas, de la compra a la baja, o deja que el recorrido avance solo. Puedes pausarlo cuando quieras.' },
       { title: 'Revisa dónde se hace', description: 'Cada etapa indica la sección y la acción que la completan, con un enlace directo.' },
-      { title: 'Confirma tu base', description: 'Verifica si trabajas en Base vieja o Base nueva. Cada una tiene su color y su prefijo de folio.' },
     ],
   },
   activos: {

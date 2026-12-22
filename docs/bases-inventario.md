@@ -1,3 +1,5 @@
+> **Actualización:** la aplicación ya no ofrece la Base vieja. El selector se retiró y la interfaz trabaja siempre con la Base nueva (`/api/nueva`, folios `2-`). Los datos de la Base vieja no se borraron: siguen en MariaDB y se eliminan desde Hostinger cuando se decida. Lo que sigue describe el esquema histórico.
+
 # Bases de Inventario IT
 
 El interruptor **Base vieja / Base nueva** de la cabecera determina qué base usa la pestaña. La base activa también se distingue por color: ámbar para Base vieja y verde para Base nueva, en el interruptor, en la franja superior de la cabecera y en el prefijo de los folios. La aplicación abre una sesión propia para cada base. Al alternar entre dos sesiones activas, la aplicación carga la vista de la base elegida. La Base vieja usa el acceso que ya existía.

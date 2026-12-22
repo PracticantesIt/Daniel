@@ -1,9 +1,8 @@
 import { parseSession } from './types';
 import { recordSessionResponse, sessionGeneration, sessionRenewedEvent } from './sessionState';
-import { inventoryBase } from './inventoryDatabase';
 
 export const base = import.meta.env.BASE_URL;
-export const apiPath = (endpoint: string) => base + (inventoryBase === 'nueva' ? 'api/nueva' : 'api') + endpoint;
+export const apiPath = (endpoint: string) => base + 'api/nueva' + endpoint;
 export class ApiError extends Error {
   constructor(
     message: string,

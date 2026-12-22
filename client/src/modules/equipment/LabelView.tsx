@@ -2,7 +2,7 @@ import { base } from '../../shared/api';
 import { parseLabelQr } from '../../shared/labelQr';
 import { Brand } from '../../shared/UI';
 import { ThemeToggle } from '../../shared/ThemeToggle';
-import { equipmentFolio, inventoryBase, inventoryBaseLabel } from '../../shared/inventoryDatabase';
+import { equipmentFolio, inventoryBase } from '../../shared/inventoryDatabase';
 
 export function LabelView({ hash }: { hash: string }) {
   const label = parseLabelQr(hash);
@@ -17,7 +17,6 @@ export function LabelView({ hash }: { hash: string }) {
           <>
             <dl>
               <div><dt>ID del equipo</dt><dd>{equipmentFolio(label.id)}</dd></div>
-              <div><dt>Base</dt><dd>{inventoryBaseLabel}</dd></div>
               {label.unlock && (
                 <>
                   <div><dt>Usuario de desbloqueo</dt><dd>{label.unlock.username}</dd></div>

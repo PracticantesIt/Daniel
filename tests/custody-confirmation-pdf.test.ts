@@ -21,7 +21,7 @@ async function render(people: ReturnType<typeof person>[], mutate: Partial<{ com
   const bytes = await original();
   const context = { documentId: '7', date: '2026-12-21', model: 'HP ELITEBOOK 630 G11', originalHash: await sha256(bytes), complete: true, people, ...mutate };
   return { bytes, output: await renderCustodyConfirmation(bytes as Uint8Array<ArrayBuffer>, context,
-    asset('fonts/LiberationSans-Regular.ttf'), asset('fonts/LiberationSans-Bold.ttf'), asset('grammer-logo.png'), '1-7') };
+    asset('fonts/LiberationSans-Regular.ttf'), asset('fonts/LiberationSans-Bold.ttf'), asset('grammer-logo.png'), '2-7') };
 }
 
 test('Constancia: la hora de la firma se fija en Querétaro sin importar el navegador', () => {

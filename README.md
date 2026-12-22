@@ -12,7 +12,7 @@ Aplicación web interna para llevar el inventario de equipos y licencias de TI: 
 - **Histórico:** auditoría de solo lectura con detalle Antes/Después.
 - **Base de conocimiento:** artículos en Markdown.
 - **Admins:** cuentas de acceso con roles `ADMIN`, `TECNICO` y `LECTOR`.
-- **Bases:** selector entre *Base vieja* y *Base nueva*, cada una con su propia sesión.
+- **Base:** la interfaz trabaja solo con la *Base nueva*; la Base vieja se retiró de la aplicación (ver `docs/bases-inventario.md`).
 
 ## Empezar
 
