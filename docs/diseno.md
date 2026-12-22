@@ -35,6 +35,7 @@ Las fuentes se sirven desde `client/src/fonts/` porque la política de seguridad
 | Hoja de ajustes del rediseño | `client/src/styles/rediseno.css` |
 | Botones, campos, tablas, píldoras, mensajes, pestañas y diálogos (única definición) | `client/src/styles/sistema.css` |
 | Cabecera, menú, guía, barra de herramientas y tabla de equipos, con sus menús de columnas y de acciones de fila (única hoja que las define) | `client/src/styles/espacio.css` |
+| Inicio: cabecera con degradado, tarjetas de resumen que la solapan, mosaico de dispositivos y accesos de gestión (única hoja que los define) | `client/src/styles/inicio.css` |
 | Interruptor de base | `client/src/shared/DatabaseSelector.tsx` |
 | Pista animada del recorrido (login) | `client/src/shared/LifecycleTrack.tsx` |
 | Tablero «Dónde están los equipos» | `client/src/modules/LifecycleBoard.tsx` |
@@ -51,3 +52,4 @@ El tablero del inicio usa solo los totales reales del resumen (disponibles, asig
 4. Inicio con el tablero de ciclo de vida.
 5. Página Cómo funciona.
 6. Navegación, tablas y estados.
+7. Rediseño v2: menú lateral oscuro con punto ámbar en la sección activa, fondo `#eef3f8`, tarjetas de 20 a 24 px sin borde con sombra suave, títulos de 36 px, tarjetas de resumen que solapan la cabecera del inicio y entradas escalonadas.

@@ -12,12 +12,12 @@
 
   /* Superficies y texto (modo claro, fuera del espacio de trabajo) */
   --ui-surface: #ffffff;
-  --ui-canvas: #f3f7fb;
+  --ui-canvas: #eef3f8;
   --ui-soft: #edf5fc;
   --ui-border: #dce7f0;
   --ui-ink: #173b58;
   --ui-secondary: #526f86;
-  --ui-shadow: 0 7px 24px #143d5e07;
+  --ui-shadow: 0 1px 2px rgba(16, 48, 74, .06), 0 14px 30px -20px rgba(16, 48, 74, .25);
   --ui-radius: 14px;
   --ui-header-height: 82px;
 

@@ -79,7 +79,6 @@
     .detail-grid dd, .detail-section h3, .audit-comparison h3, .article-title,
     .knowledge-content, .knowledge-content h1, .knowledge-content h2,
     .knowledge-content h3, .workspace .data-table td, .catalog-summary strong,
-    .control-hero h1, .control-metric h2, .control-management-link strong,
     .registry-facts dt, .workspace .clippy-step h3, .workspace .clippy-panel-header h2,
     .workspace .knowledge-catalog-panel h2
   ) {
@@ -88,11 +87,6 @@
 
   :root[data-theme='dark'] .workspace .knowledge-catalog-table tr.selected-row td{
     background: var(--theme-selected);
-  }
-
-  :root[data-theme='dark'] .control-hero {
-    background: linear-gradient(113deg, #142535 10%, #19344b 60%, #1a405c 100%);
-    border-color: var(--ui-border);
   }
 
   :root[data-theme='dark'] .workspace :is(.dialog-actions .equipment-remove-button, .knowledge-catalog-actions .knowledge-catalog-remove) {
@@ -109,7 +103,7 @@
     box-shadow: 0 6px 0 var(--ui-surface);
   }
 
-  :root[data-theme='dark'] :is(.control-tile-bar, .workspace .section-loading > .loading-block) {
+  :root[data-theme='dark'] .workspace .section-loading > .loading-block {
     background: var(--ui-soft);
   }
 }
@@ -174,23 +168,6 @@
   .login-layout{ backdrop-filter: blur(12px); }
   .login-panel { background: rgb(250 253 255 / 76%); }
   :root[data-theme='dark'] .login-panel { background: #142a3c; }
-  .workspace .control-hero {
-    border: 1px solid var(--glass-edge);
-    border-radius: 23px;
-    box-shadow: var(--glass-shadow);
-  }
-  .workspace :is(.control-metric, .control-tile) {
-    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
-  }
-  .workspace :is(.control-metric, .control-tile):hover {
-    border-color: #9bc9e5;
-    box-shadow: 0 16px 32px rgb(28 96 145 / 16%), inset 0 1px rgb(255 255 255 / 85%);
-    transform: translateY(-2px);
-  }
-  :root[data-theme='dark'] .workspace :is(.control-metric, .control-tile):hover {
-    border-color: #6295b3;
-    box-shadow: 0 14px 30px rgb(0 0 0 / 30%), inset 0 1px rgb(191 225 246 / 18%);
-  }
   .theme-toggle{
     border-color: var(--glass-control-edge);
     border-radius: var(--radius-lg);
@@ -217,10 +194,6 @@
     border-radius: var(--radius-lg);
     box-shadow: 0 14px 32px rgb(21 71 108 / 20%), inset 0 1px rgb(255 255 255 / 65%);
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace :is(.control-metric, .control-tile):hover { transform: none; }
 }
 
 /* Tabla de equipos en teléfono y tableta: cada fila se muestra como tarjeta, con el modelo como

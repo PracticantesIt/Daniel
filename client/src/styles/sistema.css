@@ -56,7 +56,7 @@
   transition: background-color var(--dur-base), border-color var(--dur-base), color var(--dur-base);
 }
 .primary-button, .secondary-button, .danger-button { min-height: var(--control-height); padding: 0 18px; font-size: 15px; }
-.primary-button { border: var(--control-bw) solid var(--blue); background: var(--blue); color: #fff; box-shadow: none; }
+.primary-button { border: var(--control-bw) solid var(--blue); background: var(--blue); color: #fff; box-shadow: 0 10px 20px -12px rgba(0, 85, 140, .75); }
 .primary-button:hover:not(:disabled):not([aria-disabled='true']) { background: var(--deep); border-color: var(--deep); }
 .secondary-button { border: var(--control-bw) solid var(--control-line); background: transparent; color: var(--ui-ink); }
 .secondary-button:hover:not(:disabled):not([aria-disabled='true']) { border-color: var(--control-line-hover); background: var(--ui-soft); }

@@ -20,6 +20,7 @@ import './modules/assets/custody-confirmations.css';
 import './styles/rediseno.css';
 import './styles/sistema.css';
 import './styles/espacio.css';
+import './styles/inicio.css';
 
 // El color de la base activa (ámbar o verde) se aplica desde el elemento raíz.
 document.documentElement.dataset.base = inventoryBase;
