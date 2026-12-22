@@ -165,7 +165,9 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                   {item.signedId && <span className="registry-badge">Firmado</span>}
                   {item.confirmed>0 && <span className="registry-badge">{item.confirmed===item.people
                     ? 'Firmado por enlace' : item.confirmed+' de '+item.people+' firmas'}</span>}
-                  {!item.signedId && !item.confirmed && <span className="registry-badge">Pendiente de firma</span>}
+                  {!item.signedId && !item.confirmed && item.kind === 'resguardo' && (item.closed
+                    ? <span className="registry-badge">Asignación finalizada</span>
+                    : <span className="registry-badge">Pendiente de firma</span>)}
                 </div>
               </div>
               <p>{item.kind === 'devolucion' ? 'Acta de devolución' : 'Resguardo'} ·
@@ -189,11 +191,11 @@ export function SignedCustodySection({ equipment, session, onExpired, onUploaded
                     onClick={() => void prepareOriginal(item.id)}><FileText size={15} aria-hidden="true" /> Preparar PDF</button>}
                   <LinkButton href={apiPath('/custody/'+item.id)} download>Descargar Word</LinkButton>
                 </>}
-                {item.kind === 'resguardo' && !item.signedId && !item.signedByLinkAt && item.linked && <button type="button" className="text-button"
+                {item.kind === 'resguardo' && !item.signedId && !item.signedByLinkAt && item.linked && !item.closed && <button type="button" className="text-button"
                   disabled={busy} onClick={() => { setDocument(item.id); setFile(null); setError(''); }}>
                   <Upload size={16} /> Subir PDF firmado
                 </button>}
-                {item.kind==='resguardo' && item.linked && result.data?.linkConfirmations && (!item.signedId || item.confirmed>0) && <button
+                {item.kind==='resguardo' && item.linked && result.data?.linkConfirmations && (!item.signedId || item.confirmed>0) && (!item.closed || item.confirmed>0 || !!item.signedId) && <button
                   type="button" className="secondary-button" disabled={busy} onClick={() => void openLinks(item.id,item.originalPdf)}>
                   <Link2 size={16} aria-hidden="true" /> {item.signedByLinkAt || item.signedId ? 'Ver firmas' : 'Enviar para firma'}
                 </button>}

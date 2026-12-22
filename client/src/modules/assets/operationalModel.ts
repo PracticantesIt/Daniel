@@ -94,7 +94,7 @@ export function parseCustodyLibrary(value: unknown) {
         typeof row.originalPdf !== 'boolean' || typeof row.linked !== 'boolean') return invalid();
     return { kind, id:entityId(row.id), equipmentId:entityId(row.equipmentId), model:text(row.model),
       responsible:text(row.responsible), actor:text(row.actor), date:text(row.date),
-      signedId:row.signedId === null ? null : entityId(row.signedId), originalPdf:row.originalPdf, linked:row.linked,
+      signedId:row.signedId === null ? null : entityId(row.signedId), originalPdf:row.originalPdf, linked:row.linked, closed:row.closed === true,
       confirmed:integer(row.confirmed ?? 0), people:integer(row.people ?? 0),signedByLinkAt:nullableText(row.signedByLinkAt ?? null) };
   });
   return {...page,linkConfirmations:object(value).linkConfirmations===true};

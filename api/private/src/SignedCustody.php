@@ -148,17 +148,20 @@ trait StoresSignedCustody
                 COALESCE(f.cargado_en,$signedByLink,d.creado_en) AS fecha,f.id AS firmado,
                 d.pdf_sha256 IS NOT NULL AS pdf,$confirmed AS confirmadas,$people AS personas,$signedByLink AS firma_enlace,
                 EXISTS (SELECT 1 FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id) AS vinculado,
+                (EXISTS (SELECT 1 FROM resguardo_asignaciones l WHERE l.resguardo_id=d.id) AND NOT EXISTS (
+                    SELECT 1 FROM resguardo_asignaciones l JOIN asignaciones x ON x.id=l.asignacion_id
+                    WHERE l.resguardo_id=d.id AND x.vigente=1)) AS obsoleto,
                 (SELECT GROUP_CONCAT($payroll SEPARATOR ',') FROM resguardo_asignaciones v
                     JOIN asignaciones a ON a.id=v.asignacion_id JOIN responsables r ON r.id=a.responsable_id
                     WHERE v.resguardo_id=d.id) AS nominas
             FROM resguardos d JOIN usuarios u ON u.id=d.generado_por
             LEFT JOIN resguardos_firmados f ON f.resguardo_id=d.id LEFT JOIN usuarios w ON w.id=f.cargado_por";
-        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,0,0,NULL,1,$payroll
+        $legacy = "SELECT 'firmado',f.id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,f.cargado_en,f.id,0,0,0,NULL,1,0,$payroll
             FROM resguardos_firmados f JOIN asignaciones a ON a.id=f.asignacion_id
             JOIN v_inventario_actual v ON v.id=a.equipo_id JOIN responsables r ON r.id=a.responsable_id
             JOIN usuarios u ON u.id=f.cargado_por WHERE f.resguardo_id IS NULL";
         $returns = "SELECT 'devolucion',e.movimiento_id,a.equipo_id,v.modelo,r.nombre,u.nombre_usuario,
-                e.cargado_en,e.movimiento_id,0,0,0,NULL,1,$payroll
+                e.cargado_en,e.movimiento_id,0,0,0,NULL,1,0,$payroll
             FROM activos_movimientos_evidencias e JOIN activos_devoluciones t ON t.movimiento_id=e.movimiento_id
             JOIN asignaciones a ON a.id=t.asignacion_id JOIN v_inventario_actual v ON v.id=a.equipo_id
             JOIN responsables r ON r.id=a.responsable_id JOIN usuarios u ON u.id=e.cargado_por WHERE 1=1";
@@ -181,7 +184,7 @@ trait StoresSignedCustody
                 'kind'=>$row['clase'],'id'=>(string)$row['id'],'equipmentId'=>(string)$row['equipo_id'],
                 'model'=>$row['modelo'],'responsible'=>$row['responsable'],'actor'=>$row['actor'],'date'=>$row['fecha'],
                 'signedId'=>$row['firmado'] === null ? null : (string)$row['firmado'],
-                'originalPdf'=>(bool)$row['pdf'],'linked'=>(bool)$row['vinculado'],
+                'originalPdf'=>(bool)$row['pdf'],'linked'=>(bool)$row['vinculado'],'closed'=>(bool)$row['obsoleto'],
                 'confirmed'=>(int)$row['confirmadas'],'people'=>(int)$row['personas'],'signedByLinkAt'=>$row['firma_enlace'],
             ]) + ['linkConfirmations'=>$confirmations];
     }
