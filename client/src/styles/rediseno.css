@@ -8,12 +8,7 @@
 :root[data-theme='dark'][data-base='nueva'] { --base-tint: #0f2f2b; --base-ink: #7fd1c3; }
 
 /* Tipografía: títulos en Poppins; texto, botones y folios en DM Sans. */
-.hero h1,
-.login-panel h2,
-.brand-caption strong,
-.workspace :where(h1, h2, h3),
-.workspace .control-tile-label strong,
-.workspace .control-metric-reading strong {
+.hero h1,.login-panel h2,.brand-caption strong,.workspace :where(h1, h2, h3){
   font-family: var(--font-display);
 }
 .workspace td[data-column='id'] { font-variant-numeric: tabular-nums; font-size: 13px; font-weight: 500; }
@@ -248,13 +243,10 @@
 /* La fila seleccionada se marca con el color de la base activa. */
 
 /* Entrada suave de cada sección y de sus tarjetas. */
-.control-tile, .control-management-link { transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast), border-color var(--dur-fast); }
-.control-tile:hover, .control-management-link:hover { transform: translateY(-2px); }
 
 @media (prefers-reduced-motion: reduce) {
   .login-panel{ animation: rd-fade var(--dur-fast) linear both; }
   .base-switch-thumb { transition: none; }
-  .control-tile:hover,.control-management-link:hover{ transform: none; }
 }
 
 /* Convenciones GRAMMER: títulos, controles, botones, píldoras y tablas. */

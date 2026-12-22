@@ -65,7 +65,8 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
             <LinkButton href="#activos">Abrir activos e histórico</LinkButton>
           </div>
         </div>
-        <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
+      </header>
+      <div className="control-metrics" aria-label="Resumen de dispositivos" aria-busy={dashboard.loading}>
           {metrics.map((metric) => {
             const opensNewTab = metric.href === availableLink || metric.href === maintenanceLink;
             return (
@@ -81,8 +82,7 @@ function DeviceDashboard({ session, onExpired }: { session: Session; onExpired: 
               </a>
             );
           })}
-        </div>
-      </header>
+      </div>
       {dashboard.error && (
         <div className="message error" role="alert">
           {dashboard.error}<button className="text-button" onClick={dashboard.reload}>Reintentar</button>

@@ -56,11 +56,11 @@
   max-height: calc(100vh - var(--header-h));
   overflow-y: auto;
   padding: 20px 16px;
-  background: var(--ui-surface);
-  box-shadow: inset -1px 0 0 var(--ui-border);
+  background: linear-gradient(180deg, #083e68, #052d4d);
+  color: #d4e6f6;
 }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
-.nav-group > p { margin: 18px 12px 6px; font-size: 12px; font-weight: 600; letter-spacing: 1.92px; text-transform: uppercase; color: var(--ui-secondary); }
+.nav-group > p { margin: 18px 12px 6px; font-size: 12px; font-weight: 600; letter-spacing: 1.92px; text-transform: uppercase; color: #8fb6d8; }
 .workspace .nav-group a {
   position: relative;
   display: flex;
@@ -69,21 +69,24 @@
   height: var(--control-height);
   padding: 0 12px;
   border-radius: var(--radius-md);
-  color: var(--ui-ink);
+  color: #d4e6f6;
   font-size: 14.5px;
   font-weight: 500;
   text-decoration: none;
   transition: background-color var(--dur-base), color var(--dur-base);
 }
-.workspace .nav-group a svg { flex: none; color: var(--ui-secondary); transition: color var(--dur-base); }
-.workspace .nav-group a:hover { background: var(--ui-canvas); }
-.workspace .nav-group a[aria-current='page'] { background: var(--selected); color: var(--blue); font-weight: 600; }
+.workspace .nav-group a svg { flex: none; color: #8fb6d8; transition: color var(--dur-base); }
+.workspace .nav-group a:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.workspace .nav-group a:hover svg { color: #fff; }
+.workspace .nav-group a:focus-visible { outline: 2px solid #f2b24a; outline-offset: -2px; }
+.workspace .nav-group a[aria-current='page'] { background: rgba(255, 255, 255, .16); color: #fff; font-weight: 600; }
 .workspace .nav-group a[aria-current='page'] svg { color: currentColor; }
-:root[data-theme='dark'] .workspace .nav-group a[aria-current='page'] { color: #8acbfa; }
-.workspace .nav-group a[aria-current='page']::after { content: ''; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--base-accent); }
+.workspace .nav-group a[aria-current='page']::after { content: ''; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #f2b24a; }
 .nav-pending { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--warn-fg); }
 .nav-view-control { display: none; margin-top: 16px; padding: 0 12px; }
-.nav-footer { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 24px 12px 0; font-size: 12px; color: var(--ui-secondary); }
+.workspace-nav .nav-view-control { color: #d4e6f6; }
+:root[data-theme='dark'] .workspace .data-panel { border: 1px solid var(--ui-border); }
+.nav-footer { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 24px 12px 0; font-size: 12px; color: #8fb6d8; }
 .nav-footer .small-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--base-accent); }
 .nav-backdrop { display: none; }
 
@@ -91,7 +94,7 @@
 .workspace .workspace-main > * { width: 100%; max-width: 1360px; margin-inline: auto; }
 
 /* Encabezado de cada sección. */
-.workspace .module-heading h1 { font-size: 40px; line-height: 1.05; letter-spacing: -.03em; }
+.workspace .module-heading h1 { font-size: 36px; line-height: 1.1; font-weight: 600; letter-spacing: -.01em; }
 .workspace .module-heading p:not(.eyebrow) { margin-top: 6px; font-size: 15px; color: var(--ui-secondary); }
 .workspace .module-heading .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.92px; text-transform: uppercase; color: var(--eyebrow-ink); }
 
@@ -133,8 +136,8 @@
 .workspace .list-toolbar .search-form { flex: 1 1 280px; }
 .workspace .list-toolbar .icon-button { flex: none; }
 
-/* Paneles de datos: tarjeta blanca de 14px con borde y sombra suave. */
-.workspace .data-panel { background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--radius-lg); box-shadow: var(--ui-shadow); }
+/* Paneles de datos: tarjeta blanca de 22px, sin borde y con sombra suave. */
+.workspace .data-panel { background: var(--ui-surface); border: 0; border-radius: 22px; box-shadow: var(--ui-shadow); animation: rd-rise var(--dur-enter) var(--ease-out) both; }
 
 /* Tabla de equipos. */
 .workspace .inventory-grid-hint { margin: 0; padding: 2px 18px 12px; font-size: 13px; color: var(--ui-secondary); }
