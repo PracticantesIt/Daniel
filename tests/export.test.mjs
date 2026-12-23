@@ -10,10 +10,17 @@ test('CSV neutraliza fórmulas y conserva identificadores con ceros o más de 15
       ['000000000000001'],
       ['9007199254740993'],
       ['+524421111111'],
+      ['+52 442 111 1111'],
+      ['+52+1'],
+      ['-524421111111'],
     ],
   );
-  for (const value of ["'=HYPERLINK", "' +1+1", "'000000000000001", "'9007199254740993", "'+524421111111"])
-    assert(content.includes(value));
+  const expected = [
+    "'=HYPERLINK", "' +1+1", "'000000000000001", "'9007199254740993",
+    '"=""+524421111111"""', '"=""+52 442 111 1111"""', "'+52+1", "'-524421111111",
+  ];
+  for (const value of expected) assert(content.includes(value), value);
+  assert(!content.includes("'+524421111111"));
 });
 test('CSV conserva acentos, comillas, comas y saltos de línea', () => {
   assert.equal(

@@ -4,6 +4,9 @@ export function csvContent(
 ): string {
   const cell = (value: string | number | null): string => {
     let s = String(value ?? '');
+    // Un teléfono internacional (solo "+", dígitos y espacios) no puede ser una fórmula peligrosa;
+    // se escribe como texto para que Excel conserve el "+" sin mostrar un apóstrofo.
+    if (typeof value === 'string' && /^\+\d[\d ]{6,20}\d$/.test(s)) return '"=""' + s + '"""';
     if (
       /^\s*[=+\-@\t\r]/u.test(s) ||
       (typeof value === 'string' && (/^0\d+$/.test(s) || /^\d{16,}$/.test(s)))
