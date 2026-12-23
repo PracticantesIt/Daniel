@@ -73,7 +73,9 @@ trait ReadsHistory
                 OR CONVERT(e.codigo_inventario USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '='
                 OR a.despues LIKE ? ESCAPE '=' OR a.antes LIKE ? ESCAPE '=' OR m.nombre LIKE ? ESCAPE '='
                 OR EXISTS (SELECT 1 FROM asignaciones hx JOIN responsables persona ON persona.id=hx.responsable_id
-                    WHERE hx.equipo_id=a.equipo_id AND $personMatch)
+                    WHERE hx.equipo_id=a.equipo_id AND $personMatch
+                        AND hx.iniciada_en<=DATE_ADD(a.ocurrido_en,INTERVAL 1 MINUTE)
+                        AND (hx.finalizada_en IS NULL OR a.ocurrido_en<=DATE_ADD(hx.finalizada_en,INTERVAL 1 MINUTE)))
                 OR EXISTS (SELECT 1 FROM responsables actor_persona WHERE actor_persona.id=u.responsable_id
                     AND $actorPayroll LIKE ? ESCAPE '='))";
             array_push($values,...array_fill(0,10,searchLike($search)));

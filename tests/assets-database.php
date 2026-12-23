@@ -843,7 +843,7 @@ scenario('MariaDB licencias: migración, vigencia, cupos concurrentes, renovaci�
     }
 });
 
-scenario('MariaDB resguardos vinculados, nómina y área original',function() use ($api,$data,$migration,$repo,$admin,$reader) {
+scenario('MariaDB resguardos vinculados, nómina y área original',function() use ($api,$data,$migration,$repo,$admin,$reader,$config) {
     $sql = file_get_contents(dirname(__DIR__).'/database/migrations/018_identidad_resguardos.sql');
     for ($attempt=0;$attempt<2;$attempt++) {
         $batch = $migration->query($sql);
@@ -898,6 +898,15 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     check(in_array($saved['id'],array_column($data($api('GET',$targets,[],$payrollSearch+['mode'=>'EQUIPO'])),'id'),true),
         'Licencias encuentra el equipo por nómina de su responsable.');
     check($data($api('GET','/history',[],$payrollSearch+['equipmentId'=>$saved['id']]))['total']>0,'El histórico encuentra la nómina.');
+    $historyPdo = new PDO('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$config['database'],
+        $config['user'],$config['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+    $historyPdo->prepare("INSERT INTO auditoria_eventos (equipo_id,accion,entidad,entidad_id,ocurrido_en) VALUES (?,?,?,?,?)")
+        ->execute([$saved['id'],'EVENTO_ANTERIOR_PRUEBA','equipos',$saved['id'],'2000-01-01 00:00:00']);
+    $historyPdo->prepare("INSERT INTO auditoria_eventos (equipo_id,accion,entidad,entidad_id) VALUES (?,?,?,?)")
+        ->execute([$saved['id'],'EVENTO_VIGENTE_PRUEBA','equipos',$saved['id']]);
+    $byPerson=array_column($data($api('GET','/history',[],$payrollSearch+['equipmentId'=>$saved['id']]))['items'],'action');
+    check(in_array('EVENTO_VIGENTE_PRUEBA',$byPerson,true) && !in_array('EVENTO_ANTERIOR_PRUEBA',$byPerson,true),
+        'Buscar a una persona en el histórico no trae eventos del equipo de antes de su custodia.');
     $historyPage=$data($api('GET','/history',[],['entity'=>'equipos']));
     $historyAll=$data($api('GET','/history',[],['entity'=>'equipos','export'=>'1']));
     check(count($historyAll['items'])===$historyPage['total'] && $historyPage['total']>count($historyPage['items']),
