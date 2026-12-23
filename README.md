@@ -8,6 +8,7 @@ Aplicación web interna para llevar el inventario de equipos y licencias de TI: 
 
 - **Equipos:** laptops, PCs, teléfonos y otros dispositivos, con búsqueda, filtros, exportación CSV, etiquetas e impresión Zebra.
 - **Activos y licencias:** asignaciones, devoluciones por responsable, resguardos y actas firmadas, ciclo de licencias y control de cupos.
+- **Control operativo:** conteo físico con QR, bajas de personal, valor del parque por área y tablero «Requiere atención» con resumen diario por correo.
 - **Configuraciones:** modelos, marcas, áreas, ubicaciones y precios.
 - **Histórico:** auditoría de solo lectura con detalle Antes/Después.
 - **Base de conocimiento:** artículos en Markdown.
@@ -47,5 +48,6 @@ docs/        documentación (índice en docs/README.md)
 - [Arquitectura y convenciones](docs/arquitectura.md)
 - [Seguridad](docs/seguridad.md)
 - [Bases de Inventario IT](docs/bases-inventario.md)
+- [Puesta en marcha y operación](docs/puesta-en-marcha.md)
 
 Los mensajes de commit se redactan en español.

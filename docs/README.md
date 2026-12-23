@@ -6,6 +6,7 @@
 |---|---|
 | [arquitectura.md](arquitectura.md) | Cómo está organizado el código, convenciones y puntos a mejorar. |
 | [desarrollo.md](desarrollo.md) | Preparar el entorno local, ejecutar la aplicación y las pruebas. |
+| [puesta-en-marcha.md](puesta-en-marcha.md) | Lista de pasos en Hostinger y GitHub, correo, cron, respaldo y solución de fallas. |
 | [despliegue.md](despliegue.md) | Publicación automática en Hostinger y estado de las bases. |
 | [bases-inventario.md](bases-inventario.md) | Base vieja y Base nueva: folios, nómina y cómo activar la Base nueva. |
 | [seguridad.md](seguridad.md) | Autenticación, sesiones, CSRF y limpieza de datos. |
