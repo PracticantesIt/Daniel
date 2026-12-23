@@ -91,7 +91,12 @@ function ReturnGroupForm({ name, equipment: loadedEquipment, path, initialAssign
     && draft.checklist.equipmentVersion === equipmentVersion);
   function fail(value: unknown) {
     if (value instanceof ApiError && value.status === 401) onExpired();
-    else setError(errorMessage(value));
+    else if (value instanceof ApiError && value.status === 409) {
+      // Otra persona cambió el equipo o el checklist: descarta las copias locales y vuelve a leer el estado vigente.
+      setWorkingEquipment({});
+      onRefresh();
+      setError(errorMessage(value) + ' Se actualizaron los datos; revisa y vuelve a intentarlo.');
+    } else setError(errorMessage(value));
   }
   async function send(suffix: string, body: object) {
     return parseReturnGroupItems(await api(path + suffix,{ method:'POST',csrf:session.csrfToken,body }));

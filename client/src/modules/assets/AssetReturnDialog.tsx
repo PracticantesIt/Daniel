@@ -46,7 +46,11 @@ export function AssetReturnDialog({ assignment, session, onExpired, onClose, onS
   }
   function failed(failure: unknown) {
     if (failure instanceof ApiError && failure.status === 401) onExpired();
-    else setError(errorMessage(failure));
+    else if (failure instanceof ApiError && failure.status === 409) {
+      // El registro cambió en otra sesión: vuelve a leer la versión vigente para no reintentar con datos viejos.
+      result.reload();
+      setError(errorMessage(failure) + ' Se actualizaron los datos; revisa y vuelve a intentarlo.');
+    } else setError(errorMessage(failure));
   }
   function reservePdfTab() {
     try { return openPdfWindow(); }
