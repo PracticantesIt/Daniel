@@ -86,6 +86,8 @@ scenario('cambio de contraseña valida la actual y revoca todas las sesiones', f
     $next = 'Nueva123';
     check(callApi($repo, '/auth/password', ['currentPassword' => 'incorrecta', 'newPassword' => $next], $first)['status'] === 400, 'actual incorrecta');
     check(callApi($repo, '/auth/password', ['currentPassword' => TEST_PASSWORD, 'newPassword' => 'Nueva12'], $first)['status'] === 400, 'rechaza siete caracteres');
+    $extra = callApi($repo, '/auth/password', ['currentPassword' => TEST_PASSWORD, 'newPassword' => $next, 'otro' => 'x'], $first);
+    check($extra['status'] === 400 && $extra['body']['message'] === 'Solicitud inválida.', 'Un campo extra no se confunde con una contraseña corta.');
     check(callApi($repo, '/auth/password', ['currentPassword' => TEST_PASSWORD, 'newPassword' => $next], $first)['status'] === 200, 'cambio');
     check(password_verify($next, $repo->user['password_hash']), 'hash nuevo');
     foreach ([$first, $second] as $session) { check(callApi($repo, '/auth/me', [], $session)['status'] === 401, 'revocacion total'); }

@@ -82,7 +82,8 @@ function sessionController(RequestContext $c): array
     }
     $body = $c->body;
     limit($repo, $config, 'password', (string) $user['id'], 5);
-    if (!fields($body, ['currentPassword', 'newPassword']) || !passwordInput($body['currentPassword']) || !validPassword($body['newPassword'])) { throw new HttpFailure(400, 'La nueva contraseña debe tener entre 8 y 128 caracteres.'); }
+    if (!fields($body, ['currentPassword', 'newPassword'])) { throw new HttpFailure(400, 'Solicitud inválida.'); }
+    if (!passwordInput($body['currentPassword']) || !validPassword($body['newPassword'])) { throw new HttpFailure(400, 'La nueva contraseña debe tener entre 8 y 128 caracteres.'); }
     if ($body['currentPassword'] === $body['newPassword']) { throw new HttpFailure(400, 'Elige una contraseña diferente a la actual.'); }
     $current = $repo->findUser($user['nombre_usuario']);
     if (!$current || !password_verify($body['currentPassword'], $current['password_hash'])) { throw new HttpFailure(400, 'La contraseña actual no es correcta.'); }
