@@ -9,6 +9,8 @@ export function AttentionPanel({ attention, loading }: { attention?: Dashboard['
   const items = attention ? [
     { key: 'unsigned', count: attention.unsignedCustodies, href: '#activos?tab=signed', title: 'Resguardos sin firmar',
       detail: attention.unsignedOverWeek ? number.format(attention.unsignedOverWeek) + ' con más de 7 días' : 'Ninguno con más de 7 días' },
+    { key: 'departures', count: attention.openDepartures, href: '#activos?tab=departures', title: 'Bajas de personal abiertas',
+      detail: 'Equipos y accesos por recuperar' },
     { key: 'expired', count: attention.licensesExpired, href: '#licencias', title: 'Licencias vencidas', detail: 'Sin renovación registrada' },
     { key: 'due', count: attention.licensesDue, href: '#licencias', title: 'Licencias por vencer', detail: 'Vencen en los próximos 90 días' },
     { key: 'payroll', count: attention.withoutPayroll, href: '#activos?tab=reports&report=payroll', title: 'Responsables sin nómina',

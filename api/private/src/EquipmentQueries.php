@@ -176,7 +176,7 @@ trait QueriesEquipment
     private function dashboardAttention(): array
     {
         $attention = ['unsignedCustodies'=>null,'unsignedOverWeek'=>null,'licensesDue'=>null,'licensesExpired'=>null,
-            'withoutPayroll'=>null,'agingEquipment'=>null];
+            'withoutPayroll'=>null,'agingEquipment'=>null,'openDepartures'=>null];
         if ($this->hasCustodyArchive()) {
             $signedByLink = $this->hasCustodyMailSchema() ? 'd.firmado_por_enlace_en IS NULL' : '1=1';
             $row = $this->query("SELECT COUNT(*) AS total,COALESCE(SUM(d.creado_en<DATE_SUB(UTC_TIMESTAMP(),INTERVAL 7 DAY)),0) AS old
@@ -191,6 +191,10 @@ trait QueriesEquipment
             $states = $this->query("SELECT vigencia,COUNT(*) FROM (".$this->licenseOverview().") licencias GROUP BY vigencia")->fetchAll(\PDO::FETCH_KEY_PAIR);
             $attention['licensesDue'] = (int)($states['POR_VENCER'] ?? 0);
             $attention['licensesExpired'] = (int)($states['VENCIDA'] ?? 0);
+        }
+        if ((int)$this->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('activos_salidas','activos_salida_items')")->fetchColumn() === 2) {
+            $attention['openDepartures'] = (int)$this->query('SELECT COUNT(*) FROM activos_salidas WHERE cerrado_en IS NULL')->fetchColumn();
         }
         if ($this->hasIdentitySchema()) {
             $attention['withoutPayroll'] = (int)$this->query("SELECT COUNT(DISTINCT r.id) FROM asignaciones a

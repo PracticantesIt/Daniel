@@ -216,9 +216,9 @@ export interface Dashboard {
   types: Record<DeviceType, { total: number; assigned: number; assignedReview: number; available: number; review: number; retired: number }>;
   articles: number;
   /** Cada cifra es null si el esquema que la sustenta no está aplicado. */
-  attention: Record<'unsignedCustodies' | 'unsignedOverWeek' | 'licensesDue' | 'licensesExpired' | 'withoutPayroll' | 'agingEquipment', number | null>;
+  attention: Record<'unsignedCustodies' | 'unsignedOverWeek' | 'licensesDue' | 'licensesExpired' | 'withoutPayroll' | 'agingEquipment' | 'openDepartures', number | null>;
 }
-const attentionKeys = ['unsignedCustodies', 'unsignedOverWeek', 'licensesDue', 'licensesExpired', 'withoutPayroll', 'agingEquipment'] as const;
+const attentionKeys = ['unsignedCustodies', 'unsignedOverWeek', 'licensesDue', 'licensesExpired', 'withoutPayroll', 'agingEquipment', 'openDepartures'] as const;
 export function parseDashboard(value: unknown): Dashboard {
   const r = object(value);
   const types = object(r.types);

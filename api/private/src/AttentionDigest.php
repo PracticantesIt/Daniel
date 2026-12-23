@@ -6,6 +6,7 @@ if (!defined('INVENTARIO_BOOTSTRAPPED')) { http_response_code(404); exit; }
 /** Etiquetas del resumen: cada cifra del tablero «Requiere atención» con su sección. */
 const ATTENTION_LABELS = [
     'unsignedCustodies'=>['Resguardos sin firmar','#activos?tab=signed'],
+    'openDepartures'=>['Bajas de personal abiertas','#activos?tab=departures'],
     'licensesExpired'=>['Licencias vencidas','#licencias'],
     'licensesDue'=>['Licencias por vencer en 90 días','#licencias'],
     'withoutPayroll'=>['Responsables con equipo y sin nómina','#activos?tab=reports&report=payroll'],
