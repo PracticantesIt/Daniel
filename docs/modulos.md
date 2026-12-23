@@ -18,7 +18,7 @@ Las ediciones requieren la versión actual y devuelven 409 si otro usuario cambi
 
 ## Histórico
 
-Consulta por texto, módulo, equipo y fechas, con detalle Antes/Después y exportación de la página visible. Es un registro de auditoría: no permite edición ni eliminación. Los administradores pueden consultar también eventos de cuentas y acceso. Los demás roles ven solamente las entidades del inventario, catálogos, conocimiento y bitácora anterior.
+Consulta por texto, módulo, equipo y fechas, con detalle Antes/Después y exportación CSV de todo el resultado filtrado (hasta 10,000 eventos). Buscar a una persona solo trae los eventos de los equipos durante el periodo en que los tuvo. Es un registro de auditoría: no permite edición ni eliminación. Los administradores pueden consultar también eventos de cuentas y acceso. Los demás roles ven solamente las entidades del inventario, catálogos, conocimiento y bitácora anterior.
 
 Los eventos importados del programa anterior muestran su fecha original sin inventar una zona horaria. La fecha de incorporación permanece disponible en el detalle. Se ocultan campos de contraseña, credenciales, tokens y secretos; los identificadores grandes se conservan como texto.
 

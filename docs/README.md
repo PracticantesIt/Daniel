@@ -16,6 +16,7 @@
 
 | Documento | Tema |
 |---|---|
+| [pantallas.md](pantallas.md) | Recorrido por cada pantalla y pestaña, con lo que ve cada rol. |
 | [modulos.md](modulos.md) | Equipos, histórico, configuraciones, base de conocimiento y permisos. |
 | [admins.md](admins.md) | Administración de cuentas. |
 | [catalogos.md](catalogos.md) | Modelos, marcas, áreas y ubicaciones. |
