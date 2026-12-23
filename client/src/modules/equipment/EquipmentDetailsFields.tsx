@@ -95,7 +95,7 @@ export function EquipmentDetailsFields({ form, record, type, options }: {
               className="form-input"
               id={fieldPrefix + 'imei1'}
               value={form.imei1}
-              onChange={(e) => form.setImei1(e.target.value)}
+              onChange={(e) => form.setImei1(e.target.value.replace(/\D/g, ''))}
               inputMode="numeric"
               minLength={15}
               maxLength={15}
@@ -112,7 +112,7 @@ export function EquipmentDetailsFields({ form, record, type, options }: {
               className="form-input"
               id={fieldPrefix + 'imei2'}
               value={form.imei2}
-              onChange={(e) => form.setImei2(e.target.value)}
+              onChange={(e) => form.setImei2(e.target.value.replace(/\D/g, ''))}
               inputMode="numeric"
               minLength={15}
               maxLength={15}
