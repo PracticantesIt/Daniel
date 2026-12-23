@@ -450,6 +450,10 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     ]);
     check($api('GET',$attachment,[],[],true)['status']===403,'Solo editores consultan documentos.');
     check($upload('archivo ilegible')['status']===415,'No acepta archivos que no sean PDF.');
+    foreach (['/JavaScript'=>'/S /JavaScript /JS (app.alert(1))','nombre escapado'=>'/S /J#61vaScript','adjunto'=>'/Type /EmbeddedFile','cifrado'=>'/Encrypt 7 0 R','lanzador'=>'/S /Launch'] as $label=>$active) {
+        check($upload("%PDF-1.4\n1 0 obj << ".$active." >> endobj\n%%EOF\n")['status']===415,'Rechaza un PDF con contenido activo ('.$label.').');
+    }
+    Inventory\validEvidencePdf("%PDF-1.4\n1 0 obj << /Type /Catalog /Title (JavaScript y Encrypt en texto) >> endobj\n%%EOF\n");
     check($data($api('GET',$attachment))['attached']===true,'La evidencia aparece en el movimiento sin volver a cargarla.');
     check($upload($bytes)['status']===201 && $upload($bytes)['status']===201,'Carga PDF con reintento idempotente.');
     $download = $api('GET',$attachment,[],['download'=>'1']);

@@ -25,6 +25,15 @@ function validEvidencePdf(string $bytes): void
         || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) !== SIGNED_PDF_MIME) {
         throw new HttpFailure(415,'Selecciona un archivo PDF válido.');
     }
+    // Un documento de evidencia es una imagen firmada: no necesita scripts, adjuntos ni cifrado.
+    // La revisión lee los nombres del PDF (con sus escapes #XX); no ve dentro de flujos comprimidos.
+    preg_match_all('/\/[A-Za-z0-9#_.\-]{4,40}/',$bytes,$names);
+    foreach (array_unique($names[0]) as $name) {
+        $decoded = strtolower(preg_replace_callback('/#([0-9A-Fa-f]{2})/',static fn(array $m): string => chr((int)hexdec($m[1])),$name));
+        if (in_array($decoded,['/javascript','/launch','/embeddedfile','/richmedia','/xfa','/encrypt','/importdata','/submitform'],true)) {
+            throw new HttpFailure(415,'El PDF contiene scripts, archivos adjuntos o cifrado. Genera uno limpio (imprimir a PDF) y vuelve a cargarlo.');
+        }
+    }
 }
 
 interface SignedCustodyRepository

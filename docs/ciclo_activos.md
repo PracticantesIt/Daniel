@@ -54,3 +54,11 @@ El alcance de evaluación se acuerda según el manual de participación de ENX y
 ## Conteo físico
 
 Requiere `024_conteo_fisico.sql`. En **Activos e histórico → Conteo físico** (administradores y técnicos) se inicia un conteo, con un área o con todas. Cada equipo se cuenta escaneando el QR de la etiqueta con la cámara, con un lector USB o escribiendo el folio (`2-42`) o el serial. Del QR solo se usa el ID; las credenciales de desbloqueo nunca se envían. El conteo muestra cuántos equipos se encontraron, cuáles faltan y cuáles aparecieron sin corresponder (dados de baja o de otra área). Al cerrarlo se guarda el resultado con la lista de faltantes, que se puede exportar a CSV, y el inicio y el cierre quedan en la auditoría.
+
+## Validación de los PDF de evidencia
+
+Además de la firma `%PDF-`, el cierre `%%EOF`, el tipo MIME y el límite de 8 MB, el servidor rechaza
+(415) los PDF que declaran scripts (`/JavaScript`), lanzadores (`/Launch`), archivos adjuntos
+(`/EmbeddedFile`), contenido multimedia (`/RichMedia`), formularios XFA, envío de formularios o cifrado
+(`/Encrypt`), incluso si el nombre viene escapado con `#XX`. La revisión lee los nombres del PDF pero no
+descomprime flujos: es una barrera básica, no un antivirus.
