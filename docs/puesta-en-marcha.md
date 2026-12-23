@@ -4,7 +4,7 @@ Lista de lo que debe quedar hecho en Hostinger y en GitHub para que todo el sist
 
 ## 1. Migraciones de la Base nueva
 
-Se importan a mano en phpMyAdmin, una vez, en orden numérico. Todas usan `IF NOT EXISTS` o son seguras de repetir, excepto las que ya estén aplicadas: confirma antes con la consulta de abajo. La 012 no existe a propósito.
+Se importan a mano en phpMyAdmin, una vez, en orden numérico. **No repitas una migración ya importada:** la 001, 002, 003, 004, 006, 010, 011, 015 y 016 no usan `IF NOT EXISTS` y fallarían o duplicarían datos; las demás sí son repetibles. Confirma antes con la consulta de abajo. La 012 no existe a propósito.
 
 | Migración | Habilita | Sin ella |
 |---|---|---|
