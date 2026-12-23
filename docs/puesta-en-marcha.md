@@ -42,6 +42,7 @@ El responsable debe tener un correo válido capturado; el sistema lo pide al env
 |---|---|---|
 | `api/private/maintenance.php` | Limpia sesiones y contadores vencidos | Diaria, 3:17 |
 | `api/private/alerts.php` | Resumen de pendientes por correo a los administradores | Diaria, por la mañana |
+| `api/private/backup.php` | **Respaldo** de la Base nueva y de los PDF firmados | Diaria, 2:30 |
 
 Los pasos de hPanel están en [despliegue.md](despliegue.md). Los administradores capturan su correo en **Admins** para recibir el resumen.
 
@@ -51,15 +52,31 @@ Los pasos de hPanel están en [despliegue.md](despliegue.md). Los administradore
 
 ## 5. Respaldo y recuperación
 
-**Respaldo (antes de limpiar, de importar migraciones o de cambios grandes):**
+**Automático (recomendado):** `api/private/backup.php` guarda cada día, en `api/private/respaldos/` (acceso web denegado):
+
+- `inventario-nueva-AAAAMMDD-HHMMSS.sql.gz`: estructura y datos de todas las tablas y vistas de la Base nueva. Las sesiones y los intentos de acceso solo llevan estructura, sin credenciales vivas.
+- `documentos-firmados-AAAAMMDD-HHMMSS.zip`: copia de los PDF firmados (si el PHP del hosting tiene `ZipArchive`; si no, avisa en la salida del cron).
+
+Conserva los 14 más recientes de cada tipo y borra los demás. Un respaldo se valida al terminar: si quedó incompleto se descarta y el cron termina con error. En hPanel → Avanzado → Cron Jobs crea una tarea **Personalizada** con `/usr/bin/php <ruta absoluta>/backup.php` una vez al día de madrugada (por ejemplo, 2:30), igual que las otras tareas ([despliegue.md](despliegue.md)).
+
+El despliegue no borra la carpeta `respaldos`. Pero **los respaldos viven en el mismo hosting que la base**: si el hosting se pierde, también se pierden. De vez en cuando descarga el más reciente con el Administrador de archivos y guárdalo fuera de Hostinger.
+
+**Manual (antes de limpiar, de importar migraciones o de cambios grandes):**
 
 1. hPanel → Bases de datos → phpMyAdmin → selecciona la Base nueva → **Exportar** → método *Personalizado*, formato SQL, marca *Agregar DROP TABLE* y *Estructura y datos*.
 2. Descarga el archivo y guárdalo fuera del hosting, con fecha en el nombre.
-3. Copia también la carpeta `api/private/documentos-firmados-nueva/` (los PDF firmados viven en disco, no en la base) con el Administrador de archivos.
+3. Copia también la carpeta `api/private/documentos-firmados-nueva/` con el Administrador de archivos.
 
 Hostinger conserva además respaldos automáticos propios: úsalos como segunda red, no como único respaldo.
 
-**Recuperación:** en phpMyAdmin, selecciona la misma base, **Importar** el SQL exportado y restaura la carpeta de PDF. Los folios y la auditoría vuelven tal como estaban. Prueba la restauración una vez en una base vacía de pruebas antes de necesitarla.
+**Recuperación:**
+
+1. Descomprime el `.sql.gz` en tu computadora (cualquier descompresor lo abre) o súbelo tal cual: phpMyAdmin acepta `.sql.gz`.
+2. En phpMyAdmin, selecciona la Base nueva → **Importar** → elige el archivo. Borra y vuelve a crear cada tabla, así que **reemplaza todo** lo que haya.
+3. Descomprime el `.zip` de PDF en `api/private/documentos-firmados-nueva/`.
+4. Entra a la aplicación: los folios, resguardos y la auditoría quedan como estaban al momento del respaldo. Todas las sesiones abiertas se cierran y hay que iniciar sesión de nuevo.
+
+Si el archivo pesa más que el límite de importación de phpMyAdmin, divídelo o pide a Hostinger que suba el límite. Prueba la restauración una vez en una base vacía de pruebas antes de necesitarla.
 
 ## 6. Si algo falla
 

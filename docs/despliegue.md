@@ -58,6 +58,10 @@ En desarrollo, `php scripts/maintenance.php` ejecuta la misma limpieza con la co
 
 En hPanel (**Avanzado → Cron Jobs**) crea una tarea **Personalizada** con `/usr/bin/php <ruta absoluta>/alerts.php`, una vez al día en la mañana, y revisa la salida de la primera ejecución. Los administradores capturan su correo en **Admins**.
 
+## Respaldo diario (cron)
+
+`api/private/backup.php` guarda un SQL comprimido de la Base nueva y un zip de los PDF firmados en `api/private/respaldos/` y conserva los 14 más recientes. Se programa en hPanel como las otras tareas, con `/usr/bin/php <ruta absoluta>/backup.php`. Detalles y recuperación en [puesta-en-marcha.md](puesta-en-marcha.md).
+
 ## Comprobar migraciones en ambas bases
 
 Las migraciones se importan a mano en phpMyAdmin, una vez por base. Para confirmar la 022 (firma de actas de devolución) y la 023 (envío de actas por correo), abre cada base en phpMyAdmin y ejecuta en la pestaña SQL:

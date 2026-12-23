@@ -31,3 +31,4 @@ run(php, ['tests/database.php']);
 run(php, ['tests/inventory-database.php']);
 run(php, ['tests/custody-database.php']);
 run(php, ['tests/assets-database.php']);
+run(php, ['tests/backup-database.php']);
