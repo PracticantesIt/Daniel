@@ -18,3 +18,17 @@ El interruptor **Base vieja / Base nueva** de la cabecera determina qué base us
 4. Entra a **Base nueva** con `admin` y esa contraseña. La cuenta se crea en ese primer acceso si la tabla de usuarios sigue vacía. Desde **Admins**, puedes crear los accesos de Base nueva. La contraseña inicial solo se almacena como hash en el servidor. Puedes retirar el secreto inicial de GitHub después de confirmar el acceso.
 
 La actualización de Base vieja solo requiere `018_identidad_resguardos.sql`. El SQL de instalación completa se usa en Base nueva.
+
+## Limpiar los datos de prueba de la Base nueva
+
+Para empezar a operar con datos reales, `database/mantenimiento/limpiar_datos_prueba.sql` deja la
+Base nueva sin equipos, responsables, resguardos, firmas, devoluciones, salidas, licencias, líneas,
+conteos ni auditoría. Conserva usuarios, roles y catálogos (áreas, ubicaciones, marcas, modelos,
+precios). Los folios vuelven a empezar en `2-1`.
+
+1. Exporta la base desde phpMyAdmin como respaldo (la limpieza no se puede deshacer).
+2. Importa el archivo en la Base nueva, que debe tener las migraciones 001-024.
+3. La última consulta debe devolver `0, 0, 0, 1`. El `1` es el evento que registra la limpieza.
+4. Borra los PDF de `api/private/documentos-firmados-nueva/` con el Administrador de archivos.
+
+No es una migración y no debe agregarse a `database/migrations`.
