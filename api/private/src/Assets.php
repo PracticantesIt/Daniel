@@ -28,6 +28,7 @@ interface AssetRepository extends AssetDepartureRepository, SignedCustodyReposit
     public function addAssetLink(UserId $actor, string $kind, EntityId $id, string $targetKind, EntityId $target, string $requestId): array;
     public function removeAssetLink(UserId $actor, string $kind, EntityId $id, EntityId $link, string $requestId): void;
     public function assetReport(): array;
+    public function recordWorkbookExport(UserId $actor, string $kind, string $requestId): void;
 }
 
 trait ManagesAssets
@@ -176,6 +177,12 @@ trait ManagesAssets
         });
     }
 
+    /** Deja constancia de quién descargó el inventario completo y cuándo. */
+    public function recordWorkbookExport(UserId $actor, string $kind, string $requestId): void
+    {
+        $this->changeAudit('EXPORTACION_EXCEL','exportaciones',$kind,$actor,null,['type'=>$kind],$requestId);
+    }
+
     public function assetReport(): array
     {
         $this->requireAssetSchema();
@@ -291,7 +298,9 @@ function handleAssets(string $method, string $path, array $query, array $body, A
         queryFields($query, ['type']);
         $kind = queryText($query, 'type', 20, 'equipos');
         if (!in_array($kind, ['equipos','licencias'], true)) { throw new HttpFailure(400, 'Filtros inválidos.'); }
-        return [200,assetWorkbook($repo->assetReport(),$kind)];
+        $workbook = assetWorkbook($repo->assetReport(),$kind);
+        $repo->recordWorkbookExport($actor,$kind,$requestId);
+        return [200,$workbook];
     } elseif (preg_match('#^/assets/(equipo|catalogo)/([1-9][0-9]{0,19})(?:/(movements|links)(?:/([1-9][0-9]{0,19})/remove)?)?$#D', $path, $parts)) {
         $kind = $parts[1];
         $id = new EntityId($parts[2]);

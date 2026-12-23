@@ -460,7 +460,7 @@ scenario('MariaDB activos: evidencia, revisión de seguridad y devolución trans
     check($data($api('GET',$url))['total'] === 5, 'Movimientos completos.');
 });
 
-scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pestañas', function () use ($api,$data,$profile,$event,$asset) {
+scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pestañas', function () use ($api,$data,$profile,$event,$asset,$migration) {
     $path = '/assets/catalogo/' . $asset['id'];
     $disposal = array_replace($event,['type'=>'DISPOSICION','outcome'=>'DESECHO_CERTIFICADO','evidence'=>'Acta de prueba']);
     check($api('POST',$path.'/movements',$disposal)['status'] === 409, 'Disposición requiere baja.');
@@ -471,6 +471,8 @@ scenario('MariaDB activos: disposición posterior a la baja y Excel con nueve pe
     check($api('GET','/assets/report',[],[],true)['status'] === 403, 'Descarga protegida.');
     $response = $api('GET','/assets/report');
     check($response['status'] === 200 && $response['headers']['Content-Type'] === Inventory\ASSET_WORKBOOK_MIME, 'MIME de Excel.');
+    check((int)$migration->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion='EXPORTACION_EXCEL' AND entidad_id='equipos'")->fetchColumn()>=1
+        && $api('GET','/assets/report',[],[],true)['status'] === 403,'La descarga completa de Excel queda auditada y una cuenta de consulta no puede hacerla.');
     $bytes = $response['body']->bytes;
     $temp = tempnam(sys_get_temp_dir(), 'test-asset-xlsx-');
     file_put_contents($temp,$bytes);
