@@ -30,7 +30,7 @@ export type ReturnSignature = NonNullable<ReturnType<typeof parseReturnSignature
 
 export async function emailReturnSignature(document: EntityId, email: string | null, csrf: string) {
   const data = object(await api('/assets/actas-firma/'+document+'/email',{method:'POST',body:{email},csrf}));
-  return {email:text(data.email),sentAt:text(data.sentAt)};
+  return {email:text(data.email),sentAt:text(data.sentAt),via:data.via === 'hosting' ? 'hosting' as const : 'smtp' as const};
 }
 
 export async function issueReturnSignature(records: readonly ReturnDetail[], pdf: Uint8Array, csrf: string): Promise<IssuedReturnSignature> {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Copy, Download, Link2, Mail, RefreshCw } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
-import { mailIssueMessage, parseConfirmationLink, parseCustodyConfirmations } from '../../shared/custodyConfirmation';
+import { hostingMailNotice, mailIssueMessage, parseConfirmationLink, parseCustodyConfirmations } from '../../shared/custodyConfirmation';
 import type { CustodyConfirmations } from '../../shared/custodyConfirmation';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 import { formatDate } from '../../shared/records';
@@ -55,7 +55,7 @@ export function CustodyLinksDialog({ id, session, onClose, onExpired }: {
     setBusy(true); setError(''); setNotice('');
     try {
       const resultMail = object(await api(path+'/email',{method:'POST',csrf:session.csrfToken,body:{assignmentId,email}}));
-      setNotice('Enlace enviado a '+text(resultMail.email)+'.');
+      setNotice('Enlace enviado a '+text(resultMail.email)+'.'+(resultMail.via==='hosting' ? hostingMailNotice : ''));
       setEmailDraft(null);
     } catch (failure: unknown) { fail(failure); }
     finally { setBusy(false); result.reload(); }

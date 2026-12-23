@@ -88,8 +88,10 @@ function deliverMail(array $config, string $transport, string $email, array $mes
             CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>14,
         ]);
         if (curl_exec($handle)===false) {
-            error_log('Inventario correo SMTP error '.curl_errno($handle));
-            throw new HttpFailure(502,'El buzón de TI no pudo enviar el correo. Revisa la configuración o vuelve a intentar.');
+            $code = curl_errno($handle);
+            error_log('Inventario correo SMTP error '.$code);
+            // El código y el texto de cURL no contienen la contraseña; ayudan a TI a ubicar la falla.
+            throw new HttpFailure(502,'El buzón de TI no pudo enviar el correo ('.curl_strerror($code).', código '.$code.'). Revisa la cuenta y la contraseña del buzón o vuelve a intentar.');
         }
     } finally { fclose($stream); }
 }

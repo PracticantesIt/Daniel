@@ -190,10 +190,11 @@ function assetController(RequestContext $c): array
             sendCustodyMail($config,$transport,$delivery,$url,$returnAct);
         };
         $address = $body['email']===null ? null : custodyMailAddress($body['email']);
-        return [200, $returnAct
+        $sent = $returnAct
             ? $repo->emailReturnSignature($actor,new EntityId($confirmation[2]),$address,$deliver,$requestId)
             : $repo->emailCustodyLink($actor,new EntityId($confirmation[1]),EntityId::parse($body['assignmentId']),
-                $address,$deliver,$requestId)];
+                $address,$deliver,$requestId);
+        return [200, $sent+['via'=>$transport]];
     }
     if ($c->signedUpload) {
         queryFields($request['query'] ?? [],[]);

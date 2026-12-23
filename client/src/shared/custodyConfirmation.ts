@@ -69,3 +69,7 @@ export function mailIssueMessage(issue: MailIssue): string {
       ? 'El servidor no tiene un buzón para enviar correos: configura los secretos CUSTODY_SMTP_USER y CUSTODY_SMTP_PASS y vuelve a desplegar.'
       : 'El envío por correo no está disponible en esta base.';
 }
+
+/** El hosting acepta el correo, pero no garantiza que llegue: solo el buzón SMTP de TI confirma la entrega. */
+export const hostingMailNotice =
+  ' Salió por el correo del hosting y no se puede confirmar la entrega; si no le llega, pide a TI configurar el buzón de resguardos (CUSTODY_SMTP_USER y CUSTODY_SMTP_PASS).';

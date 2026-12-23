@@ -3,7 +3,7 @@ import { CheckCircle2, Copy, Download, Link2, Mail, RefreshCw } from 'lucide-rea
 import { ApiError } from '../../shared/api';
 import { formatDate } from '../../shared/records';
 import { useResource } from '../../shared/RecordsUI';
-import { mailIssueMessage } from '../../shared/custodyConfirmation';
+import { hostingMailNotice, mailIssueMessage } from '../../shared/custodyConfirmation';
 import { errorMessage } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
 import { emailReturnSignature, parseReturnSignature, returnSignaturePath } from './returnSignature';
@@ -49,7 +49,7 @@ export function ReturnSignaturePanel({ assignment, issued, busy, csrf, onGenerat
     try {
       const delivery = await emailReturnSignature(signature.id,email,csrf);
       setEmailDraft(null);
-      setNotice('Enlace enviado a '+delivery.email+'.');
+      setNotice('Enlace enviado a '+delivery.email+'.'+(delivery.via==='hosting' ? hostingMailNotice : ''));
       reload();
     } catch (failure: unknown) {
       if (failure instanceof ApiError && failure.status===401) onExpired();
