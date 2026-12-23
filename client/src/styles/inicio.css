@@ -172,3 +172,4 @@
 .count-progress { margin: 8px 0 16px; font-size: 1.05rem; }
 .count-camera { display: grid; gap: 8px; max-width: 420px; margin: 8px 0 16px; }
 .count-camera video { width: 100%; border-radius: 10px; background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
+.total-row td { border-top: 2px solid var(--border, #d8dde6); font-weight: 600; }

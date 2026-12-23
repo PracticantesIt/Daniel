@@ -7,8 +7,9 @@ import { EmptyState, PageFooter, useResource } from '../../shared/RecordsUI';
 import { deviceType, downloadCsv, parsePage, typeLabels } from '../../shared/records';
 import { entityId, errorMessage, nullableText, object, text } from '../../shared/types';
 import { calendarDate } from './assetModel';
+import { ParkValueReport } from './ParkValueReport';
 
-const reports = { purchases: 'Compras de equipos', phones: 'Directorio de celulares', payroll: 'Responsables sin nómina' } as const;
+const reports = { purchases: 'Compras de equipos', phones: 'Directorio de celulares', payroll: 'Responsables sin nómina', value: 'Valor del parque' } as const;
 type Report = keyof typeof reports;
 const purchaseColumns = ['Responsable', 'Nómina', 'Área', 'Equipo', 'Tipo', 'ID', 'Serie', 'Fecha de compra'];
 const phoneColumns = ['Usuario', 'Nómina', 'Área', 'Número de teléfono', 'Equipo', 'ID'];
@@ -28,18 +29,18 @@ function parseReport(value: unknown) {
 export function EquipmentReports({ onExpired }: { onExpired: () => void }) {
   const [report, setReport] = useState<Report>(() => {
     const requested = new URLSearchParams(window.location.hash.split('?')[1]).get('report');
-    return requested === 'phones' || requested === 'payroll' ? requested : 'purchases';
+    return requested === 'phones' || requested === 'payroll' || requested === 'value' ? requested : 'purchases';
   });
   return <section aria-label="Reportes de inventario">
     <div className="registry-tabs" aria-label="Tipo de reporte">
       {Object.entries(reports).map(([key, label]) =>
         <button key={key} type="button" aria-pressed={key === report} onClick={() => setReport(key as Report)}>{label}</button>)}
     </div>
-    <ReportTable key={report} report={report} onExpired={onExpired} />
+    {report === 'value' ? <ParkValueReport onExpired={onExpired} /> : <ReportTable key={report} report={report as Exclude<Report, 'value'>} onExpired={onExpired} />}
   </section>;
 }
 
-function ReportTable({ report, onExpired }: { report: Report; onExpired: () => void }) {
+function ReportTable({ report, onExpired }: { report: Exclude<Report, 'value'>; onExpired: () => void }) {
   const purchases = report === 'purchases';
   const [query, setQuery] = useState('');
   const [{search, type, from, to, page}, setFilters] = useState({search:'',type:'all',from:'',to:'',page:1});

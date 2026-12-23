@@ -1506,3 +1506,15 @@ scenario('MariaDB conteo físico: lecturas, repetidas, fuera de alcance, faltant
     check($scoped['areaId']===$areaId && $scoped['expected']<=$count['expected'],'Un conteo por área solo espera los equipos de esa área.');
     check($data($api('GET','/counts',[],[],true))['items'][0]['id']===$scoped['id'],'La lista muestra primero el conteo más reciente.');
 });
+
+scenario('MariaDB valor del parque: importe del último resguardo por área, sin convertir monedas', function () use ($migration,$api,$data) {
+    $report = $data($api('GET','/equipment/reports/value',[],[],true));
+    $active = (int)$migration->query("SELECT COUNT(*) FROM equipos e JOIN estados_equipo s ON s.id=e.estado_id WHERE s.codigo NOT IN ('BAJA','LEGADO_3')")->fetchColumn();
+    check($report['totals']['equipment']===$active && array_sum(array_column($report['items'],'equipment'))===$active,'Cada equipo vigente cuenta en una sola área.');
+    $latest = $migration->query("SELECT COALESCE(SUM(CASE WHEN d.moneda='MXN' THEN d.precio_monto END),0) AS mxn,COALESCE(SUM(CASE WHEN d.moneda='USD' THEN d.precio_monto END),0) AS usd,COUNT(*) AS n
+        FROM resguardos d JOIN equipos e ON e.id=d.equipo_id JOIN estados_equipo s ON s.id=e.estado_id
+        WHERE s.codigo NOT IN ('BAJA','LEGADO_3') AND d.id=(SELECT MAX(x.id) FROM resguardos x WHERE x.equipo_id=d.equipo_id AND x.precio_monto IS NOT NULL)")->fetch();
+    check($report['totals']['valued']===(int)$latest['n'] && abs((float)$report['totals']['mxn']-(float)$latest['mxn'])<0.005
+        && abs((float)$report['totals']['usd']-(float)$latest['usd'])<0.005,'El total suma el último importe de cada equipo, por moneda.');
+    check($api('GET','/equipment/reports/value',[],['q'=>'x'])['status']===400,'El reporte no admite filtros desconocidos.');
+});

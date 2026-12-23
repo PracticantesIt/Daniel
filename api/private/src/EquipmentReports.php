@@ -11,8 +11,34 @@ interface EquipmentReportRepository
 
 trait ReadsEquipmentReports
 {
+    /**
+     * Valor del parque por área. El importe de cada equipo es el de su resguardo más reciente; los equipos sin
+     * resguardo con importe se cuentan aparte. Las monedas no se convierten: MXN y USD van en columnas separadas.
+     */
+    private function parkValueReport(array $query): array
+    {
+        queryFields($query,['export']);
+        $rows = $this->query("SELECT COALESCE(ar.nombre,'Sin área') AS area,COUNT(*) AS equipos,COUNT(v.monto) AS valorados,
+                COALESCE(SUM(CASE WHEN v.moneda='MXN' THEN v.monto END),0) AS mxn,
+                COALESCE(SUM(CASE WHEN v.moneda='USD' THEN v.monto END),0) AS usd
+            FROM equipos e JOIN estados_equipo s ON s.id=e.estado_id
+            LEFT JOIN asignaciones a ON a.id=(SELECT ax.id FROM asignaciones ax WHERE ax.equipo_id=e.id AND ax.vigente=1
+                ORDER BY ax.responsable_id IS NULL,ax.id LIMIT 1)
+            LEFT JOIN areas ar ON ar.id=a.area_id
+            LEFT JOIN (SELECT d.equipo_id,d.precio_monto AS monto,d.moneda FROM resguardos d
+                WHERE d.id=(SELECT MAX(x.id) FROM resguardos x WHERE x.equipo_id=d.equipo_id AND x.precio_monto IS NOT NULL)) v ON v.equipo_id=e.id
+            WHERE s.codigo NOT IN ('BAJA','LEGADO_3')
+            GROUP BY ar.id,ar.nombre ORDER BY (ar.id IS NULL),ar.nombre")->fetchAll();
+        $items = array_map(static fn(array $row): array => ['area'=>$row['area'],'equipment'=>(int)$row['equipos'],'valued'=>(int)$row['valorados'],
+            'mxn'=>number_format((float)$row['mxn'],2,'.',''),'usd'=>number_format((float)$row['usd'],2,'.','')],$rows);
+        return ['items'=>$items,'totals'=>['equipment'=>array_sum(array_column($items,'equipment')),'valued'=>array_sum(array_column($items,'valued')),
+            'mxn'=>number_format(array_sum(array_map('floatval',array_column($items,'mxn'))),2,'.',''),
+            'usd'=>number_format(array_sum(array_map('floatval',array_column($items,'usd'))),2,'.','')]];
+    }
+
     public function equipmentReport(string $report, array $query): array
     {
+        if ($report === 'value') { return $this->parkValueReport($query); }
         $purchases = $report === 'purchases';
         queryFields($query, $purchases ? ['q','type','from','to','page','export'] : ['q','page','export']);
         $pattern = queryText($query,'q');
