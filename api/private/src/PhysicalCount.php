@@ -38,7 +38,7 @@ function handlePhysicalCounts(string $method, string $path, array $body, Physica
 trait ManagesPhysicalCounts
 {
     private ?bool $countSchema = null;
-    private const COUNT_LIST_LIMIT = 500;
+    private function countListLimit(): int { return 500; }
 
     private function requireCountSchema(): void
     {
@@ -102,13 +102,13 @@ trait ManagesPhysicalCounts
             [$scope,$args] = $this->countScope($row['area_id'] === null ? null : (string)$row['area_id']);
             $missing = array_map($this->countEquipmentRecord(...),$this->query('SELECT e.id,m.nombre AS modelo,e.numero_serie,r.nombre AS responsable,ar.nombre AS area '
                 .$scope.' AND NOT EXISTS (SELECT 1 FROM conteo_lecturas l WHERE l.conteo_id=? AND l.equipo_id=e.id)
-                ORDER BY ar.nombre,e.id LIMIT '.self::COUNT_LIST_LIMIT,[...$args,$id->value])->fetchAll());
+                ORDER BY ar.nombre,e.id LIMIT '.$this->countListLimit(),[...$args,$id->value])->fetchAll());
         }
         $extra = array_map($this->countEquipmentRecord(...),$this->query('SELECT e.id,m.nombre AS modelo,e.numero_serie,
                 (SELECT r.nombre FROM asignaciones a JOIN responsables r ON r.id=a.responsable_id WHERE a.equipo_id=e.id AND a.vigente=1 LIMIT 1) AS responsable,
                 (SELECT ar.nombre FROM asignaciones a JOIN areas ar ON ar.id=a.area_id WHERE a.equipo_id=e.id AND a.vigente=1 LIMIT 1) AS area
             FROM conteo_lecturas l JOIN equipos e ON e.id=l.equipo_id JOIN modelos m ON m.id=e.modelo_id
-            WHERE l.conteo_id=? AND l.esperado=0 ORDER BY l.id DESC LIMIT '.self::COUNT_LIST_LIMIT,[$id->value])->fetchAll());
+            WHERE l.conteo_id=? AND l.esperado=0 ORDER BY l.id DESC LIMIT '.$this->countListLimit(),[$id->value])->fetchAll());
         return $summary+['missingItems'=>$missing,'unexpectedItems'=>$extra];
     }
 
