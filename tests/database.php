@@ -248,6 +248,8 @@ scenario('MariaDB modelos: marca nueva, Unicode, duplicados y auditoria', functi
     check($again['status'] === 200 && !$again['body']->created && $again['body']->model->id === $first['body']->model->id, 'duplicado idempotente');
     check((int) $pdo->query("SELECT COUNT(*) FROM marcas WHERE nombre = 'Marca de prueba nueva'")->fetchColumn() === 1, 'marca unica');
     check((int) $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion = 'MODELO_CREADO'")->fetchColumn() === 1, 'una auditoria');
+    check((int) $pdo->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion = 'CATALOGO_CREADO' AND entidad = 'marcas'")->fetchColumn() === 1,
+        'La marca creada junto con el modelo queda auditada una sola vez.');
 });
 scenario('MariaDB modelos: falla de auditoria revierte modelo y marca; permiso revalidado', function () use ($repo, $pdo, $id) {
     $input = Inventory\ModelInput::parse(['name' => 'Modelo rollback', 'brand' => 'Marca rollback', 'type' => 'PC']);

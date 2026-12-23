@@ -61,6 +61,17 @@ final class ModelCreated
 }
 trait ReadsCatalogs
 {
+    /** Devuelve el ID de la marca y, si se crea aquí junto con un modelo, deja constancia en la auditoría. */
+    private function ensureBrand(string $name, UserId $actor, string $requestId): string
+    {
+        $insert = $this->query('INSERT INTO marcas (nombre) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)', [$name]);
+        $id = (string)$this->query('SELECT id FROM marcas WHERE nombre = ?', [$name])->fetchColumn();
+        if ($insert->rowCount() === 1) {
+            $this->changeAudit('CATALOGO_CREADO', 'marcas', $id, $actor, null, ['name'=>$name], $requestId, null, 'Marca creada junto con un modelo.');
+        }
+        return $id;
+    }
+
     private function modelRecord(string $id): CatalogModel
     {
         $r=$this->query('SELECT m.id,m.nombre,m.activo,b.nombre AS marca,b.id AS marca_id,t.codigo AS tipo FROM modelos m JOIN marcas b ON b.id=m.marca_id JOIN tipos_equipo t ON t.id=m.tipo_equipo_id WHERE m.id=?',[$id])->fetch();
@@ -98,8 +109,7 @@ trait ReadsCatalogs
             }
             $typeId = $this->query('SELECT id FROM tipos_equipo WHERE codigo = ?', [$input->type->value])->fetchColumn();
             if ($typeId === false) { throw new \RuntimeException('CATALOG_TYPE_MISSING'); }
-            $this->query('INSERT INTO marcas (nombre) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [$input->brand]);
-            $brandId = $this->query('SELECT id FROM marcas WHERE nombre = ?', [$input->brand])->fetchColumn();
+            $brandId = $this->ensureBrand($input->brand, $actor, $requestId);
             $insert = $this->query('INSERT INTO modelos (tipo_equipo_id, marca_id, nombre) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)', [$typeId, $brandId, $input->name]);
             $created = $insert->rowCount() === 1;
             $row = $this->query('SELECT m.id, m.nombre, m.activo, b.id AS marca_id, b.nombre AS marca FROM modelos m JOIN marcas b ON b.id = m.marca_id WHERE m.tipo_equipo_id = ? AND m.marca_id = ? AND m.nombre = ?', [$typeId, $brandId, $input->name])->fetch();
@@ -118,8 +128,7 @@ trait ReadsCatalogs
             $this->lockInventory(); $this->lockEditor($actor); $before=$this->modelRecord($id->value);
             if (!hash_equals($before->version,$version)) { throw new HttpFailure(409,'El modelo cambió. Recarga el catálogo antes de guardar.'); }
             if ($before->type!==$input->type && (int)$this->query('SELECT COUNT(*) FROM equipos WHERE modelo_id=?',[$id->value])->fetchColumn()>0) { throw new HttpFailure(409,'Este modelo ya tiene equipos. Crea otro modelo si necesitas un tipo diferente.'); }
-            $this->query('INSERT INTO marcas (nombre) VALUES (?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)',[$input->brand]);
-            $brand=$this->query('SELECT id FROM marcas WHERE nombre=?',[$input->brand])->fetchColumn();
+            $brand=$this->ensureBrand($input->brand,$actor,$requestId);
             $type=$this->query('SELECT id FROM tipos_equipo WHERE codigo=?',[$input->type->value])->fetchColumn();
             if ($type===false) { throw new \RuntimeException('CATALOG_TYPE_MISSING'); }
             $this->query('UPDATE modelos SET nombre=?,marca_id=?,tipo_equipo_id=?,activo=? WHERE id=?',[$input->name,$brand,$type,(int)$active,$id->value]);
