@@ -136,7 +136,8 @@ trait ReadsAssetTrace
     {
         $this->requireAssetSchema();
         queryFields($query,['q','type','user','serial','area','users','serials','areas','order','page',
-            'equipmentId','catalogId','from','to','period','evidence']);
+            'equipmentId','catalogId','from','to','period','evidence','export']);
+        $export = assetChoice(queryText($query,'export',1,'0'),['0','1'],'Formato de trazabilidad inválido.') === '1';
         $search = queryText($query,'q',100);
         $type = assetChoice(queryText($query,'type',40,'all'),['all',...array_keys(TRACE_TYPES)],'Tipo de trazabilidad inválido.');
         $user = queryText($query,'user',100);
@@ -219,8 +220,12 @@ trait ReadsAssetTrace
         }
         $sort = $order === 'oldest' ? ' ASC' : ' DESC';
         $dateOrder = $period === 'actual' ? 'capturado_en' : 'fecha';
-        return $this->registryPage($sql,$args,' ORDER BY '.$dateOrder.$sort.',registrado'.$sort.',fuente,id'.$sort,queryPage($query),
-            fn(array $row): array => $this->assetTraceRecord($row));
+        $orderBy = ' ORDER BY '.$dateOrder.$sort.',registrado'.$sort.',fuente,id'.$sort;
+        $map = fn(array $row): array => $this->assetTraceRecord($row);
+        if (!$export) { return $this->registryPage($sql,$args,$orderBy,queryPage($query),$map); }
+        $rows = $this->query($sql.$orderBy.' LIMIT 10001',$args)->fetchAll();
+        if (count($rows) > 10000) { throw new HttpFailure(409,'Acota los filtros para exportar hasta 10,000 movimientos.'); }
+        return ['items'=>array_map($map,$rows),'total'=>count($rows),'page'=>1,'pageSize'=>10000];
     }
 
     private function assetTraceOptionSources(): array

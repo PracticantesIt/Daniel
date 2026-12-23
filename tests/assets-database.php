@@ -898,6 +898,14 @@ scenario('MariaDB resguardos vinculados, nómina y área original',function() us
     check(in_array($saved['id'],array_column($data($api('GET',$targets,[],$payrollSearch+['mode'=>'EQUIPO'])),'id'),true),
         'Licencias encuentra el equipo por nómina de su responsable.');
     check($data($api('GET','/history',[],$payrollSearch+['equipmentId'=>$saved['id']]))['total']>0,'El histórico encuentra la nómina.');
+    $historyPage=$data($api('GET','/history',[],['entity'=>'equipos']));
+    $historyAll=$data($api('GET','/history',[],['entity'=>'equipos','export'=>'1']));
+    check(count($historyAll['items'])===$historyPage['total'] && $historyPage['total']>count($historyPage['items']),
+        'El histórico exporta todos los eventos filtrados, no solo la página.');
+    check($api('GET','/history',[],['export'=>'2'])['status']===400,'El histórico rechaza un formato de exportación inválido.');
+    $traceAll=$data($api('GET','/assets/trace',[],['period'=>'all','export'=>'1']));
+    $tracePage=$data($api('GET','/assets/trace',[],['period'=>'all']));
+    check(count($traceAll['items'])===$tracePage['total'],'La trazabilidad exporta todos los movimientos filtrados.');
     $duplicate=$patch;
     $duplicate['version']=$saved['version'];
     $duplicate['destination']['responsibles'][1]['payroll']='00030299';

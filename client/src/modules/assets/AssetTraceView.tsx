@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { ApiError, api } from '../../shared/api';
 import { EmptyState, PageFooter, useOptionSearch, useResource } from '../../shared/RecordsUI';
 import { downloadCsv } from '../../shared/records';
+import { errorMessage } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
 import { EvidenceReference } from './AssetEvidence';
 import { calendarDate, outcomeLabel, movementTypes } from './assetModel';
@@ -107,18 +109,29 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
     return () => window.clearTimeout(timer);
   }, [draft]);
   const invalidDates = from !== '' && to !== '' && from > to;
-  const result = useResource(invalidDates ? null : '/assets/trace?' + new URLSearchParams({
-    ...filters, type, order, from, to, period, evidence, page: String(page),
+  const traceQuery = (extra: Record<string, string>) => '/assets/trace?' + new URLSearchParams({
+    ...filters, type, order, from, to, period, evidence, ...extra,
     ...(equipment ? { equipmentId: equipment } : {}),
     users: JSON.stringify(selected.users), serials: JSON.stringify(selected.serials), areas: JSON.stringify(selected.areas),
-  }), parseTrace, onExpired);
+  });
+  const result = useResource(invalidDates ? null : traceQuery({ page: String(page) }), parseTrace, onExpired);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const reload = result.reload;
   useEffect(() => { if (revision > 0) reload(); }, [revision, reload]);
   const items = result.data?.items ?? [];
-  function exportPage() {
-    downloadCsv(['Fecha','Cambio','Activo','Serial','IMEI','Registró','Custodio anterior','Custodio nuevo','Área anterior','Área nueva','Evidencia'],
-      items.map((item) => [item.date,item.label,item.name,item.serial,item.imeis,item.actor,item.from,item.to,item.oldArea,item.newArea,item.evidence]),
-      'historico-activos-pagina-' + page + '.csv');
+  async function exportAll() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const exported = parseTrace(await api(traceQuery({ export: '1' })));
+      downloadCsv(['Fecha','Cambio','Activo','Serial','IMEI','Registró','Custodio anterior','Custodio nuevo','Área anterior','Área nueva','Evidencia'],
+        exported.items.map((item) => [item.date,item.label,item.name,item.serial,item.imeis,item.actor,item.from,item.to,item.oldArea,item.newArea,item.evidence]),
+        'historico-activos.csv');
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setExportError(errorMessage(failure));
+    } finally { setExporting(false); }
   }
   return (
     <section className="data-panel trace-panel" aria-label="Trazabilidad" aria-busy={result.loading}>
@@ -186,8 +199,9 @@ export function AssetTraceView({ onExpired, onOpen, onDetails, equipment,
             setDraft(emptyFilters); setFilters(emptyFilters); setSelected({ users: [], serials: [], areas: [] }); setType('all'); setOrder('newest');
             setFrom(''); setTo(''); setPeriod('actual'); setEvidence('all'); setPage(1);
           }}>Limpiar filtros</button>
-          <button className="secondary-button" type="button" disabled={result.loading || invalidDates || !items.length} onClick={exportPage}>Exportar página CSV</button>
+          <button className="secondary-button" type="button" disabled={result.loading || exporting || invalidDates || !items.length} onClick={exportAll}>{exporting ? 'Exportando…' : 'Exportar CSV'}</button>
         </div>
+        {exportError && <div className="message error" role="alert">{exportError}</div>}
         <p className="field-hint">Combina búsquedas y selecciona varios valores por columna. Se consultan todas las páginas del historial. El serial y el área actual corresponden a los datos vigentes del activo.</p>
       </form>
       {invalidDates ? <div className="message error" role="alert">La fecha inicial debe ser anterior o igual a la final.</div> :

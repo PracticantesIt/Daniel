@@ -51,7 +51,8 @@ trait ReadsHistory
     }
     public function historyPage(array $query, bool $admin): array
     {
-        queryFields($query,['q','entity','equipmentId','from','to','page']);
+        queryFields($query,['q','entity','equipmentId','from','to','page','export']);
+        $export=assetChoice(queryText($query,'export',1,'0'),['0','1'],'Formato de histórico inválido.')==='1';
         $search=queryText($query,'q'); $entity=queryText($query,'entity',40,'all'); $equipment=queryText($query,'equipmentId',20);
         $from=queryText($query,'from',10); $to=queryText($query,'to',10); $page=queryPage($query);
         foreach ([$from,$to] as $date) {
@@ -83,6 +84,11 @@ trait ReadsHistory
         if ($from!=='') { $outer.=' AND h.fecha_local >= ?'; $values[]=$from.' 00:00:00'; }
         if ($to!=='') { $outer.=' AND h.fecha_local < DATE_ADD(?,INTERVAL 1 DAY)'; $values[]=$to.' 00:00:00'; }
         $total=(int)$this->query('SELECT COUNT(*) FROM ('.$select.') h'.$outer,$values)->fetchColumn();
+        if ($export) {
+            if ($total>10000) { throw new HttpFailure(409,'Acota los filtros para exportar hasta 10,000 eventos.'); }
+            $rows=$this->query('SELECT * FROM ('.$select.') h'.$outer.' ORDER BY h.fecha_orden DESC,h.id DESC LIMIT 10000',$values)->fetchAll();
+            return ['items'=>array_map(fn(array $r):array=>$this->historyRecord($r),$rows),'total'=>$total,'page'=>1,'pageSize'=>10000];
+        }
         $rows=$this->query('SELECT * FROM ('.$select.') h'.$outer.' ORDER BY h.fecha_orden DESC,h.id DESC LIMIT 20 OFFSET '.(($page-1)*20),$values)->fetchAll();
         return ['items'=>array_map(fn(array $r):array=>$this->historyRecord($r),$rows),'total'=>$total,'page'=>$page,'pageSize'=>20];
     }

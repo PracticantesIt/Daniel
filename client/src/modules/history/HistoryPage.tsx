@@ -9,7 +9,9 @@ import {
   parseHistoryPage,
 } from '../../shared/records';
 import type { HistoryRecord, JsonValue } from '../../shared/records';
+import { errorMessage } from '../../shared/types';
 import type { EntityId, Session } from '../../shared/types';
+import { ApiError, api } from '../../shared/api';
 import { displayPhoneNumber } from '../../shared/phoneNumber';
 
 const labels: Record<string, string> = {
@@ -167,33 +169,35 @@ export function HistoryAudit({ equipment, session, onExpired }: {
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<EntityId | null>(null);
-  const list = useResource(
+  const historyQuery = (extra: Record<string, string>) =>
     '/history?' +
-      new URLSearchParams({
-        q: query,
-        entity,
-        from,
-        to,
-        page: String(page),
-        ...(equipment ? { equipmentId: equipment } : {}),
-      }),
-    parseHistoryPage,
-    onExpired,
-  );
-  function exportPage() {
-    if (!list.data) return;
-    downloadCsv(
-      ['Fecha', 'Cuenta', 'Cambio', 'Equipo', 'Módulo', 'Motivo'],
-      list.data.items.map((r: HistoryRecord) => [
-        historyDate(r),
-        r.actor,
-        r.action,
-        r.equipmentModel ?? '',
-        r.entity,
-        r.reason,
-      ]),
-      'historico-pagina-' + page + '.csv',
-    );
+    new URLSearchParams({ q: query, entity, from, to, ...extra, ...(equipment ? { equipmentId: equipment } : {}) });
+  const list = useResource(historyQuery({ page: String(page) }), parseHistoryPage, onExpired);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  async function exportAll() {
+    setExporting(true);
+    setExportError('');
+    try {
+      const exported = parseHistoryPage(await api(historyQuery({ export: '1' })));
+      downloadCsv(
+        ['Fecha', 'Cuenta', 'Cambio', 'Equipo', 'Módulo', 'Motivo'],
+        exported.items.map((r: HistoryRecord) => [
+          historyDate(r),
+          r.actor,
+          r.action,
+          r.equipmentModel ?? '',
+          r.entity,
+          r.reason,
+        ]),
+        'historico.csv',
+      );
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && failure.status === 401) onExpired();
+      else setExportError(errorMessage(failure));
+    } finally {
+      setExporting(false);
+    }
   }
   return (
     <section aria-label="Auditoría del sistema">
@@ -241,10 +245,10 @@ export function HistoryAudit({ equipment, session, onExpired }: {
           </label>
           <button
             className="icon-button"
-            aria-label="Exportar página CSV"
-            title="Exportar página CSV"
-            disabled={list.loading || !list.data?.items.length}
-            onClick={exportPage}
+            aria-label="Exportar CSV"
+            title="Exportar todo el resultado filtrado a CSV"
+            disabled={list.loading || exporting || !list.data?.items.length}
+            onClick={exportAll}
           >
             <Download size={17} />
           </button>
@@ -297,9 +301,9 @@ export function HistoryAudit({ equipment, session, onExpired }: {
             </button>
           )}
         </div>
-        {list.error && (
+        {(list.error || exportError) && (
           <div className="message error table-error" role="alert">
-            {list.error}
+            {list.error || exportError}
           </div>
         )}
         <div className="table-scroll" aria-busy={list.loading}>
@@ -363,7 +367,7 @@ export function HistoryAudit({ equipment, session, onExpired }: {
         />
       </div>
       <p className="module-note">
-        Los eventos de auditoría se conservan y solo permiten consulta. El CSV exporta la página visible.
+        Los eventos de auditoría se conservan y solo permiten consulta. El CSV exporta todo el resultado filtrado (hasta 10,000 eventos).
       </p>
       {selected && <EventViewer id={selected} onClose={() => setSelected(null)} onExpired={onExpired} />}
     </section>
