@@ -1,5 +1,5 @@
 import { api } from '../../shared/api';
-import { parseConfirmationLink, returnConfirmationPrefix } from '../../shared/custodyConfirmation';
+import { mailIssue, parseConfirmationLink, returnConfirmationPrefix } from '../../shared/custodyConfirmation';
 import { pdfBlob } from '../../shared/pdf';
 import { entityId, nullableText, object, text } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
@@ -21,7 +21,7 @@ export function parseReturnSignature(value: unknown) {
     id:entityId(row.id),name:text(row.name),area:text(row.area),model:text(row.model),date:text(row.date),
     originalHash:text(row.originalHash),expiresAt:text(row.expiresAt),expired:row.expired===true,
     confirmedAt:nullableText(row.confirmedAt),verification:nullableText(row.verification),acceptance:text(row.acceptance),
-    mailReady:result.mailReady===true,email:nullableText(row.email ?? null),
+    mailReady:result.mailReady===true,mailIssue:mailIssue(result.mailIssue),email:nullableText(row.email ?? null),
     sentTo:nullableText(row.sentTo ?? null),sentAt:nullableText(row.sentAt ?? null),
   };
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Copy, Download, Link2, Mail, RefreshCw } from 'lucide-react';
 import { api, ApiError } from '../../shared/api';
-import { parseConfirmationLink, parseCustodyConfirmations } from '../../shared/custodyConfirmation';
+import { mailIssueMessage, parseConfirmationLink, parseCustodyConfirmations } from '../../shared/custodyConfirmation';
 import type { CustodyConfirmations } from '../../shared/custodyConfirmation';
 import { equipmentFolio } from '../../shared/inventoryDatabase';
 import { formatDate } from '../../shared/records';
@@ -141,7 +141,7 @@ export function CustodyLinksDialog({ id, session, onClose, onExpired }: {
             </div>}
           </li>)}
         </ul>
-        {!context.mailReady && !context.complete && <p className="field-hint">El envío automático por correo requiere un remitente disponible en el servidor.</p>}
+        {!context.mailReady && !context.complete && <p className="field-hint">{mailIssueMessage(context.mailIssue)} Mientras tanto, puedes copiar el enlace y compartirlo con la persona.</p>}
       </>}
     </div>
   </RecordDialog>;

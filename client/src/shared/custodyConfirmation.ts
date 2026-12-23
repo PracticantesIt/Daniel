@@ -34,7 +34,7 @@ export function parseCustodyConfirmations(value: unknown) {
     };
   });
   return {documentId:entityId(row.documentId),equipmentId:entityId(row.equipmentId),model:text(row.model),
-    date:text(row.date),originalHash:nullableText(row.originalHash),complete:row.complete===true,mailReady:row.mailReady===true,people};
+    date:text(row.date),originalHash:nullableText(row.originalHash),complete:row.complete===true,mailReady:row.mailReady===true,mailIssue:mailIssue(row.mailIssue),people};
 }
 
 export type CustodyConfirmations = ReturnType<typeof parseCustodyConfirmations>;
@@ -57,4 +57,15 @@ export async function fetchConfirmationPdf(credentials: { token:string; payroll:
   const file = await response.blob();
   if (file.size === 0 || file.size > custodyConfirmationLimit) throw new Error('El PDF no se pudo abrir.');
   return file;
+}
+
+export type MailIssue = 'SCHEMA' | 'TRANSPORT' | null;
+export function mailIssue(value: unknown): MailIssue { return value === 'SCHEMA' || value === 'TRANSPORT' ? value : null; }
+/** Explica por qué no se puede enviar el correo, con lo que debe hacer quien administra el servidor. */
+export function mailIssueMessage(issue: MailIssue): string {
+  return issue === 'SCHEMA'
+    ? 'El envío por correo no está habilitado en esta base: falta aplicar las migraciones 020 y 021 (actas de devolución: 022 y 023).'
+    : issue === 'TRANSPORT'
+      ? 'El servidor no tiene un buzón para enviar correos: configura los secretos CUSTODY_SMTP_USER y CUSTODY_SMTP_PASS y vuelve a desplegar.'
+      : 'El envío por correo no está disponible en esta base.';
 }

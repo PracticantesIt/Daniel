@@ -3,6 +3,7 @@ import { CheckCircle2, Copy, Download, Link2, Mail, RefreshCw } from 'lucide-rea
 import { ApiError } from '../../shared/api';
 import { formatDate } from '../../shared/records';
 import { useResource } from '../../shared/RecordsUI';
+import { mailIssueMessage } from '../../shared/custodyConfirmation';
 import { errorMessage } from '../../shared/types';
 import type { EntityId } from '../../shared/types';
 import { emailReturnSignature, parseReturnSignature, returnSignaturePath } from './returnSignature';
@@ -126,7 +127,7 @@ export function ReturnSignaturePanel({ assignment, issued, busy, csrf, onGenerat
         <button type="button" className="secondary-button" disabled={sending} onClick={() => setEmailDraft(null)}>Cancelar</button>
       </div>
     </form>}
-    {pending && !signature.mailReady && <p className="field-hint">El envío por correo no está disponible en esta base.</p>}
+    {pending && !signature.mailReady && <p className="field-hint">{mailIssueMessage(signature.mailIssue)}</p>}
     {canShare && <div className="custody-link-copy">
       <label className="field"><span>Enlace personal del acta</span>
         <input className="form-input" ref={link} value={issued.url} readOnly onFocus={(event) => event.target.select()} />

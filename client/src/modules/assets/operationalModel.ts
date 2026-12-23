@@ -16,7 +16,7 @@ export type FollowupPeriod = keyof typeof followupPeriods;
 export const currentTrackingLabel = 'Desde el reinicio (30/11/2026)';
 export const movementPeriods = { actual: currentTrackingLabel, all: 'Todos los movimientos', nuevo: 'De activos nuevos', anterior: 'De activos anteriores' } as const;
 export type MovementPeriod = keyof typeof movementPeriods;
-export type AssetTab = 'register' | 'history' | 'pending' | 'signed' | 'reports';
+export type AssetTab = 'register' | 'history' | 'pending' | 'signed' | 'reports' | 'count';
 export type TraceEntryRef = { id: EntityId; source: 'auditoria' | 'movimiento' };
 
 export function assetTabForHash(hash: string, writer: boolean): AssetTab {
@@ -26,6 +26,7 @@ export function assetTabForHash(hash: string, writer: boolean): AssetTab {
     return 'history';
   if (tab === 'pending') return 'pending';
   if (tab === 'reports') return 'reports';
+  if (tab === 'count' && writer) return 'count';
   return tab === 'signed' && writer ? 'signed' : 'register';
 }
 

@@ -1469,3 +1469,40 @@ scenario('MariaDB devoluciones: cierre con área desactivada, checklist obligato
     }
 });
 
+
+scenario('MariaDB conteo físico: lecturas, repetidas, fuera de alcance, faltantes y cierre', function () use ($migration,$api,$data) {
+    $sql = file_get_contents(dirname(__DIR__).'/database/migrations/024_conteo_fisico.sql');
+    for ($n=0; $n<2; $n++) { $statement=$migration->query($sql); while ($statement->nextRowset()) {} $statement->closeCursor(); }
+    check($api('POST','/counts',['name'=>'Conteo','areaId'=>null],[],true)['status']===403,'Una cuenta de consulta no inicia conteos.');
+    $areaId = (string)$migration->query('SELECT id FROM areas WHERE activo=1 ORDER BY id LIMIT 1')->fetchColumn();
+    check($api('POST','/counts',['name'=>'Conteo','areaId'=>'999999999'])['status']===400,'El conteo exige un área activa.');
+    $count = $data($api('POST','/counts',['name'=>'Conteo de prueba','areaId'=>null]),201);
+    check($count['expected']>=2 && $count['found']===0 && $count['missing']===$count['expected'],'Un conteo nuevo espera todos los equipos activos.');
+    $ids = $migration->query("SELECT e.id,e.numero_serie,e.codigo_inventario FROM equipos e JOIN estados_equipo s ON s.id=e.estado_id
+        WHERE s.codigo NOT IN ('BAJA','LEGADO_3') AND e.numero_serie IS NOT NULL ORDER BY e.id LIMIT 2")->fetchAll();
+    $path = '/counts/'.$count['id'].'/scans';
+    $first = $data($api('POST',$path,['equipmentId'=>(string)$ids[0]['id']]));
+    check($first['result']==='ENCONTRADO' && $first['count']['found']===1,'Escanear la etiqueta marca el equipo como encontrado.');
+    check($data($api('POST',$path,['equipmentId'=>(string)$ids[0]['id']]))['result']==='REPETIDO','Leer dos veces el mismo equipo no cuenta doble.');
+    $bySerial = $data($api('POST',$path,['code'=>$ids[1]['numero_serie']]));
+    check($bySerial['result']==='ENCONTRADO' && $bySerial['count']['found']===2,'Capturar el serial a mano también cuenta.');
+    check($api('POST',$path,['code'=>'NO-EXISTE-XYZ'])['status']===404,'Un código desconocido no se registra.');
+    check($api('POST',$path,['equipmentId'=>'1','code'=>'x'])['status']===400,'La lectura solo acepta un identificador.');
+    $retired = $migration->query("SELECT e.id FROM equipos e JOIN estados_equipo s ON s.id=e.estado_id WHERE s.codigo='BAJA' LIMIT 1")->fetchColumn();
+    if ($retired !== false) {
+        check($data($api('POST',$path,['equipmentId'=>(string)$retired]))['result']==='FUERA_DE_ALCANCE','Un equipo dado de baja que aparece se marca como inesperado.');
+    }
+    $detail = $data($api('GET','/counts/'.$count['id'],[],[],true));
+    check($detail['found']===2 && $detail['missing']===$detail['expected']-2 && count($detail['missingItems'])===min(500,$detail['missing']),
+        'El detalle lista los equipos que faltan por encontrar.');
+    $closed = $data($api('POST','/counts/'.$count['id'].'/close',[]));
+    check($closed['closedAt']!==null && $closed['found']===2 && count($closed['missingItems'])===min(500,$closed['expected']-2),
+        'Al cerrar se conserva el resultado con la lista de faltantes.');
+    check($api('POST',$path,['equipmentId'=>(string)$ids[0]['id']])['status']===409 && $api('POST','/counts/'.$count['id'].'/close',[])['status']===409,
+        'Un conteo cerrado no admite más lecturas ni otro cierre.');
+    check((int)$migration->query("SELECT COUNT(*) FROM auditoria_eventos WHERE accion IN ('CONTEO_FISICO_INICIADO','CONTEO_FISICO_CERRADO')")->fetchColumn()===2,
+        'El inicio y el cierre del conteo quedan auditados.');
+    $scoped = $data($api('POST','/counts',['name'=>'Solo un área','areaId'=>$areaId]),201);
+    check($scoped['areaId']===$areaId && $scoped['expected']<=$count['expected'],'Un conteo por área solo espera los equipos de esa área.');
+    check($data($api('GET','/counts',[],[],true))['items'][0]['id']===$scoped['id'],'La lista muestra primero el conteo más reciente.');
+});

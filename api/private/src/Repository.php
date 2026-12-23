@@ -12,6 +12,7 @@ require_once __DIR__ . '/History.php';
 require_once __DIR__ . '/Knowledge.php';
 require_once __DIR__ . '/Custody.php';
 require_once __DIR__ . '/AttentionDigest.php';
+require_once __DIR__ . '/PhysicalCount.php';
 
 interface AuthRepository
 {
@@ -25,7 +26,7 @@ interface AuthRepository
     public function changePassword(string $id, string $expectedHash, string $nextHash, string $requestId): bool;
 }
 
-final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogManager, EquipmentRepository, EquipmentTrackingRepository, AssetRepository, HistoryRepository, KnowledgeRepository, CustodyRepository
+final class DatabaseRepository implements AuthRepository, AdminRepository, CatalogManager, EquipmentRepository, EquipmentTrackingRepository, AssetRepository, HistoryRepository, KnowledgeRepository, CustodyRepository, PhysicalCountRepository
 {
     use ManagesAdmins;
     use ReadsCatalogs;
@@ -42,6 +43,7 @@ final class DatabaseRepository implements AuthRepository, AdminRepository, Catal
     use ManagesAssetReturns;
     use ReadsAssetTrace;
     use ReadsAttentionRecipients;
+    use ManagesPhysicalCounts;
     private ?\PDO $pdo = null;
     public function __construct(private array $config) {}
 

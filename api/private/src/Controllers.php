@@ -223,6 +223,8 @@ function withMailReady(array $result, array $config): array
     [$status, $payload] = $result;
     if (is_array($payload) && isset($payload['mailSchema'])) {
         $payload['mailReady'] = $payload['mailSchema'] && custodyMailTransport($config)!==null;
+        // Dice qué falta, para que quien administra sepa si es una migración o el buzón del servidor.
+        $payload['mailIssue'] = $payload['mailReady'] ? null : (!$payload['mailSchema'] ? 'SCHEMA' : 'TRANSPORT');
     }
     return [$status, $payload];
 }
@@ -233,6 +235,15 @@ function trackingController(RequestContext $c): array
     $repo = $c->repo;
     if (!$repo instanceof EquipmentTrackingRepository) { throw new \RuntimeException('TRACKING_REPOSITORY'); }
     return handleEquipmentTracking($c->method, $c->path, $c->request['query'] ?? [], $repo);
+}
+
+function countController(RequestContext $c): array
+{
+    $user = inventoryUser($c);
+    $repo = $c->repo;
+    if (!$repo instanceof PhysicalCountRepository) { throw new \RuntimeException('COUNT_REPOSITORY'); }
+    queryFields($c->request['query'] ?? [], []);
+    return handlePhysicalCounts($c->method, $c->path, $c->body, $repo, new UserId((string)$user['id']), $c->requestId);
 }
 
 function historyController(RequestContext $c): array

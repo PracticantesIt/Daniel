@@ -167,3 +167,8 @@
 .control-attention-item small { display: block; opacity: .75; }
 .control-attention-item b { font-size: 1.4rem; }
 @media (max-width: 640px) { .control-attention { margin-inline: 0; } }
+
+/* Conteo físico */
+.count-progress { margin: 8px 0 16px; font-size: 1.05rem; }
+.count-camera { display: grid; gap: 8px; max-width: 420px; margin: 8px 0 16px; }
+.count-camera video { width: 100%; border-radius: 10px; background: #000; aspect-ratio: 4 / 3; object-fit: cover; }

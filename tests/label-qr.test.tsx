@@ -49,3 +49,17 @@ test('QR: pantalla de lectura muestra las credenciales como texto y detecta enla
   const invalid = renderToStaticMarkup(<LabelView hash="#etiqueta/invalid" />);
   assert(invalid.includes('role="alert"') && invalid.includes('incompleto o dañado'));
 });
+
+test('Conteo físico: el lector acepta QR, folio o serial y nunca toma las credenciales de la etiqueta', async () => {
+  const { scanPayload } = await import('../client/src/modules/assets/physicalCountModel');
+  const unlock = { username: 'usuario', password: 'secreto' };
+  const url = labelQrUrl({ ...label, unlock }, 'https://ejemplo.mx/app/');
+  assert.deepEqual(scanPayload(url), { equipmentId: label.id });
+  assert.deepEqual(scanPayload('2-42'), { equipmentId: '42' });
+  assert.deepEqual(scanPayload('ID 2-7'), { equipmentId: '7' });
+  assert.deepEqual(scanPayload('  SN-12345 '), { code: 'SN-12345' });
+  assert.deepEqual(scanPayload('1-42'), { code: '1-42' });
+  assert.equal(scanPayload('   '), null);
+  assert.equal(scanPayload('https://ejemplo.mx/#etiqueta/abc'), null);
+  assert.equal(JSON.stringify(scanPayload(url)).includes('secreto'), false);
+});

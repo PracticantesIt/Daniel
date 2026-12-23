@@ -94,6 +94,7 @@ function routes(): array
         [static fn(string $m, string $p): bool => underPath($p, '/catalogs'), catalogController(...)],
         [static fn(string $m, string $p): bool => underPath($p, '/assets'), assetController(...)],
         [static fn(string $m, string $p): bool => underPath($p, '/tracking'), trackingController(...)],
+        [static fn(string $m, string $p): bool => underPath($p, '/counts'), countController(...)],
         [static fn(string $m, string $p): bool => underPath($p, '/history'), historyController(...)],
         [static fn(string $m, string $p): bool => underPath($p, '/knowledge'), knowledgeController(...)],
         [static fn(string $m, string $p): bool => $p === '/dashboard' || underPath($p, '/equipment'), equipmentController(...)],

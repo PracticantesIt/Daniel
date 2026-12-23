@@ -16,6 +16,7 @@ import type { AssetTab } from './operationalModel';
 import { AssetDetailDialog } from './AssetDetailDialog';
 import { AssetProfileForm } from './AssetForms';
 import { EquipmentReports } from './EquipmentReports';
+import { PhysicalCountSection } from './PhysicalCountSection';
 import {
   assetCategories, assetClasses, assetIdentifier, assetPath, assetPendingLabels, assetRetired, assetStatus, calendarDate, choices,
   parseAssetPending, parseAssetPeople, parseAssets,
@@ -172,6 +173,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         <button aria-pressed={tab === 'history'} onClick={() => openTab('history')}>Histórico</button>
         {writer && <button aria-pressed={tab === 'signed'} onClick={() => openTab('signed')}>Resguardos firmados</button>}
         <button aria-pressed={tab === 'pending'} onClick={() => openTab('pending')}>Pendientes</button>
+        {writer && <button aria-pressed={tab === 'count'} onClick={() => openTab('count')}>Conteo físico</button>}
         <button aria-pressed={tab === 'reports'} onClick={() => openTab('reports')}>Reportes</button>
       </div>
       {tab === 'history' && <AssetHistory key={(historyEquipment ?? 'all') + (missingHistoryEvidence ? '-sin-referencia' : '')}
@@ -179,6 +181,7 @@ export function AssetsPage({ session, onExpired }: { session: Session; onExpired
         revision={historyRevision} session={session} onExpired={onExpired} onOpen={setTarget}
         onClearEquipment={clearHistoryEquipment} onChanged={reload} />}
       {writer && tab === 'signed' && <SignedCustodySection session={session} onExpired={onExpired} />}
+      {writer && tab === 'count' && <PhysicalCountSection session={session} onExpired={onExpired} />}
       {tab === 'reports' && <EquipmentReports onExpired={onExpired} />}
       {tab === 'pending' && (
         <section aria-label="Pendientes de activos" aria-busy={counts.loading}>
